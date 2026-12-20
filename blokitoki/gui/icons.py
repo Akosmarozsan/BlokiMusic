@@ -21,7 +21,7 @@ _SVG = {
 def asset_path(name: str) -> str:
     base = getattr(sys, '_MEIPASS', None)
     if base:
-        return os.path.join(base, 'mediagrab', 'assets', name)
+        return os.path.join(base, 'blokitoki', 'assets', name)
     return os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'assets', name)
 
 

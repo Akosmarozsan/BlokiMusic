@@ -5,7 +5,7 @@ import re
 import pytest
 from PIL import Image
 
-import mediagrab
+import blokitoki
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -15,7 +15,7 @@ def read(*p):
         return f.read()
 
 
-ISS = read('packaging', 'mediagrab.iss')
+ISS = read('packaging', 'blokitoki.iss')
 
 
 def iss_value(key):
@@ -24,14 +24,14 @@ def iss_value(key):
 
 
 def test_version_is_semver():
-    assert re.fullmatch(r'\d+\.\d+\.\d+', mediagrab.__version__)
+    assert re.fullmatch(r'\d+\.\d+\.\d+', blokitoki.__version__)
 
 
 def test_icon_has_all_windows_sizes():
-    ico = Image.open(os.path.join(ROOT, 'mediagrab', 'assets', 'icon.ico'))
+    ico = Image.open(os.path.join(ROOT, 'blokitoki', 'assets', 'icon.ico'))
     assert {16, 24, 32, 48, 256} <= {w for w, _ in ico.info['sizes']}
     for name in ('icon.png', 'icon-64.png', 'icon-1024.png'):
-        assert os.path.exists(os.path.join(ROOT, 'mediagrab', 'assets', name))
+        assert os.path.exists(os.path.join(ROOT, 'blokitoki', 'assets', name))
 
 
 def test_installer_is_per_user_hungarian_and_follows_dark_mode():
@@ -39,7 +39,7 @@ def test_installer_is_per_user_hungarian_and_follows_dark_mode():
     assert iss_value('DefaultDirName') == r'{autopf}\{#AppName}'       # -> user's Programs folder
     assert iss_value('WizardStyle') == 'modern dynamic'                # Windows light / dark mode
     assert 'compiler:Languages\\Hungarian.isl' in ISS
-    assert iss_value('OutputBaseFilename') == 'MediaGrab-Setup'        # name the website links to
+    assert iss_value('OutputBaseFilename') == 'BlokiToki-Setup'        # name the website links to
     for key in ('DisableDirPage', 'DisableProgramGroupPage', 'DisableReadyPage'):
         assert iss_value(key) == 'yes'                                 # fewest possible clicks
     for f in ('wizard-large.bmp', 'wizard-small.bmp'):
@@ -51,13 +51,13 @@ def test_installer_shortcuts_and_uninstall():
     assert 'Flags: unchecked' not in ISS                               # desktop icon on by default
     assert re.search(r'^Name: "\{autoprograms\}', ISS, re.M)          # Start menu always
     assert re.search(r'^Name: "\{autodesktop\}.*Tasks: desktopicon', ISS, re.M)
-    assert re.search(r'postinstall', ISS) and 'MediaGrab indítása' in ISS
-    assert '{userappdata}\\MediaGrab\\ffmpeg' in ISS                   # downloaded FFmpeg removed too
+    assert re.search(r'postinstall', ISS) and 'BlokiToki indítása' in ISS
+    assert '{userappdata}\\BlokiToki\\ffmpeg' in ISS                   # downloaded FFmpeg removed too
 
 
 def test_taskbar_identity_matches_app():
     iss_id = re.search(r'#define AppUserModel "([^"]+)"', ISS).group(1)
-    assert f"SetCurrentProcessExplicitAppUserModelID('{iss_id}')" in read('mediagrab', '__main__.py')
+    assert f"SetCurrentProcessExplicitAppUserModelID('{iss_id}')" in read('blokitoki', '__main__.py')
     assert ISS.count('AppUserModelID: "{#AppUserModel}"') == 2
 
 
@@ -84,14 +84,14 @@ def test_workflow_builds_tests_then_releases():
     assert idx == sorted(idx)                                        # release only after every test
     build = next(s for s in steps if s.get('name') == order[0])['run']
     bat = read('packaging', 'build_windows.bat')
-    for opt in ('--icon mediagrab\\assets\\icon.ico', 'mediagrab\\assets;mediagrab\\assets',
-                '--collect-submodules yt_dlp', 'packaging\\run_mediagrab.py'):
+    for opt in ('--icon blokitoki\\assets\\icon.ico', 'blokitoki\\assets;blokitoki\\assets',
+                '--collect-submodules yt_dlp', 'packaging\\run_blokitoki.py'):
         assert opt in build and opt in bat
 
 
 def test_site_links_to_the_installer_name():
     html = read('docs', 'index.html')
-    assert 'releases/latest/download/MediaGrab-Setup.exe' in html
+    assert 'releases/latest/download/BlokiToki-Setup.exe' in html
     assert os.path.exists(os.path.join(ROOT, 'docs', '.nojekyll'))
 
 
@@ -99,7 +99,7 @@ def test_installer_has_its_own_icon():
     assert iss_value('SetupIconFile') == 'setup-icon.ico'
     setup = Image.open(os.path.join(ROOT, 'packaging', 'setup-icon.ico'))
     assert {16, 32, 48, 256} <= {w for w, _ in setup.info['sizes']}
-    app = Image.open(os.path.join(ROOT, 'mediagrab', 'assets', 'icon.ico'))
+    app = Image.open(os.path.join(ROOT, 'blokitoki', 'assets', 'icon.ico'))
     setup.size = app.size = (256, 256)
     assert setup.convert('RGBA').tobytes() != app.convert('RGBA').tobytes()   # visibly different
     assert iss_value('LicenseFile') is None                                    # no extra click

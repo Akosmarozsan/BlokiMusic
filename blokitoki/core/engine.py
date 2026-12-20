@@ -21,7 +21,7 @@ ProgressCb = Callable[[Progress], None]
 FileCb = Callable[[str, dict[str, Any], DownloadRequest], None]
 
 
-class MediaGrabError(Exception):
+class BlokiTokiError(Exception):
     """Error with a message that can be shown to the user as-is (Hungarian)."""
 
 
@@ -101,7 +101,7 @@ class Engine:
     def fetch_info(self, url: str, playlist: bool = True, cookies_browser: str | None = None) -> MediaInfo:
         url = (url or '').strip()
         if not url:
-            raise MediaGrabError('Adj meg egy linket.')
+            raise BlokiTokiError('Adj meg egy linket.')
         opts = self._base() | {
             'skip_download': True,
             'noplaylist': not playlist,
@@ -114,9 +114,9 @@ class Engine:
             with yt_dlp.YoutubeDL(opts) as ydl:
                 info = ydl.extract_info(url, download=False)
         except DownloadError as e:
-            raise MediaGrabError(friendly_error(e)) from e
+            raise BlokiTokiError(friendly_error(e)) from e
         if not info:
-            raise MediaGrabError('Nem sikerült adatot olvasni a linkről.')
+            raise BlokiTokiError('Nem sikerült adatot olvasni a linkről.')
         return parse_info(ydl.sanitize_info(info), url)
 
     def download(self, req: DownloadRequest, on_progress: ProgressCb | None = None,
@@ -124,7 +124,7 @@ class Engine:
         cancel = cancel or threading.Event()
         emit = on_progress or (lambda p: None)
         os.makedirs(req.output_dir, exist_ok=True)
-        temp_dir = tempfile.mkdtemp(prefix='.mediagrab-', dir=req.output_dir)
+        temp_dir = tempfile.mkdtemp(prefix='.blokitoki-', dir=req.output_dir)
         collected: list[str] = []
         state = {'index': None, 'count': None}
 
@@ -167,17 +167,17 @@ class Engine:
                 raise DownloadCancelled('cancelled')
             if not collected:
                 detail = logger.errors[-1] if logger.errors else 'A letöltés nem hozott létre fájlt.'
-                raise MediaGrabError(friendly_error(Exception(detail)))
+                raise BlokiTokiError(friendly_error(Exception(detail)))
             emit(Progress(Status.DONE, 100.0))
             return DownloadResult(collected, (info or {}).get('title', ''))
         except DownloadCancelled:
             self._remove(collected)
             emit(Progress(Status.CANCELLED, 0.0))
             raise
-        except MediaGrabError:
+        except BlokiTokiError:
             raise
         except (DownloadError, Exception) as e:
-            raise MediaGrabError(friendly_error(e)) from e
+            raise BlokiTokiError(friendly_error(e)) from e
         finally:
             shutil.rmtree(temp_dir, ignore_errors=True)
 

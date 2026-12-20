@@ -1,4 +1,4 @@
-"""Start MediaGrab:  python -m mediagrab   (--self-test: check the build and exit, used by CI)"""
+"""Start BlokiToki:  python -m blokitoki   (--self-test: check the build and exit, used by CI)"""
 import os
 import sys
 
@@ -19,14 +19,14 @@ def self_test() -> int:
     from .gui.main_window import MainWindow
 
     app = QApplication.instance() or QApplication(sys.argv)
-    app.setApplicationName('MediaGrab')
+    app.setApplicationName('BlokiToki')
     tmp = tempfile.mkdtemp()
     win = MainWindow(os.path.join(tmp, 's.json'), os.path.join(tmp, 'h.json'))
     ok = not app_icon().isNull() and win.stack.count() == 4
-    line = (f'MediaGrab {__version__} | yt-dlp {yt_dlp.version.__version__} | PySide6 {qt_version} | '
+    line = (f'BlokiToki {__version__} | yt-dlp {yt_dlp.version.__version__} | PySide6 {qt_version} | '
             f'mutagen {mutagen.version_string} | Pillow {PIL.__version__} | icon+window {"OK" if ok else "HIBA"}')
     # a windowed .exe has no console (sys.stdout is None), so CI can ask for a file instead
-    out = os.environ.get('MEDIAGRAB_SELFTEST_OUT')
+    out = os.environ.get('BLOKITOKI_SELFTEST_OUT')
     if out:
         with open(out, 'w', encoding='utf-8') as f:
             f.write(line + '\n')
@@ -41,7 +41,7 @@ def set_windows_app_id() -> None:
     if os.name == 'nt':
         try:
             import ctypes
-            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID('MediaGrab.MediaGrab')
+            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID('BlokiToki.BlokiToki')
         except Exception:
             pass
 
@@ -57,7 +57,7 @@ def main() -> int:
 
     set_windows_app_id()
     app = QApplication(sys.argv)
-    app.setApplicationName('MediaGrab')
+    app.setApplicationName('BlokiToki')
     app.setWindowIcon(app_icon())
     win = MainWindow()
     win.show()

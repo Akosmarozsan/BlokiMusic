@@ -9,9 +9,9 @@ os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 from PySide6.QtCore import QTimer  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
-from mediagrab.core.settings import Settings  # noqa: E402
-from mediagrab.gui.icons import app_icon, svg_pixmap  # noqa: E402
-from mediagrab.gui.main_window import MainWindow  # noqa: E402
+from blokitoki.core.settings import Settings  # noqa: E402
+from blokitoki.gui.icons import app_icon, svg_pixmap  # noqa: E402
+from blokitoki.gui.main_window import MainWindow  # noqa: E402
 from test_sprint4_gui import SHOTS  # noqa: E402
 
 
@@ -59,7 +59,7 @@ def test_taskbar_tip_once_on_windows_only(win, tmp_path):
                                     win.tip_dialog.grab().save(os.path.join(SHOTS, '9_talca_tipp.png')),
                                     win.tip_dialog.ok_btn.click()))
     win.first_start(is_windows=True)
-    assert seen == ['MediaGrab – tipp']
+    assert seen == ['BlokiToki – tipp']
     assert Settings.load(win.settings_path).taskbar_tip_shown is True
     win.first_start(is_windows=True)       # second start: no dialog (would block the test)
     assert win.tip_dialog is None
@@ -67,10 +67,10 @@ def test_taskbar_tip_once_on_windows_only(win, tmp_path):
 
 def test_self_test_mode(tmp_path):
     out = tmp_path / 'st.txt'
-    env = dict(os.environ, QT_QPA_PLATFORM='offscreen', MEDIAGRAB_SELFTEST_OUT=str(out),
+    env = dict(os.environ, QT_QPA_PLATFORM='offscreen', BLOKITOKI_SELFTEST_OUT=str(out),
                XDG_CONFIG_HOME=str(tmp_path / 'cfg'))
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    p = subprocess.run([sys.executable, '-m', 'mediagrab', '--self-test'], cwd=root, env=env,
+    p = subprocess.run([sys.executable, '-m', 'blokitoki', '--self-test'], cwd=root, env=env,
                        capture_output=True, text=True, timeout=60)
     assert p.returncode == 0, p.stderr
     assert 'icon+window OK' in out.read_text(encoding='utf-8')

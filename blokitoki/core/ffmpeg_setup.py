@@ -125,7 +125,7 @@ def sha256_file(path: str) -> str:
 
 
 def _open(url: str, timeout: int):
-    req = urllib.request.Request(url, headers={'User-Agent': 'MediaGrab-setup'})
+    req = urllib.request.Request(url, headers={'User-Agent': 'BlokiToki-setup'})
     try:
         return urllib.request.urlopen(req, timeout=timeout)
     except urllib.error.HTTPError as e:

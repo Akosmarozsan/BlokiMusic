@@ -1,7 +1,7 @@
 name: Windows-telepítő és kiadás
 
 # Minden main-ágra feltöltött commit: Windows-build + telepítő-teszt.
-# Ha a programverzióhoz (mediagrab/__init__.py) még nincs kiadás, a sikeres tesztek után
+# Ha a programverzióhoz (blokitoki/__init__.py) még nincs kiadás, a sikeres tesztek után
 # létrehozza a v<verzió> kiadást és címkét. Kézzel is futtatható.
 on:
   push:
@@ -33,7 +33,7 @@ jobs:
         id: ver
         shell: pwsh
         run: |
-          $v = python -c "import mediagrab; print(mediagrab.__version__)"
+          $v = python -c "import blokitoki; print(blokitoki.__version__)"
           if ($env:GITHUB_REF_TYPE -eq 'tag' -and "v$v" -ne $env:GITHUB_REF_NAME) {
             throw "A címke ($env:GITHUB_REF_NAME) nem egyezik a programverzióval (v$v)"
           }
@@ -41,17 +41,17 @@ jobs:
 
       - name: Program építése (PyInstaller)
         run: >
-          pyinstaller --noconfirm --windowed --name MediaGrab --paths .
-          --icon mediagrab\assets\icon.ico --add-data "mediagrab\assets;mediagrab\assets"
+          pyinstaller --noconfirm --windowed --name BlokiToki --paths .
+          --icon blokitoki\assets\icon.ico --add-data "blokitoki\assets;blokitoki\assets"
           --collect-submodules yt_dlp --collect-data yt_dlp
-          packaging\run_mediagrab.py
+          packaging\run_blokitoki.py
 
       - name: Program önellenőrzése
         shell: pwsh
         run: |
-          $env:MEDIAGRAB_SELFTEST_OUT = "$env:RUNNER_TEMP\exe-selftest.txt"
-          $p = Start-Process dist\MediaGrab\MediaGrab.exe -ArgumentList '--self-test' -Wait -PassThru
-          Get-Content $env:MEDIAGRAB_SELFTEST_OUT
+          $env:BLOKITOKI_SELFTEST_OUT = "$env:RUNNER_TEMP\exe-selftest.txt"
+          $p = Start-Process dist\BlokiToki\BlokiToki.exe -ArgumentList '--self-test' -Wait -PassThru
+          Get-Content $env:BLOKITOKI_SELFTEST_OUT
           if ($p.ExitCode -ne 0) { throw "self-test: $($p.ExitCode)" }
 
       - name: Inno Setup telepítése
@@ -63,19 +63,19 @@ jobs:
         run: |
           $iscc = Get-ChildItem "${env:ProgramFiles(x86)}\Inno Setup*\ISCC.exe", "$env:ProgramFiles\Inno Setup*\ISCC.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
           if (-not $iscc) { throw 'ISCC.exe nem található' }
-          & $iscc.FullName "/DAppVersion=${{ steps.ver.outputs.version }}" packaging\mediagrab.iss
+          & $iscc.FullName "/DAppVersion=${{ steps.ver.outputs.version }}" packaging\blokitoki.iss
           if ($LASTEXITCODE) { throw "iscc: $LASTEXITCODE" }
 
       - name: Telepítő tesztje (csendes telepítés, parancsikonok, indítás, eltávolítás)
         shell: pwsh
-        run: packaging\test_installer.ps1 -Setup dist\installer\MediaGrab-Setup.exe
+        run: packaging\test_installer.ps1 -Setup dist\installer\BlokiToki-Setup.exe
 
       - name: Aláíratlan telepítő feltöltése
         id: unsigned
         uses: actions/upload-artifact@v4
         with:
-          name: MediaGrab-Setup
-          path: dist/installer/MediaGrab-Setup.exe
+          name: BlokiToki-Setup
+          path: dist/installer/BlokiToki-Setup.exe
 
       # Kódaláírás a SignPath Foundationnel (CODE_SIGNING.md). Magától bekapcsol, amint a repó
       # Settings > Secrets and variables > Actions alatt beállítod: SIGNPATH_ORGANIZATION_ID (változó)
@@ -96,10 +96,10 @@ jobs:
         if: vars.SIGNPATH_ORGANIZATION_ID != ''
         shell: pwsh
         run: |
-          $sig = Get-AuthenticodeSignature dist\signed\MediaGrab-Setup.exe
+          $sig = Get-AuthenticodeSignature dist\signed\BlokiToki-Setup.exe
           Write-Host "Aláírás: $($sig.Status) – $($sig.SignerCertificate.Subject)"
           if ($sig.Status -ne 'Valid') { throw 'Az aláírt telepítő aláírása nem érvényes' }
-          Copy-Item dist\signed\MediaGrab-Setup.exe dist\installer\MediaGrab-Setup.exe -Force
+          Copy-Item dist\signed\BlokiToki-Setup.exe dist\installer\BlokiToki-Setup.exe -Force
 
       - name: GitHub-kiadás
         if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
@@ -113,4 +113,4 @@ jobs:
             Write-Host "$tag kiadás már létezik – nem írom felül (új kiadáshoz emeld a verziót)."
             exit 0
           }
-          gh release create $tag dist\installer\MediaGrab-Setup.exe --target $env:GITHUB_SHA --title "MediaGrab ${{ steps.ver.outputs.version }}" --notes-file packaging\release-notes.md
+          gh release create $tag dist\installer\BlokiToki-Setup.exe --target $env:GITHUB_SHA --title "BlokiToki ${{ steps.ver.outputs.version }}" --notes-file packaging\release-notes.md

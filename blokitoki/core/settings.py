@@ -11,18 +11,36 @@ from dataclasses import asdict, dataclass, field, fields
 HISTORY_LIMIT = 500
 
 
-def config_dir() -> str:
+APP_DIR = 'BlokiToki'
+OLD_APP_DIR = 'MediaGrab'  # the program's name before v1.3.0
+
+
+def _config_base() -> str:
     if os.name == 'nt':
-        base = os.environ.get('APPDATA') or os.path.expanduser('~')
-    elif sys.platform == 'darwin':
-        base = os.path.expanduser('~/Library/Application Support')
-    else:
-        base = os.environ.get('XDG_CONFIG_HOME') or os.path.expanduser('~/.config')
-    return os.path.join(base, 'MediaGrab')
+        return os.environ.get('APPDATA') or os.path.expanduser('~')
+    if sys.platform == 'darwin':
+        return os.path.expanduser('~/Library/Application Support')
+    return os.environ.get('XDG_CONFIG_HOME') or os.path.expanduser('~/.config')
+
+
+def migrate_old_config(base: str) -> None:
+    """Move settings, history and FFmpeg from the old MediaGrab folder, once."""
+    old, new = os.path.join(base, OLD_APP_DIR), os.path.join(base, APP_DIR)
+    if os.path.isdir(old) and not os.path.exists(new):
+        try:
+            os.replace(old, new)
+        except OSError:
+            pass  # the old folder stays; the program starts with default settings
+
+
+def config_dir() -> str:
+    base = _config_base()
+    migrate_old_config(base)
+    return os.path.join(base, APP_DIR)
 
 
 def default_download_dir() -> str:
-    return os.path.join(os.path.expanduser('~'), 'Downloads', 'MediaGrab')
+    return os.path.join(os.path.expanduser('~'), 'Downloads', 'BlokiToki')
 
 
 def _atomic_write(path: str, data) -> None:

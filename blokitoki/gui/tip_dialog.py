@@ -1,4 +1,4 @@
-"""One-time tip after the first start on Windows: how to pin MediaGrab to the taskbar (US-23).
+"""One-time tip after the first start on Windows: how to pin BlokiToki to the taskbar (US-23).
 
 Windows 11 lets an app pin itself only with the user's approval, and installers may not do it,
 so the honest, simplest path is to show the user the one right-click it takes.
@@ -12,7 +12,7 @@ class TaskbarTipDialog(QDialog):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setObjectName('setupDialog')
-        self.setWindowTitle('MediaGrab – tipp')
+        self.setWindowTitle('BlokiToki – tipp')
         self.setMinimumWidth(460)
         v = QVBoxLayout(self)
         v.setContentsMargins(26, 24, 26, 20)
@@ -20,7 +20,7 @@ class TaskbarTipDialog(QDialog):
         t = QLabel('Tűzd ki a tálcára')
         t.setObjectName('h2')
         v.addWidget(t)
-        steps = QLabel('1.  Kattints jobb gombbal a MediaGrab ikonjára lent a tálcán.\n'
+        steps = QLabel('1.  Kattints jobb gombbal a BlokiToki ikonjára lent a tálcán.\n'
                        '2.  Válaszd: „Rögzítés a tálcán”.')
         steps.setWordWrap(True)
         v.addWidget(steps)

@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- SignPath artifact configuration: the GitHub artifact is a ZIP holding MediaGrab-Setup.exe.
+<!-- SignPath artifact configuration: the GitHub artifact is a ZIP holding BlokiToki-Setup.exe.
      Paste this into the SignPath project's artifact configuration. -->
 <artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
   <zip-file>
-    <pe-file path="MediaGrab-Setup.exe">
+    <pe-file path="BlokiToki-Setup.exe">
       <authenticode-sign />
     </pe-file>
   </zip-file>

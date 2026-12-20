@@ -8,12 +8,12 @@ os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 from PySide6.QtCore import QTimer  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
-from mediagrab.core import ffmpeg_setup as fs  # noqa: E402
-from mediagrab.core.checks import run_checks  # noqa: E402
-from mediagrab.core.settings import Settings  # noqa: E402
-from mediagrab.gui.main_window import MainWindow  # noqa: E402
-from mediagrab.gui.setup_dialog import SetupDialog  # noqa: E402
-from mediagrab.gui.theme import qss  # noqa: E402
+from blokitoki.core import ffmpeg_setup as fs  # noqa: E402
+from blokitoki.core.checks import run_checks  # noqa: E402
+from blokitoki.core.settings import Settings  # noqa: E402
+from blokitoki.gui.main_window import MainWindow  # noqa: E402
+from blokitoki.gui.setup_dialog import SetupDialog  # noqa: E402
+from blokitoki.gui.theme import qss  # noqa: E402
 from test_sprint4_gui import SHOTS, wait_until  # noqa: E402
 from test_sprint5_setup import PkgServer, _good_files  # noqa: E402
 

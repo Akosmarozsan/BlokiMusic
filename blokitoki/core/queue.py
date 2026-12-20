@@ -9,7 +9,7 @@ from typing import Callable
 
 from yt_dlp.utils import DownloadCancelled
 
-from .engine import Engine, MediaGrabError, friendly_error
+from .engine import Engine, BlokiTokiError, friendly_error
 from .models import DownloadRequest, Progress, Status
 
 _ids = itertools.count(1)
@@ -116,7 +116,7 @@ class DownloadQueue:
                 task.status = Status.DOWNLOADING
                 self._running += 1
                 threading.Thread(target=self._run, args=(task,), daemon=True,
-                                 name=f'mediagrab-{task.id}').start()
+                                 name=f'blokitoki-{task.id}').start()
 
     def _progress(self, task: Task, p: Progress) -> None:
         if task.cancel_event.is_set() and p.status is not Status.CANCELLED:
@@ -135,7 +135,7 @@ class DownloadQueue:
             task.status, task.percent, task.speed, task.eta = Status.DONE, 100.0, None, None
         except DownloadCancelled:
             task.status, task.speed, task.eta = Status.CANCELLED, None, None
-        except MediaGrabError as e:
+        except BlokiTokiError as e:
             task.status, task.error = Status.ERROR, str(e)
         except Exception as e:  # never let a worker thread die silently
             task.status, task.error = Status.ERROR, friendly_error(e)

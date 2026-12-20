@@ -1,7 +1,7 @@
 """US-12, US-13: settings persist, history kept and searchable."""
 import json
 
-from mediagrab.core.settings import History, Settings, human_size
+from blokitoki.core.settings import History, Settings, human_size
 
 
 def test_settings_roundtrip_and_defaults(tmp_path):

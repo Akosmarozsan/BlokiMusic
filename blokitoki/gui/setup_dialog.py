@@ -51,7 +51,7 @@ class SetupDialog(QDialog):
         self._cancel = threading.Event()
         self._installing = False
         self._jobs: list[Job] = []
-        self.setWindowTitle('MediaGrab – Első beállítás')
+        self.setWindowTitle('BlokiToki – Első beállítás')
         self.setObjectName('setupDialog')
         self.resize(720, 680)
         self.setMinimumSize(640, 600)
@@ -66,7 +66,7 @@ class SetupDialog(QDialog):
         self.setWindowIcon(app_icon())
         hv = QVBoxLayout()
         hv.setSpacing(4)
-        self.h1 = _lbl('Üdv a MediaGrabben!', 'h1')
+        self.h1 = _lbl('Üdv a BlokiTokiban!', 'h1')
         self.sub = _lbl('Mielőtt elkezded, ellenőrizzük, hogy minden készen áll-e.', 'muted', True)
         hv.addWidget(self.h1)
         hv.addWidget(self.sub)
@@ -186,7 +186,7 @@ class SetupDialog(QDialog):
         else:
             ok = all_required_ok(self.checks)
             self.offer_title.setText('Minden rendben!' if ok else 'Még van teendő')
-            self.offer_text.setText('A MediaGrab használatra kész.' if ok else
+            self.offer_text.setText('A BlokiToki használatra kész.' if ok else
                                     'Nézd meg a pirossal jelölt sorokat (pl. válassz írható letöltési mappát).')
             self.primary.setText('Kész – indulhat')
             self.primary.setEnabled(ok)
@@ -328,7 +328,7 @@ class SetupDialog(QDialog):
             return
         self.cancel_btn.setEnabled(True)
         self.pages.setCurrentIndex(0)
-        self.h1.setText('Üdv a MediaGrabben!')
+        self.h1.setText('Üdv a BlokiTokiban!')
         self.sub.setText('Mielőtt elkezded, ellenőrizzük, hogy minden készen áll-e.')
         self.refresh()
 

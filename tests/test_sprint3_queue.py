@@ -6,10 +6,10 @@ import time
 import pytest
 from yt_dlp.utils import DownloadCancelled
 
-from mediagrab.core.engine import Engine
-from mediagrab.core.models import DownloadRequest, Mode, Status
-from mediagrab.core.queue import DownloadQueue
-from mediagrab.core.tagger import read_tags
+from blokitoki.core.engine import Engine
+from blokitoki.core.models import DownloadRequest, Mode, Status
+from blokitoki.core.queue import DownloadQueue
+from blokitoki.core.tagger import read_tags
 
 
 @pytest.fixture(scope='module')

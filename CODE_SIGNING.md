@@ -1,6 +1,6 @@
 # Kódaláírási szabályzat (Code signing policy)
 
-A MediaGrab Windows-telepítőjét (`MediaGrab-Setup.exe`) a GitHub Actions építi ebből a nyilvános
+A BlokiToki Windows-telepítőjét (`BlokiToki-Setup.exe`) a GitHub Actions építi ebből a nyilvános
 repóból (`.github/workflows/release.yml`), GitHub által üzemeltetett gépen. Aláírás csak e
 folyamat végén, az összes teszt sikeres lefutása után történik.
 

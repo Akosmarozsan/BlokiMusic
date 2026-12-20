@@ -13,8 +13,8 @@ import zipfile
 import pytest
 
 from conftest import _Quiet
-from mediagrab.core import checks as ck
-from mediagrab.core import ffmpeg_setup as fs
+from blokitoki.core import checks as ck
+from blokitoki.core import ffmpeg_setup as fs
 
 TOP = 'ffmpeg-master-latest-linux64-gpl'
 LINUX_ASSET = TOP + '.tar.xz'
@@ -233,13 +233,13 @@ def test_folder_check_fails_on_unwritable(tmp_path):
 
 
 def test_find_ffmpeg_uses_wizard_install(pkg, tmp_path, monkeypatch):
-    from mediagrab.core import system
+    from blokitoki.core import system
     monkeypatch.setenv('XDG_CONFIG_HOME', str(tmp_path / 'cfg'))
     monkeypatch.setenv('PATH', '/nonexistent')
     assert system.find_ffmpeg() is None
     pkg.publish(_good_files())
     fs.install_ffmpeg(base_url=pkg.url, system='Linux', machine='x86_64')   # default root = config
-    assert system.find_ffmpeg() == os.path.join(str(tmp_path / 'cfg'), 'MediaGrab', 'ffmpeg', 'bin')
+    assert system.find_ffmpeg() == os.path.join(str(tmp_path / 'cfg'), 'BlokiToki', 'ffmpeg', 'bin')
 
 
 # ---------------------------------------------------------------- the real thing

@@ -44,7 +44,7 @@ def ytdlp_version() -> str:
 def update_ytdlp(timeout: int = 300) -> tuple[bool, str]:
     """Upgrade yt-dlp with pip. A frozen .exe cannot pip-install into itself, so it reports that."""
     if getattr(sys, 'frozen', False):
-        return False, 'A telepített (.exe) változatban a motor az új MediaGrab kiadással frissül.'
+        return False, 'A telepített (.exe) változatban a motor az új BlokiToki kiadással frissül.'
     cmd = [sys.executable, '-m', 'pip', 'install', '-U', 'yt-dlp[default]']
     try:
         p = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)

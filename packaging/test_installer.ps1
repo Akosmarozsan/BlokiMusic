@@ -4,8 +4,8 @@ param([Parameter(Mandatory = $true)][string]$Setup)
 $ErrorActionPreference = 'Stop'
 $AppId = '{7B3C2E51-9A4D-4E8B-B6F1-3D2C9E7A5F10}_is1'
 $RegKey = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\$AppId"
-$Desktop = Join-Path ([Environment]::GetFolderPath('Desktop')) 'MediaGrab.lnk'
-$StartMenu = Join-Path ([Environment]::GetFolderPath('Programs')) 'MediaGrab.lnk'
+$Desktop = Join-Path ([Environment]::GetFolderPath('Desktop')) 'BlokiToki.lnk'
+$StartMenu = Join-Path ([Environment]::GetFolderPath('Programs')) 'BlokiToki.lnk'
 $Shell = New-Object -ComObject WScript.Shell
 
 function Step($text) { Write-Host "== $text" }
@@ -17,7 +17,7 @@ function Install($tasks) {
     if ($p.ExitCode -ne 0) { Get-Content $log -Tail 40; Fail "telepito kilepesi kod: $($p.ExitCode)" }
     if (-not (Test-Path $RegKey)) { Fail 'nincs eltavolitasi bejegyzes (Alkalmazasok lista)' }
     $dir = (Get-ItemProperty $RegKey).InstallLocation
-    $exe = Join-Path $dir 'MediaGrab.exe'
+    $exe = Join-Path $dir 'BlokiToki.exe'
     if (-not (Test-Path $exe)) { Fail "nincs telepitett exe: $exe" }
     if ($dir -notlike "$env:LOCALAPPDATA*") { Fail "nem a felhasznaloi mappaba telepult: $dir" }
     return $exe
@@ -45,7 +45,7 @@ Write-Host "   telepitve: $exe; parancsikonok rendben"
 
 Step '2. a telepitett program onellenorzese'
 $out = Join-Path $env:RUNNER_TEMP 'selftest.txt'
-$env:MEDIAGRAB_SELFTEST_OUT = $out
+$env:BLOKITOKI_SELFTEST_OUT = $out
 $p = Start-Process $exe -ArgumentList '--self-test' -Wait -PassThru
 if (Test-Path $out) { Get-Content $out }
 if ($p.ExitCode -ne 0) { Fail "self-test kilepesi kod: $($p.ExitCode)" }

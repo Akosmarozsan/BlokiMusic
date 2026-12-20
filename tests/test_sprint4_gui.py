@@ -7,8 +7,8 @@ import pytest
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
-from mediagrab.core.models import MediaInfo, Mode, Status  # noqa: E402
-from mediagrab.gui.main_window import MainWindow  # noqa: E402
+from blokitoki.core.models import MediaInfo, Mode, Status  # noqa: E402
+from blokitoki.gui.main_window import MainWindow  # noqa: E402
 
 SHOTS = os.path.join(os.path.dirname(os.path.dirname(__file__)), 'screens')
 
@@ -163,7 +163,7 @@ def test_settings_save_persist_and_parallel(win, tmp_path):
     win.go(3)
     sp.save_btn.click()
     assert win.queue.max_parallel == 5
-    from mediagrab.core.settings import Settings
+    from blokitoki.core.settings import Settings
     s = Settings.load(str(tmp_path / 'settings.json'))
     assert s.max_parallel == 5 and s.cookies_browser == 'firefox' and s.theme == 'light'
     shot(win, '5_beallitasok_vilagos.png')

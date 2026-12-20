@@ -62,7 +62,7 @@ def check_folder(path: str) -> Check:
 
 def check_network(url: str = f'{BASE_URL}/{CHECKSUMS}', timeout: int = 8) -> Check:
     try:
-        req = urllib.request.Request(url, method='HEAD', headers={'User-Agent': 'MediaGrab-setup'})
+        req = urllib.request.Request(url, method='HEAD', headers={'User-Agent': 'BlokiToki-setup'})
         with urllib.request.urlopen(req, timeout=timeout):
             pass
     except Exception:

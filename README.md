@@ -1,19 +1,23 @@
 <div align="center">
 
-# ⭳ MediaGrab
+# ⭳ BlokiToki
 
-**Videó- és zeneletöltő asztali program – sok oldalról, nagy minőségben, teljes metaadattal.**
+**Ingyenes, nyílt forrású videó- és zeneletöltő Windowsra – YouTube, SoundCloud, Vimeo és 1000+ oldal, MP3 borítóval és előadóval.**
+
+*Free, open-source video & music downloader for Windows (yt-dlp GUI): YouTube, SoundCloud, Vimeo and 1000+ sites, MP3 with album art and artist tags.*
 
 ![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)
 ![PySide6](https://img.shields.io/badge/GUI-PySide6%20%28Qt%29-41CD52?logo=qt&logoColor=white)
 ![yt-dlp](https://img.shields.io/badge/motor-yt--dlp-FF0000)
 ![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-4C8DFF)
-![Tesztek](https://img.shields.io/badge/tesztek-117%20sikeres-3DD68C)
+![Tesztek](https://img.shields.io/badge/tesztek-128%20sikeres-3DD68C)
 ![Licenc](https://img.shields.io/badge/licenc-MIT-0E1A2B)
 
-**[Letöltés Windowsra](https://github.com/Akosmarozsan/mediagrab/releases/latest/download/MediaGrab-Setup.exe)** · [Letöltőoldal](https://akosmarozsan.github.io/mediagrab/)
+**[Letöltés Windowsra](https://github.com/Akosmarozsan/mediagrab/releases/latest/download/BlokiToki-Setup.exe)** · [Letöltőoldal](https://akosmarozsan.github.io/mediagrab/)
 
-<img src="docs/screenshots/letoltes-video.png" alt="MediaGrab – letöltés videó módban" width="860">
+<sub>Korábbi neve: MediaGrab</sub>
+
+<img src="docs/screenshots/letoltes-video.png" alt="BlokiToki – letöltés videó módban" width="860">
 
 </div>
 
@@ -56,7 +60,7 @@
 
 ### Windows – a legegyszerűbb
 
-**[⭳ MediaGrab-Setup.exe letöltése](https://github.com/Akosmarozsan/mediagrab/releases/latest/download/MediaGrab-Setup.exe)** – vagy a letöltőoldalon: **https://akosmarozsan.github.io/mediagrab/**
+**[⭳ BlokiToki-Setup.exe letöltése](https://github.com/Akosmarozsan/mediagrab/releases/latest/download/BlokiToki-Setup.exe)** – vagy a letöltőoldalon: **https://akosmarozsan.github.io/mediagrab/**
 
 Nyisd meg, és kattints a Tovább gombokra. A telepítő magyar nyelvű, rendszergazdai jog nem kell hozzá, asztali ikont is készít, és a Windows sötét vagy világos módját követi. Első indításkor a program a tálcára rögzítést is megmutatja.
 
@@ -68,14 +72,14 @@ Nyisd meg, és kattints a Tovább gombokra. A telepítő magyar nyelvű, rendsze
 
 ```bash
 git clone https://github.com/Akosmarozsan/mediagrab.git
-cd mediagrab
+cd blokitoki
 ```
 
 | Rendszer | Indítás |
 | --- | --- |
 | Windows | Dupla kattintás a `start_windows.bat`-ra (első indításkor telepíti a függőségeket) |
 | macOS / Linux | `./start.sh` |
-| Kézzel | `pip install -r requirements.txt`, majd `python -m mediagrab` |
+| Kézzel | `pip install -r requirements.txt`, majd `python -m blokitoki` |
 
 ## Beállító varázsló és FFmpeg
 
@@ -88,7 +92,7 @@ Első indításkor magától megnyílik. Később a **Beállítások → Rendsze
    - Csak a `bin` mappát csomagolja ki, kívülre semmit nem ír.
    - Telepítés előtt próbafuttatást végez.
    - Hiba után nem marad félkész fájl.
-4. **Hova:** a felhasználói mappába (Windowson `%APPDATA%\MediaGrab\ffmpeg\bin`), így rendszergazdai jog nem kell.
+4. **Hova:** a felhasználói mappába (Windowson `%APPDATA%\BlokiToki\ffmpeg\bin`), így rendszergazdai jog nem kell.
 
 > macOS-re nincs hivatalos csomag, ott a varázsló a `brew install ffmpeg` parancsot mutatja.
 
@@ -97,8 +101,8 @@ Első indításkor magától megnyílik. Később a **Beállítások → Rendsze
 Egy `v*` címke (pl. `v1.2.0`) feltöltése után a GitHub Actions egy Windows-gépen:
 
 1. lefuttatja a gyors teszteket;
-2. megépíti a `MediaGrab.exe`-t (PyInstaller), és lefuttatja az önellenőrzését;
-3. megépíti a `MediaGrab-Setup.exe`-t (Inno Setup);
+2. megépíti a `BlokiToki.exe`-t (PyInstaller), és lefuttatja az önellenőrzését;
+3. megépíti a `BlokiToki-Setup.exe`-t (Inno Setup);
 4. **teszteli a telepítőt**: csendes telepítés, eltávolítási bejegyzés, asztali és Start menü parancsikon a helyes céllal, a telepített program önellenőrzése, eltávolítás, majd ugyanez asztali ikon nélkül;
 5. csak ha minden sikeres, létrehozza a GitHub-kiadást a telepítővel.
 
@@ -114,7 +118,7 @@ python -m pytest
 A 90 teszt FFmpeg-gel készít mintavideókat és -zenéket, és helyi szerverről tölti le őket a valódi yt-dlp + FFmpeg lánccal. Az eredményt ffprobe-bal és mutagennel ellenőrzi. A GUI-teszt offscreen Qt-vel fut. Egy teszt ténylegesen letölti az FFmpeg-et a GitHubról; ez internet nélkül kihagyódik.
 
 ```
-mediagrab/
+blokitoki/
 ├── core/        letöltés (engine, options, presets), metaadat (info, tagger, postprocess),
 │                sor (queue), beállítások, rendszerellenőrzés (checks), FFmpeg-telepítő
 └── gui/         főablak, oldalak, beállító varázsló, téma

@@ -41,7 +41,7 @@ class MainWindow(QMainWindow):
         self.setup_dialog = None
 
         self.tip_dialog = None
-        self.setWindowTitle(f'MediaGrab {__version__}')
+        self.setWindowTitle(f'BlokiToki {__version__}')
         self.setWindowIcon(app_icon())
         self.resize(1280, 860)
         self.setMinimumSize(980, 680)
@@ -92,7 +92,7 @@ class MainWindow(QMainWindow):
         brand_row.setSpacing(10)
         logo = QLabel()
         logo.setPixmap(app_icon().pixmap(QSize(30, 30)))
-        brand = QLabel('MediaGrab')
+        brand = QLabel('BlokiToki')
         brand.setObjectName('brand')
         brand_row.addWidget(logo)
         brand_row.addWidget(brand)

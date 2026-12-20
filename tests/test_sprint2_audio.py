@@ -6,9 +6,9 @@ import pytest
 from PIL import Image
 
 from conftest import FF, ffprobe, run
-from mediagrab.core.engine import Engine
-from mediagrab.core.models import DownloadRequest, Mode
-from mediagrab.core.tagger import prepare_cover, read_tags, write_tags
+from blokitoki.core.engine import Engine
+from blokitoki.core.models import DownloadRequest, Mode
+from blokitoki.core.tagger import prepare_cover, read_tags, write_tags
 
 ENC = {'mp3': ['-c:a', 'libmp3lame'], 'm4a': ['-c:a', 'aac'], 'flac': ['-c:a', 'flac'],
        'opus': ['-c:a', 'libopus'], 'ogg': ['-c:a', 'libvorbis'], 'wav': ['-c:a', 'pcm_s16le']}

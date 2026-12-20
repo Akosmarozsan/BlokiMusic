@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://akosmarozsan.github.io/mediagrab/sitemap.xml
