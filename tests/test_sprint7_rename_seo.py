@@ -60,12 +60,14 @@ def test_installer_replaces_old_install():
 
 
 def test_no_old_name_left_in_user_facing_text():
+    readme = read('README.md')
+    assert 'MediaGrab' not in readme and 'MediaGrab' not in read('packaging', 'release-notes.md')
     for p in (('blokitoki', 'gui'), ('docs',)):
         for dirpath, _, files in os.walk(os.path.join(ROOT, *p)):
             for name in files:
                 if name.endswith(('.py', '.html')):
                     text = read(dirpath, name)
-                    assert 'MediaGrab' not in text.replace('"alternateName": "MediaGrab"', ''), name
+                    assert 'MediaGrab' not in text, name
 
 
 # --- US-28: SEO basics on the download page ---------------------------------------------------

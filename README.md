@@ -15,8 +15,6 @@
 
 **[Letöltés Windowsra](https://github.com/Akosmarozsan/BlokiToki/releases/latest/download/BlokiToki-Setup.exe)** · [Letöltőoldal](https://akosmarozsan.github.io/BlokiToki/)
 
-<sub>Korábbi neve: MediaGrab</sub>
-
 <img src="docs/screenshots/letoltes-video.png" alt="BlokiToki – letöltés videó módban" width="860">
 
 </div>
