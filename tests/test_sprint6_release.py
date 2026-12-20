@@ -126,3 +126,10 @@ def test_signing_is_optional_verified_and_before_release():
     assert "Status -ne 'Valid'" in check['run'] and check['if'] == sign['if']
     assert names.index('Telepítő tesztje (csendes telepítés, parancsikonok, indítás, eltávolítás)') \
         < names.index('Kódaláírás (SignPath)') < names.index('GitHub-kiadás')
+
+
+def test_signpath_required_wording_on_site_and_readme():
+    line = 'Free code signing provided by'
+    for text in (read('docs', 'index.html'), read('README.md')):
+        assert 'Code signing policy' in text and line in text and 'SignPath Foundation' in text
+        assert 'Akosmarozsan' in text and ('Adatvédelem' in text)

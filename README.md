@@ -28,6 +28,7 @@
 - [Kiadás és Windows-telepítő](#kiadás-és-windows-telepítő)
 - [Fejlesztés és tesztek](#fejlesztés-és-tesztek)
 - [Licenc](#licenc)
+- [Code signing policy](#code-signing-policy)
 - [Jogi megjegyzés](#jogi-megjegyzés)
 
 ## Funkciók
@@ -124,7 +125,15 @@ docs/            képernyőképek
 
 ## Licenc
 
-[MIT](LICENSE). Kódaláírás: [CODE_SIGNING.md](CODE_SIGNING.md).
+[MIT](LICENSE).
+
+## Code signing policy
+
+Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).
+
+- Szerepek: szerző, ellenőrző és jóváhagyó: [Akosmarozsan](https://github.com/Akosmarozsan). Minden kiadás aláírását a jóváhagyó kézzel engedélyezi.
+- Adatvédelem: a program nem küld adatot más hálózati rendszereknek, csak ha a felhasználó kifejezetten kéri (a megadott linkek letöltése, az FFmpeg letöltése, motorfrissítés).
+- Teljes szabályzat: [CODE_SIGNING.md](CODE_SIGNING.md).
 
 ## Jogi megjegyzés
 

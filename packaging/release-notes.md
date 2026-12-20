@@ -8,3 +8,5 @@ Ha a Windows azt írja, hogy „A Windows megvédte a számítógépet”, katti
 - Telepítő varázsló magyarul, asztali és Start menü parancsikonnal; a Windows sötét vagy világos módját követi
 - Első indításkor beállító varázsló, amely ha kell, letölti és ellenőrzi az FFmpeg-et
 - Saját alkalmazásikon, új menüikonok, tipp a tálcára rögzítéshez
+
+[Code signing policy](https://github.com/Akosmarozsan/mediagrab#code-signing-policy): Free code signing provided by SignPath.io, certificate by SignPath Foundation.

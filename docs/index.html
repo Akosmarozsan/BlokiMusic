@@ -131,6 +131,9 @@
   summary { cursor: pointer; font-weight: 700; font-size: 20px; }
   details p, details ol { margin: 10px 0 0; color: var(--body); max-width: 62ch; }
 
+  .policy { padding-top: 56px; padding-bottom: 24px; max-width: 820px; color: var(--body); font-size: 16px; }
+  .policy h2 { font-weight: 800; font-size: 24px; color: var(--ink); margin-bottom: 8px; }
+  .policy p { margin: 8px 0 0; }
   footer { display: flex; flex-wrap: wrap; gap: 16px; padding-top: 32px; padding-bottom: 40px; font-size: 15px; color: var(--muted); }
   footer .spacer { flex: 1; }
 
@@ -245,11 +248,19 @@
       </details>
     </div>
   </section>
+
+  <section class="wrap policy" id="code-signing-policy" aria-labelledby="policy-title">
+    <h2 id="policy-title">Code signing policy (kódaláírási szabályzat)</h2>
+    <p>Free code signing provided by <a href="https://about.signpath.io">SignPath.io</a>, certificate by <a href="https://signpath.org">SignPath Foundation</a>.</p>
+    <p>A Windows-telepítőt a GitHub Actions építi és teszteli ebből a nyilvános repóból; aláírás csak ezután, a karbantartó kézi jóváhagyásával történik. Szerepek: szerző, ellenőrző és jóváhagyó: <a href="https://github.com/Akosmarozsan">Akosmarozsan</a>. A teljes szabályzat: <a href="https://github.com/Akosmarozsan/mediagrab/blob/main/CODE_SIGNING.md">CODE_SIGNING.md</a>.</p>
+    <p>Adatvédelem: a program nem küld adatot más hálózati rendszereknek, csak ha a felhasználó kifejezetten kéri – ilyen a megadott linkek letöltése, az FFmpeg letöltése az első indításkor és a motorfrissítés.</p>
+  </section>
 </main>
 
 <footer class="wrap">
   <span>MediaGrab, nyílt forráskódú program</span>
   <span class="spacer"></span>
+  <a href="#code-signing-policy">Code signing policy</a>
   <a href="https://github.com/Akosmarozsan/mediagrab/releases">Korábbi verziók</a>
   <a href="https://github.com/Akosmarozsan/mediagrab">Forráskód</a>
 </footer>
