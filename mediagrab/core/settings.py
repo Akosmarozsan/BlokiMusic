@@ -52,6 +52,7 @@ class Settings:
     concurrent_fragments: int = 4
     cookies_browser: str = ''
     last_mode: str = 'video'
+    setup_done: bool = False
 
     @classmethod
     def load(cls, path: str | None = None) -> 'Settings':

@@ -3,6 +3,7 @@ import sys
 
 
 def main() -> int:
+    from PySide6.QtCore import QTimer
     from PySide6.QtWidgets import QApplication
 
     from .gui.main_window import MainWindow
@@ -11,6 +12,9 @@ def main() -> int:
     app.setApplicationName('MediaGrab')
     win = MainWindow()
     win.show()
+    if not win.settings.setup_done:
+        # first start: the setup wizard checks the machine and offers to install FFmpeg
+        QTimer.singleShot(0, win.run_setup)
     return app.exec()
 
 

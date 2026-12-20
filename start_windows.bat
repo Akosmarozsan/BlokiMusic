@@ -9,5 +9,5 @@ if not exist .venv (
 ) else (
     call .venv\Scripts\activate.bat
 )
-where ffmpeg >nul 2>nul || echo [!] Az FFmpeg nincs telepitve. Telepites: winget install ffmpeg
+rem Az FFmpeg-et a program elso inditaskor a beallito varazsloval tolti le, ha hianyzik.
 start "" pythonw -m mediagrab

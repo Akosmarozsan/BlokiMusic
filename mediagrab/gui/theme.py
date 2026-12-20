@@ -83,5 +83,21 @@ QProgressBar[state="proc"]::chunk {{ background: {c['warn']}; }}
 QProgressBar[state="err"]::chunk {{ background: {c['err']}; }}
 QScrollArea {{ border: none; background: transparent; }}
 QScrollArea > QWidget > QWidget {{ background: transparent; }}
+QDialog#setupDialog {{ background: {c['side']}; }}
+QLabel#brandIcon {{ color: {c['accent']}; font-size: 22pt; font-weight: 700; }}
+QLabel#step {{ background: {c['panel']}; color: {c['muted']}; border-radius: 8px; padding: 8px 12px; font-size: 9.5pt; }}
+QLabel#step[state="now"] {{ background: {c['nav_active']}; color: {c['text']}; font-weight: 600; }}
+QLabel#step[state="done"] {{ color: {c['ok']}; }}
+QFrame#checkList {{ background: {c['panel']}; border: 1px solid {c['border']}; border-radius: 12px; }}
+QFrame#checkRow {{ border-bottom: 1px solid {c['border']}; }}
+QLabel#badgeOk, QLabel#badgeErr, QLabel#badgeWarn {{ border-radius: 12px; font-weight: 700; }}
+QLabel#badgeOk {{ background: rgba(61,214,140,0.16); color: {c['ok']}; }}
+QLabel#badgeErr {{ background: rgba(255,120,120,0.16); color: {c['err']}; }}
+QLabel#badgeWarn {{ background: rgba(245,165,36,0.18); color: {c['warn']}; }}
+QFrame#offer {{ background: {c['nav_active']}; border: 1px solid {c['field_border']}; border-radius: 12px; }}
+QLabel#stepRow {{ color: {c['muted']}; font-size: 10.5pt; }}
+QLabel#stepRow[state="now"] {{ color: {c['text']}; font-weight: 600; }}
+QLabel#stepRow[state="done"] {{ color: {c['ok']}; }}
+QLabel#errorBox {{ background: {c['err_bg']}; color: {c['err']}; border-radius: 10px; padding: 12px 16px; }}
 QToolTip {{ background: {c['panel']}; color: {c['text']}; border: 1px solid {c['border']}; }}
 """

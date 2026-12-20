@@ -26,11 +26,18 @@ class Job(QRunnable):
         try:
             res = self.fn()
         except MediaGrabError as e:
-            self.signals.failed.emit(str(e))
+            self._emit(self.signals.failed, str(e))
         except Exception as e:  # pragma: no cover - defensive
-            self.signals.failed.emit(friendly_error(e))
+            self._emit(self.signals.failed, friendly_error(e))
         else:
-            self.signals.done.emit(res)
+            self._emit(self.signals.done, res)
+
+    @staticmethod
+    def _emit(signal, value) -> None:
+        try:
+            signal.emit(value)
+        except RuntimeError:
+            pass   # the window that asked for it was closed meanwhile: nothing to update
 
 
 def fetch_bytes(url: str | None, limit: int = 8 * 1024 * 1024, timeout: int = 15) -> bytes | None:

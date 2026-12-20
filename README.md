@@ -14,11 +14,21 @@ Asztali videó- és zeneletöltő (Windows, macOS, Linux). A yt-dlp motorra ép�
 ## Telepítés és indítás
 
 1. Telepítsd a **Python 3.11+**-t (python.org; Windowson pipáld be: *Add to PATH*).
-2. Telepítsd az **FFmpeg**-et. Windowson: `winget install ffmpeg`, macOS-en: `brew install ffmpeg`. Nélküle a program elindul, de figyelmeztet, és nem tud összefűzni vagy konvertálni.
-3. Indítás:
+2. Indítás:
    - Windows: kattints duplán a `start_windows.bat`-ra (első indításkor telepíti a függőségeket).
    - macOS / Linux: `./start.sh`
    - vagy kézzel: `pip install -r requirements.txt`, majd `python -m mediagrab`
+3. **Első indításkor a beállító varázsló** fogad (lásd lent), és ha kell, egy kattintással letölti az FFmpeg-et. Mást nem kell kézzel telepítened.
+
+### Beállító varázsló
+
+Első megnyitáskor magától indul, később a **Beállítások → Rendszerellenőrzés** gombbal vagy a hiányzó FFmpeg-ről szóló sáv **Telepítés most** gombjával hívható elő.
+
+- **Ellenőrzi:** a letöltőmotort, az FFmpeg-et és az FFprobe-ot (le is futtatja őket, nem csak a fájlt keresi), a letöltési mappa írhatóságát és az internetkapcsolatot. Minden sornál zöld / sárga / piros jelzés és magyar magyarázat látszik.
+- **FFmpeg letöltése:** a yt-dlp hivatalos buildjét tölti le a GitHubról, a géphez illő változatban (Windows x64 / x86 / ARM64, Linux x64 / ARM64). Látszik a MB-ban mért haladás, a sebesség és a hátralévő idő, és a letöltés megszakítható.
+- **Biztonság:** a csomag SHA-256 ellenőrzőösszegét a hivatalos `checksums.sha256` listával veti össze; eltérés esetén nem telepít. Kicsomagoláskor csak a `bin` mappa kerül ki, a mappán kívülre mutató vagy hivatkozásként (symlinkként) érkező fájlok nem. Telepítés előtt próbafuttatás is van (`ffmpeg -version`, `ffprobe -version`). Hiba vagy megszakítás után nem marad félkész fájl, egy korábbi működő telepítés pedig megmarad.
+- **Hova telepít:** a felhasználói mappába (Windowson `%APPDATA%\MediaGrab\ffmpeg\bin`), így rendszergazdai jog nem kell.
+- **macOS:** ide nincs hivatalos csomag, ezért a varázsló a `brew install ffmpeg` parancsot mutatja.
 
 ### Egyetlen .exe Windowsra
 
@@ -31,14 +41,16 @@ pip install pytest
 python -m pytest
 ```
 
-A tesztek internet nélkül futnak: FFmpeg-gel mintavideókat és -zenéket készítenek (HLS-t 360p és 720p változattal, valamint lejátszási listát), majd egy helyi szerverről a valódi yt-dlp + FFmpeg lánccal töltik le őket. Minden formátum kimenetét ffprobe-bal, a címkéket és a borítót mutagennel olvassák vissza. A GUI-teszt offscreen Qt-vel végigmegy az elemzés → letöltés → sor → előzmények úton, és képernyőképeket ment a `screens/` mappába.
+Egy kivétellel a tesztek internet nélkül futnak; a kivétel egy teszt, amely ténylegesen letölti és ellenőrzi az FFmpeg-et a GitHubról, és kihagyódik, ha nincs kapcsolat. A többi teszt: FFmpeg-gel mintavideókat és -zenéket készítenek (HLS-t 360p és 720p változattal, valamint lejátszási listát), majd egy helyi szerverről a valódi yt-dlp + FFmpeg lánccal töltik le őket. Minden formátum kimenetét ffprobe-bal, a címkéket és a borítót mutagennel olvassák vissza. A GUI-teszt offscreen Qt-vel végigmegy az elemzés → letöltés → sor → előzmények úton, és képernyőképeket ment a `screens/` mappába.
 
 ## Felépítés
 
 ```
 mediagrab/core/   presets, models, options (yt-dlp opciók), info, engine (letöltés),
-                  tagger + postprocess (címkék, borító), queue (sor), settings, system
-mediagrab/gui/    theme (stílus), workers (háttérszálak), pages (4 oldal), main_window
+                  tagger + postprocess (címkék, borító), queue (sor), settings, system,
+                  checks (rendszerellenőrzés), ffmpeg_setup (FFmpeg letöltés + ellenőrzés)
+mediagrab/gui/    theme (stílus), workers (háttérszálak), pages (4 oldal), main_window,
+                  setup_dialog (beállító varázsló)
 tests/            sprintenkénti egység- és integrációs tesztek
 ```
 

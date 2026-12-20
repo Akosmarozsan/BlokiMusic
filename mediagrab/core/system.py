@@ -14,9 +14,12 @@ def app_dir() -> str:
 
 
 def find_ffmpeg() -> str | None:
-    """Directory holding ffmpeg (+ffprobe): a bundled 'ffmpeg' folder next to the app wins, then PATH."""
+    """Directory holding ffmpeg (+ffprobe). Order: a bundled 'ffmpeg' folder next to the app,
+    the copy the setup wizard installed in the user's config folder, then PATH."""
+    from .ffmpeg_setup import install_root
     exe = 'ffmpeg.exe' if os.name == 'nt' else 'ffmpeg'
-    for d in (os.path.join(app_dir(), 'ffmpeg', 'bin'), os.path.join(app_dir(), 'ffmpeg')):
+    for d in (os.path.join(app_dir(), 'ffmpeg', 'bin'), os.path.join(app_dir(), 'ffmpeg'),
+              os.path.join(install_root(), 'bin')):
         if os.path.isfile(os.path.join(d, exe)):
             return d
     found = shutil.which('ffmpeg')

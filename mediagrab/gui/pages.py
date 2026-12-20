@@ -720,6 +720,7 @@ class HistoryPage(QWidget):
 class SettingsPage(QWidget):
     saved = Signal()
     update_requested = Signal()
+    check_requested = Signal()
 
     def __init__(self, settings: Settings):
         super().__init__()
@@ -776,6 +777,10 @@ class SettingsPage(QWidget):
         self.engine_lbl = label('', 'muted', True)
         col.addWidget(self.engine_lbl)
         row.addLayout(col, 1)
+        self.check_btn = QPushButton('Rendszerellenőrzés')
+        self.check_btn.setToolTip('Megnyitja a beállító varázslót: ellenőrzés és FFmpeg-letöltés.')
+        self.check_btn.clicked.connect(self.check_requested)
+        row.addWidget(self.check_btn)
         self.update_btn = QPushButton('Motor frissítése')
         self.update_btn.clicked.connect(self.update_requested)
         row.addWidget(self.update_btn)

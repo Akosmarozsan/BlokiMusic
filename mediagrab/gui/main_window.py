@@ -10,8 +10,9 @@ from ..core.engine import Engine
 from ..core.models import Status
 from ..core.queue import DownloadQueue, Task
 from ..core.settings import History, Settings
-from ..core.system import has_ffprobe, update_ytdlp, ytdlp_version
+from ..core.system import find_ffmpeg, has_ffprobe, update_ytdlp, ytdlp_version
 from .pages import DownloadPage, HistoryPage, QueuePage, SettingsPage, describe_format, site_name
+from .setup_dialog import SetupDialog
 from .theme import qss
 from .workers import Job, QueueBridge
 
@@ -31,6 +32,9 @@ class MainWindow(QMainWindow):
         self._recorded: set[int] = set()
         self._jobs: list[Job] = []
         self._sites: dict[int, str] = {}
+        self.setup_installer = None     # tests inject a local-server installer here
+        self.setup_checker = None
+        self.setup_dialog = None
 
         self.setWindowTitle(f'MediaGrab {__version__}')
         self.resize(1280, 860)
@@ -64,6 +68,7 @@ class MainWindow(QMainWindow):
         self.queue_page.clear_requested.connect(self._clear_finished)
         self.settings_page.saved.connect(self._settings_saved)
         self.settings_page.update_requested.connect(self._update_engine)
+        self.settings_page.check_requested.connect(lambda: self.run_setup())
         self._refresh_engine_info()
         self.apply_theme()
         self.go(0)
@@ -106,14 +111,42 @@ class MainWindow(QMainWindow):
         f.setObjectName('banner')
         fl = QHBoxLayout(f)
         fl.setContentsMargins(16, 12, 16, 12)
-        t = QLabel('⚠  Az FFmpeg nem található – nélküle nem lehet videót és hangot összefűzni vagy konvertálni. '
-                   'Telepítés Windowson: winget install ffmpeg  (utána indítsd újra a programot)')
+        t = QLabel('⚠  Az FFmpeg nem található – nélküle nem lehet videót és hangot összefűzni vagy konvertálni.')
         t.setObjectName('bannerText')
         t.setWordWrap(True)
-        fl.addWidget(t)
+        fl.addWidget(t, 1)
+        self.banner_btn = QPushButton('Telepítés most')
+        self.banner_btn.setObjectName('small')
+        self.banner_btn.clicked.connect(lambda: self.run_setup())
+        fl.addWidget(self.banner_btn)
         lay.addWidget(f)
-        wrap.setVisible(not (self.engine.ffmpeg_dir and has_ffprobe(self.engine.ffmpeg_dir)))
+        wrap.setVisible(not self.ffmpeg_ok())
         return wrap
+
+    def ffmpeg_ok(self) -> bool:
+        return bool(self.engine.ffmpeg_dir and has_ffprobe(self.engine.ffmpeg_dir))
+
+    def _refresh_ffmpeg(self, *_):
+        self.engine.ffmpeg_dir = find_ffmpeg()
+        self.banner.setVisible(not self.ffmpeg_ok())
+        self._refresh_engine_info()
+
+    def run_setup(self) -> int:
+        """Opens the setup wizard (first start, banner button, Settings > Rendszerellenőrzés)."""
+        kw = {}
+        if self.setup_installer is not None:
+            kw['installer'] = self.setup_installer
+        if self.setup_checker is not None:
+            kw['checker'] = self.setup_checker
+        dlg = SetupDialog(self.settings.output_dir, self, **kw)
+        dlg.ffmpeg_installed.connect(self._refresh_ffmpeg)
+        self.setup_dialog = dlg
+        result = dlg.exec()
+        self.settings.setup_done = True   # also when skipped: the banner keeps reminding
+        self.settings.save(self.settings_path)
+        self._refresh_ffmpeg()
+        self.setup_dialog = None
+        return result
 
     # ---- behaviour
     def go(self, index: int) -> None:
