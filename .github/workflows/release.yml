@@ -1,8 +1,11 @@
 name: Windows-telepítő és kiadás
 
-# A v* címke (pl. v1.2.0) feltöltése teljes kiadást indít; kézzel is futtatható teszt-buildnek.
+# Minden main-ágra feltöltött commit: Windows-build + telepítő-teszt.
+# Ha a programverzióhoz (mediagrab/__init__.py) még nincs kiadás, a sikeres tesztek után
+# létrehozza a v<verzió> kiadást és címkét. Kézzel is futtatható.
 on:
   push:
+    branches: [main]
     tags: ['v*']
   workflow_dispatch:
 
@@ -73,14 +76,15 @@ jobs:
           path: dist/installer/MediaGrab-Setup.exe
 
       - name: GitHub-kiadás
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release view $env:GITHUB_REF_NAME 2>$null
+          $tag = "v${{ steps.ver.outputs.version }}"
+          gh release view $tag 2>$null
           if ($LASTEXITCODE -eq 0) {
-            gh release upload $env:GITHUB_REF_NAME dist\installer\MediaGrab-Setup.exe --clobber
-          } else {
-            gh release create $env:GITHUB_REF_NAME dist\installer\MediaGrab-Setup.exe --title "MediaGrab ${{ steps.ver.outputs.version }}" --notes-file packaging\release-notes.md
+            Write-Host "$tag kiadás már létezik – nem írom felül (új kiadáshoz emeld a verziót)."
+            exit 0
           }
+          gh release create $tag dist\installer\MediaGrab-Setup.exe --target $env:GITHUB_SHA --title "MediaGrab ${{ steps.ver.outputs.version }}" --notes-file packaging\release-notes.md
