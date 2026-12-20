@@ -1,0 +1,86 @@
+name: Windows-telepítő és kiadás
+
+# A v* címke (pl. v1.2.0) feltöltése teljes kiadást indít; kézzel is futtatható teszt-buildnek.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Függőségek
+        run: python -m pip install -r requirements.txt pyinstaller pytest
+
+      - name: Gyors tesztek (hálózat nélkül)
+        run: python -m pytest tests/test_sprint1_units.py tests/test_sprint4_settings.py tests/test_sprint6_release.py -q
+
+      - name: Verzió
+        id: ver
+        shell: pwsh
+        run: |
+          $v = python -c "import mediagrab; print(mediagrab.__version__)"
+          if ($env:GITHUB_REF_TYPE -eq 'tag' -and "v$v" -ne $env:GITHUB_REF_NAME) {
+            throw "A címke ($env:GITHUB_REF_NAME) nem egyezik a programverzióval (v$v)"
+          }
+          "version=$v" >> $env:GITHUB_OUTPUT
+
+      - name: Program építése (PyInstaller)
+        run: >
+          pyinstaller --noconfirm --windowed --name MediaGrab --paths .
+          --icon mediagrab\assets\icon.ico --add-data "mediagrab\assets;mediagrab\assets"
+          --collect-submodules yt_dlp --collect-data yt_dlp
+          packaging\run_mediagrab.py
+
+      - name: Program önellenőrzése
+        shell: pwsh
+        run: |
+          $env:MEDIAGRAB_SELFTEST_OUT = "$env:RUNNER_TEMP\exe-selftest.txt"
+          $p = Start-Process dist\MediaGrab\MediaGrab.exe -ArgumentList '--self-test' -Wait -PassThru
+          Get-Content $env:MEDIAGRAB_SELFTEST_OUT
+          if ($p.ExitCode -ne 0) { throw "self-test: $($p.ExitCode)" }
+
+      - name: Inno Setup telepítése
+        shell: pwsh
+        run: choco install innosetup -y --no-progress
+
+      - name: Telepítő építése
+        shell: pwsh
+        run: |
+          $iscc = Get-ChildItem "${env:ProgramFiles(x86)}\Inno Setup*\ISCC.exe", "$env:ProgramFiles\Inno Setup*\ISCC.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $iscc) { throw 'ISCC.exe nem található' }
+          & $iscc.FullName "/DAppVersion=${{ steps.ver.outputs.version }}" packaging\mediagrab.iss
+          if ($LASTEXITCODE) { throw "iscc: $LASTEXITCODE" }
+
+      - name: Telepítő tesztje (csendes telepítés, parancsikonok, indítás, eltávolítás)
+        shell: pwsh
+        run: packaging\test_installer.ps1 -Setup dist\installer\MediaGrab-Setup.exe
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MediaGrab-Setup
+          path: dist/installer/MediaGrab-Setup.exe
+
+      - name: GitHub-kiadás
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view $env:GITHUB_REF_NAME 2>$null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $env:GITHUB_REF_NAME dist\installer\MediaGrab-Setup.exe --clobber
+          } else {
+            gh release create $env:GITHUB_REF_NAME dist\installer\MediaGrab-Setup.exe --title "MediaGrab ${{ steps.ver.outputs.version }}" --notes-file packaging\release-notes.md
+          }

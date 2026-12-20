@@ -8,7 +8,9 @@
 ![PySide6](https://img.shields.io/badge/GUI-PySide6%20%28Qt%29-41CD52?logo=qt&logoColor=white)
 ![yt-dlp](https://img.shields.io/badge/motor-yt--dlp-FF0000)
 ![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-4C8DFF)
-![Tesztek](https://img.shields.io/badge/tesztek-90%20sikeres-3DD68C)
+![Tesztek](https://img.shields.io/badge/tesztek-113%20sikeres-3DD68C)
+
+**[Letöltés Windowsra](https://github.com/Akosmarozsan/mediagrab/releases/latest/download/MediaGrab-Setup.exe)** · [Letöltőoldal](https://akosmarozsan.github.io/mediagrab/)
 
 <img src="docs/screenshots/letoltes-video.png" alt="MediaGrab – letöltés videó módban" width="860">
 
@@ -22,7 +24,7 @@
 - [Képernyők](#képernyők)
 - [Telepítés](#telepítés)
 - [Beállító varázsló és FFmpeg](#beállító-varázsló-és-ffmpeg)
-- [Windows .exe készítése](#windows-exe-készítése)
+- [Kiadás és Windows-telepítő](#kiadás-és-windows-telepítő)
 - [Fejlesztés és tesztek](#fejlesztés-és-tesztek)
 - [Jogi megjegyzés](#jogi-megjegyzés)
 
@@ -49,7 +51,17 @@
 
 ## Telepítés
 
-**Kell hozzá:** [Python 3.11+](https://www.python.org/downloads/) (Windowson telepítéskor pipáld be: *Add to PATH*). Az FFmpeg-et a program maga tölti le.
+### Windows – a legegyszerűbb
+
+**[⭳ MediaGrab-Setup.exe letöltése](https://github.com/Akosmarozsan/mediagrab/releases/latest/download/MediaGrab-Setup.exe)** – vagy a letöltőoldalon: **https://akosmarozsan.github.io/mediagrab/**
+
+Nyisd meg, és kattints a Tovább gombokra. A telepítő magyar nyelvű, rendszergazdai jog nem kell hozzá, asztali ikont is készít, és a Windows sötét vagy világos módját követi. Első indításkor a program a tálcára rögzítést is megmutatja.
+
+> Ha a Windows azt írja: „A Windows megvédte a számítógépet”, kattints a **További információ**, majd a **Futtatás mindenképp** gombra (a programnak még nincs fizetős digitális aláírása).
+
+### Forrásból (Windows, macOS, Linux)
+
+**Kell hozzá:** [Python 3.11+](https://www.python.org/downloads/). Az FFmpeg-et a program maga tölti le.
 
 ```bash
 git clone https://github.com/Akosmarozsan/mediagrab.git
@@ -77,13 +89,17 @@ Első indításkor magától megnyílik. Később a **Beállítások → Rendsze
 
 > macOS-re nincs hivatalos csomag, ott a varázsló a `brew install ffmpeg` parancsot mutatja.
 
-## Windows .exe készítése
+## Kiadás és Windows-telepítő
 
-```bat
-packaging\build_windows.bat
-```
+Egy `v*` címke (pl. `v1.2.0`) feltöltése után a GitHub Actions egy Windows-gépen:
 
-Az eredmény a `dist\MediaGrab\MediaGrab.exe`; ez a mappa egyben továbbadható. Az FFmpeg-et a program első induláskor letölti.
+1. lefuttatja a gyors teszteket;
+2. megépíti a `MediaGrab.exe`-t (PyInstaller), és lefuttatja az önellenőrzését;
+3. megépíti a `MediaGrab-Setup.exe`-t (Inno Setup);
+4. **teszteli a telepítőt**: csendes telepítés, eltávolítási bejegyzés, asztali és Start menü parancsikon a helyes céllal, a telepített program önellenőrzése, eltávolítás, majd ugyanez asztali ikon nélkül;
+5. csak ha minden sikeres, létrehozza a GitHub-kiadást a telepítővel.
+
+Helyben: `packaging\build_windows.bat` (a telepítőhöz Inno Setup 6.6+ kell).
 
 ## Fejlesztés és tesztek
 

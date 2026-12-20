@@ -1,20 +1,67 @@
-"""Start MediaGrab:  python -m mediagrab"""
+"""Start MediaGrab:  python -m mediagrab   (--self-test: check the build and exit, used by CI)"""
+import os
 import sys
 
 
+def self_test() -> int:
+    """Imports every dependency, builds the main window off-screen, prints versions. Exit 0 = OK."""
+    os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
+    import tempfile
+
+    import mutagen
+    import PIL
+    import yt_dlp
+    from PySide6 import __version__ as qt_version
+    from PySide6.QtWidgets import QApplication
+
+    from . import __version__
+    from .gui.icons import app_icon
+    from .gui.main_window import MainWindow
+
+    app = QApplication.instance() or QApplication(sys.argv)
+    app.setApplicationName('MediaGrab')
+    tmp = tempfile.mkdtemp()
+    win = MainWindow(os.path.join(tmp, 's.json'), os.path.join(tmp, 'h.json'))
+    ok = not app_icon().isNull() and win.stack.count() == 4
+    line = (f'MediaGrab {__version__} | yt-dlp {yt_dlp.version.__version__} | PySide6 {qt_version} | '
+            f'mutagen {mutagen.version_string} | Pillow {PIL.__version__} | icon+window {"OK" if ok else "HIBA"}')
+    # a windowed .exe has no console (sys.stdout is None), so CI can ask for a file instead
+    out = os.environ.get('MEDIAGRAB_SELFTEST_OUT')
+    if out:
+        with open(out, 'w', encoding='utf-8') as f:
+            f.write(line + '\n')
+    if sys.stdout is not None:
+        print(line)
+    win.close()
+    return 0 if ok else 1
+
+
+def set_windows_app_id() -> None:
+    """Own taskbar identity, so the pinned icon groups with the running window."""
+    if os.name == 'nt':
+        try:
+            import ctypes
+            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID('MediaGrab.MediaGrab')
+        except Exception:
+            pass
+
+
 def main() -> int:
+    if '--self-test' in sys.argv:
+        return self_test()
     from PySide6.QtCore import QTimer
     from PySide6.QtWidgets import QApplication
 
+    from .gui.icons import app_icon
     from .gui.main_window import MainWindow
 
+    set_windows_app_id()
     app = QApplication(sys.argv)
     app.setApplicationName('MediaGrab')
+    app.setWindowIcon(app_icon())
     win = MainWindow()
     win.show()
-    if not win.settings.setup_done:
-        # first start: the setup wizard checks the machine and offers to install FFmpeg
-        QTimer.singleShot(0, win.run_setup)
+    QTimer.singleShot(0, win.first_start)
     return app.exec()
 
 

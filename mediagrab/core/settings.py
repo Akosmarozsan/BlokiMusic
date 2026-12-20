@@ -53,6 +53,7 @@ class Settings:
     cookies_browser: str = ''
     last_mode: str = 'video'
     setup_done: bool = False
+    taskbar_tip_shown: bool = False
 
     @classmethod
     def load(cls, path: str | None = None) -> 'Settings':

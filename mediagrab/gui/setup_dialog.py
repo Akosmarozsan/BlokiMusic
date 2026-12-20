@@ -4,12 +4,13 @@ from __future__ import annotations
 import threading
 from typing import Callable
 
-from PySide6.QtCore import QObject, Qt, QThreadPool, Signal
+from PySide6.QtCore import QObject, QSize, Qt, QThreadPool, Signal
 from PySide6.QtWidgets import (QDialog, QFrame, QHBoxLayout, QLabel, QProgressBar, QPushButton, QStackedWidget,
                                QVBoxLayout, QWidget)
 
 from ..core import ffmpeg_setup as fs
 from ..core.checks import Check, Level, all_required_ok, run_checks
+from .icons import app_icon
 from .workers import Job
 
 _AUTO = object()   # "detect the package for this machine"
@@ -59,8 +60,10 @@ class SetupDialog(QDialog):
         root.setContentsMargins(36, 32, 36, 28)
         root.setSpacing(18)
         head = QHBoxLayout()
-        icon = _lbl('⭳', 'brandIcon')
+        icon = QLabel()
+        icon.setPixmap(app_icon().pixmap(QSize(40, 40)))
         head.addWidget(icon, 0, Qt.AlignTop)
+        self.setWindowIcon(app_icon())
         hv = QVBoxLayout()
         hv.setSpacing(4)
         self.h1 = _lbl('Üdv a MediaGrabben!', 'h1')

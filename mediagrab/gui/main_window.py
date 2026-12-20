@@ -1,7 +1,9 @@
 """Main window: sidebar navigation, FFmpeg banner, the four pages and the queue wiring."""
 from __future__ import annotations
 
-from PySide6.QtCore import Qt, QThreadPool
+import os
+
+from PySide6.QtCore import QSize, Qt, QThreadPool
 from PySide6.QtWidgets import (QApplication, QButtonGroup, QFrame, QHBoxLayout, QLabel, QMainWindow,
                                QMessageBox, QPushButton, QStackedWidget, QVBoxLayout, QWidget)
 
@@ -12,8 +14,10 @@ from ..core.queue import DownloadQueue, Task
 from ..core.settings import History, Settings
 from ..core.system import find_ffmpeg, has_ffprobe, update_ytdlp, ytdlp_version
 from .pages import DownloadPage, HistoryPage, QueuePage, SettingsPage, describe_format, site_name
+from .icons import ICON_SIZE, app_icon, nav_icon
 from .setup_dialog import SetupDialog
-from .theme import qss
+from .theme import palette, qss
+from .tip_dialog import TaskbarTipDialog
 from .workers import Job, QueueBridge
 
 
@@ -36,7 +40,9 @@ class MainWindow(QMainWindow):
         self.setup_checker = None
         self.setup_dialog = None
 
+        self.tip_dialog = None
         self.setWindowTitle(f'MediaGrab {__version__}')
+        self.setWindowIcon(app_icon())
         self.resize(1280, 860)
         self.setMinimumSize(980, 680)
 
@@ -81,15 +87,27 @@ class MainWindow(QMainWindow):
         v = QVBoxLayout(side)
         v.setContentsMargins(16, 24, 16, 16)
         v.setSpacing(6)
-        brand = QLabel('⭳  MediaGrab')
+        brand_row = QHBoxLayout()
+        brand_row.setContentsMargins(8, 0, 0, 18)
+        brand_row.setSpacing(10)
+        logo = QLabel()
+        logo.setPixmap(app_icon().pixmap(QSize(30, 30)))
+        brand = QLabel('MediaGrab')
         brand.setObjectName('brand')
-        brand.setContentsMargins(8, 0, 0, 18)
-        v.addWidget(brand)
+        brand_row.addWidget(logo)
+        brand_row.addWidget(brand)
+        brand_row.addStretch(1)
+        v.addLayout(brand_row)
         self.nav_group = QButtonGroup(self)
         self.nav_buttons: list[QPushButton] = []
-        for i, text in enumerate(('⭳   Letöltés', '☰   Sor', '◷   Előzmények', '⚙   Beállítások')):
+        c = palette(self.settings.theme)
+        self.NAV_TEXT = ('Letöltés', 'Sor', 'Előzmények', 'Beállítások')
+        for i, (text, key) in enumerate(zip(self.NAV_TEXT, ('download', 'queue', 'history', 'settings'))):
             b = QPushButton(text)
             b.setObjectName('nav')
+            b.setIcon(nav_icon(key, c['nav'], c['accent']))
+            b.setIconSize(ICON_SIZE)
+            b.setProperty('iconKey', key)
             b.setCheckable(True)
             b.setCursor(Qt.PointingHandCursor)
             b.clicked.connect(lambda _=False, idx=i: self.go(idx))
@@ -159,6 +177,22 @@ class MainWindow(QMainWindow):
         app = QApplication.instance()
         if app:
             app.setStyleSheet(qss(self.settings.theme))
+        c = palette(self.settings.theme)
+        for b in getattr(self, 'nav_buttons', []):
+            b.setIcon(nav_icon(b.property('iconKey'), c['nav'], c['accent']))
+
+    def first_start(self, is_windows: bool | None = None) -> None:
+        """Wizard on the very first start, then (Windows only, once) the taskbar tip."""
+        if not self.settings.setup_done:
+            self.run_setup()
+        if is_windows is None:
+            is_windows = os.name == 'nt'
+        if is_windows and not self.settings.taskbar_tip_shown:
+            self.tip_dialog = TaskbarTipDialog(self)
+            self.tip_dialog.exec()
+            self.settings.taskbar_tip_shown = True
+            self.settings.save(self.settings_path)
+            self.tip_dialog = None
 
     def _refresh_engine_info(self) -> None:
         ff = 'rendben' if self.engine.ffmpeg_dir else 'hiányzik'
@@ -176,7 +210,7 @@ class MainWindow(QMainWindow):
     def _task_updated(self, task: Task) -> None:
         self.queue_page.update_task(task)
         n = self.queue_page.active_count()
-        self.nav_buttons[1].setText(f'☰   Sor  ({n})' if n else '☰   Sor')
+        self.nav_buttons[1].setText(f'Sor  ({n})' if n else 'Sor')
         if task.status is Status.DONE and task.id not in self._recorded:
             self._recorded.add(task.id)
             self.history.add(task.title, task.request.url, self._sites.get(task.id, ''),

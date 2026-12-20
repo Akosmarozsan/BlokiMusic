@@ -1,0 +1,95 @@
+"""US-22..US-25: installer script, CI workflow and icon are consistent (runs on Linux and in Windows CI)."""
+import os
+import re
+
+import pytest
+from PIL import Image
+
+import mediagrab
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def read(*p):
+    with open(os.path.join(ROOT, *p), encoding='utf-8') as f:
+        return f.read()
+
+
+ISS = read('packaging', 'mediagrab.iss')
+
+
+def iss_value(key):
+    m = re.search(rf'^{key}=(.+)$', ISS, re.M)
+    return m.group(1).strip() if m else None
+
+
+def test_version_is_semver():
+    assert re.fullmatch(r'\d+\.\d+\.\d+', mediagrab.__version__)
+
+
+def test_icon_has_all_windows_sizes():
+    ico = Image.open(os.path.join(ROOT, 'mediagrab', 'assets', 'icon.ico'))
+    assert {16, 24, 32, 48, 256} <= {w for w, _ in ico.info['sizes']}
+    for name in ('icon.png', 'icon-64.png', 'icon-1024.png'):
+        assert os.path.exists(os.path.join(ROOT, 'mediagrab', 'assets', name))
+
+
+def test_installer_is_per_user_hungarian_and_follows_dark_mode():
+    assert iss_value('PrivilegesRequired') == 'lowest'                 # no admin rights
+    assert iss_value('DefaultDirName') == r'{autopf}\{#AppName}'       # -> user's Programs folder
+    assert iss_value('WizardStyle') == 'modern dynamic'                # Windows light / dark mode
+    assert 'compiler:Languages\\Hungarian.isl' in ISS
+    assert iss_value('OutputBaseFilename') == 'MediaGrab-Setup'        # name the website links to
+    for key in ('DisableDirPage', 'DisableProgramGroupPage', 'DisableReadyPage'):
+        assert iss_value(key) == 'yes'                                 # fewest possible clicks
+    for f in ('wizard-large.bmp', 'wizard-small.bmp'):
+        assert os.path.exists(os.path.join(ROOT, 'packaging', f))
+
+
+def test_installer_shortcuts_and_uninstall():
+    assert re.search(r'Name: "desktopicon".*Ikon létrehozása az asztalon', ISS)
+    assert 'Flags: unchecked' not in ISS                               # desktop icon on by default
+    assert re.search(r'^Name: "\{autoprograms\}', ISS, re.M)          # Start menu always
+    assert re.search(r'^Name: "\{autodesktop\}.*Tasks: desktopicon', ISS, re.M)
+    assert re.search(r'postinstall', ISS) and 'MediaGrab indítása' in ISS
+    assert '{userappdata}\\MediaGrab\\ffmpeg' in ISS                   # downloaded FFmpeg removed too
+
+
+def test_taskbar_identity_matches_app():
+    iss_id = re.search(r'#define AppUserModel "([^"]+)"', ISS).group(1)
+    assert f"SetCurrentProcessExplicitAppUserModelID('{iss_id}')" in read('mediagrab', '__main__.py')
+    assert ISS.count('AppUserModelID: "{#AppUserModel}"') == 2
+
+
+def test_installer_test_checks_registry_shortcuts_and_selftest():
+    ps = read('packaging', 'test_installer.ps1')
+    app_id = re.search(r'AppId=\{(\{[0-9A-F-]+\})', ISS).group(1)
+    assert app_id in ps
+    for must in ('/VERYSILENT', 'desktopicon', 'CreateShortcut', '--self-test', 'UninstallString',
+                 "Install ''", 'asztali ikon keszult, pedig nem kertuk'):
+        assert must in ps
+
+
+def test_workflow_builds_tests_then_releases():
+    yaml = pytest.importorskip('yaml')
+    wf = yaml.safe_load(read('.github', 'workflows', 'release.yml'))
+    on = wf.get('on', wf.get(True))
+    assert on['push']['tags'] == ['v*'] and 'workflow_dispatch' in on
+    assert wf['permissions']['contents'] == 'write'
+    steps = wf['jobs']['windows']['steps']
+    names = [s.get('name', s.get('uses', '')) for s in steps]
+    order = ['Program építése (PyInstaller)', 'Program önellenőrzése', 'Telepítő építése',
+             'Telepítő tesztje (csendes telepítés, parancsikonok, indítás, eltávolítás)', 'GitHub-kiadás']
+    idx = [names.index(n) for n in order]
+    assert idx == sorted(idx)                                        # release only after every test
+    build = next(s for s in steps if s.get('name') == order[0])['run']
+    bat = read('packaging', 'build_windows.bat')
+    for opt in ('--icon mediagrab\\assets\\icon.ico', 'mediagrab\\assets;mediagrab\\assets',
+                '--collect-submodules yt_dlp', 'packaging\\run_mediagrab.py'):
+        assert opt in build and opt in bat
+
+
+def test_site_links_to_the_installer_name():
+    html = read('docs', 'index.html')
+    assert 'releases/latest/download/MediaGrab-Setup.exe' in html
+    assert os.path.exists(os.path.join(ROOT, 'docs', '.nojekyll'))
