@@ -1,6 +1,8 @@
 <div align="center">
 
-# ⭳ BlokiMusic
+<img src="blokimusic/assets/icon.png" alt="" width="96">
+
+# BlokiMusic
 
 **Ingyenes, nyílt forrású videó- és zeneletöltő Windowsra – YouTube, SoundCloud, Vimeo és 1000+ oldal, MP3 borítóval és előadóval.**
 
@@ -9,9 +11,9 @@
 ![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)
 ![PySide6](https://img.shields.io/badge/GUI-PySide6%20%28Qt%29-41CD52?logo=qt&logoColor=white)
 ![yt-dlp](https://img.shields.io/badge/motor-yt--dlp-FF0000)
-![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-4C8DFF)
+![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-80A2BC)
 [![Tesztek](https://github.com/Akosmarozsan/BlokiMusic/actions/workflows/tests.yml/badge.svg)](https://github.com/Akosmarozsan/BlokiMusic/actions/workflows/tests.yml)
-![Licenc](https://img.shields.io/badge/licenc-MIT-0E1A2B)
+![Licenc](https://img.shields.io/badge/licenc-MIT-0D1620)
 
 **[Letöltés Windowsra](https://github.com/Akosmarozsan/BlokiMusic/releases/latest/download/BlokiMusic-Setup.exe)** · [Letöltőoldal](https://akosmarozsan.github.io/BlokiMusic/)
 
@@ -25,6 +27,7 @@
 
 - [Funkciók](#funkciók)
 - [Képernyők](#képernyők)
+- [Témák: sötét, világos, OLED fekete](#témák-sötét-világos-oled-fekete)
 - [Telepítés](#telepítés)
 - [Beállító varázsló és FFmpeg](#beállító-varázsló-és-ffmpeg)
 - [Kiadás és Windows-telepítő](#kiadás-és-windows-telepítő)
@@ -44,7 +47,7 @@
 | 📃 **Lejátszási listák** | Elemszám kiírása, a dalok egyenként kipipálhatók (keresés, Mind / Egyik sem), saját mappa, `01 - …` sorszámozás, a lista neve lesz az album |
 | 🛡️ **Stabilitás** | Párhuzamos sor (1–5), darabolt letöltés, 10 újrapróbálkozás, megszakítás után nem marad félkész fájl, magyar hibaüzenetek, egy gombos motorfrissítés |
 | 🧰 **Beállító varázsló** | Első induláskor ellenőrzi a gépet, és egy kattintással letölti az FFmpeg-et (SHA-256 ellenőrzéssel) |
-| ⚙️ **Beállítások** | Sötét / világos téma, fájlnév-sablon, alapértelmezett formátumok, böngészős sütik korhatáros tartalomhoz, előzmények kereséssel |
+| ⚙️ **Beállítások** | Sötét, világos és OLED fekete téma (azonnal vált), fájlnév-sablon, alapértelmezett formátumok, böngészős sütik korhatáros tartalomhoz, előzmények kereséssel |
 
 ## Képernyők
 
@@ -53,6 +56,20 @@
 | <img src="docs/screenshots/letoltes-zene.png" alt="Zene mód" width="420"> | <img src="docs/screenshots/sor.png" alt="Letöltési sor" width="420"> |
 
 <p align="center"><img src="docs/screenshots/beallito-varazslo.png" alt="Beállító varázsló" width="420"><br><sub>Beállító varázsló első induláskor</sub></p>
+
+## Témák: sötét, világos, OLED fekete
+
+A BlokiMusic színe az acélkék **#80A2BC** (RGB 128, 162, 188): ez a fő gomb, a kijelölés és az ikon színe mindhárom témában. A téma a **Beállítások → Téma** listában választható, és azonnal átvált, mentés nélkül is megmarad.
+
+| Világos | OLED fekete |
+| :---: | :---: |
+| <img src="docs/screenshots/tema-vilagos.png" alt="Világos téma" width="420"> | <img src="docs/screenshots/tema-oled.png" alt="OLED fekete téma" width="420"> |
+
+- **Sötét** (alapértelmezett): kékesszürke sötét háttér.
+- **Világos**: világos háttér; a vékony vonalak és pipák a kék sötétebb árnyalatát (#4A7290) kapják, hogy fehéren is jól látsszanak.
+- **OLED fekete**: valódi fekete (#000000) háttér. OLED-kijelzőn ezek a képpontok ki vannak kapcsolva, ez kíméli az akkumulátort, sötét szobában pedig kevésbé világít a képernyő. A kártyákat vékony keret választja el.
+
+A letöltőoldalon ugyanez a három téma választható a jobb felső sarokban.
 
 ## Telepítés
 
@@ -70,7 +87,7 @@ Nyisd meg, és kattints a Tovább gombokra. A telepítő magyar nyelvű, rendsze
 
 ```bash
 git clone https://github.com/Akosmarozsan/BlokiMusic.git
-cd blokimusic
+cd BlokiMusic
 ```
 
 | Rendszer | Indítás |
@@ -96,7 +113,7 @@ Első indításkor magától megnyílik. Később a **Beállítások → Rendsze
 
 ## Kiadás és Windows-telepítő
 
-Egy `v*` címke (pl. `v1.2.0`) vagy egy main-ágra érkező push után a GitHub Actions előbb Linuxon lefuttatja a **teljes tesztcsomagot** (`tests.yml`, a GUI-teszteket offscreen Qt-vel). Csak ha ez zöld, egy Windows-gépen:
+Egy `v*` címke (pl. `v2.0.0`) vagy egy main-ágra érkező push után a GitHub Actions előbb Linuxon lefuttatja a **teljes tesztcsomagot** (`tests.yml`, a GUI-teszteket offscreen Qt-vel). Csak ha ez zöld, egy Windows-gépen:
 
 1. lefuttatja a gyors teszteket;
 2. megépíti a `BlokiMusic.exe`-t (PyInstaller), és lefuttatja az önellenőrzését;
@@ -123,9 +140,11 @@ blokimusic/
 │                sor (queue), beállítások, rendszerellenőrzés (checks), FFmpeg-telepítő
 └── gui/         főablak, oldalak, beállító varázsló, téma
 tests/           sprintenkénti egység-, integrációs és GUI-tesztek
-packaging/       Windows .exe build
-docs/            képernyőképek
+packaging/       Windows .exe build, telepítő; brand_assets.py (ikonok, képek), screenshots.py (képernyőképek)
+docs/            letöltőoldal és képernyőképek
 ```
+
+Az ikonok és képek egyetlen vektoros forrásból készülnek: `python packaging/brand_assets.py`. A képernyőképeket a valódi program készíti mintaadatokkal: `QT_QPA_PLATFORM=offscreen python packaging/screenshots.py`.
 
 ## Licenc
 

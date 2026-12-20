@@ -29,11 +29,12 @@ blokimusic/
   core/            Qt-független mag, GUI nélkül tesztelhető
     presets.py  models.py  options.py (DownloadRequest -> yt-dlp opciók, tiszta függvény)
     info.py  engine.py  postprocess.py  tagger.py  queue.py
-    settings.py (%APPDATA%\BlokiMusic, a régi MediaGrab-mappát átköltözteti)
+    settings.py (%APPDATA%\BlokiMusic; a régi BlokiToki- vagy MediaGrab-mappát egyszer átköltözteti)
     checks.py  ffmpeg_setup.py (SHA-256, biztonságos kicsomagolás)  system.py
   gui/             PySide6: main_window, pages, setup_dialog, tip_dialog, track_picker, theme, icons, workers
-  assets/          app-ikon
-packaging/         blokimusic.iss (Inno Setup), build_windows.bat, test_installer.ps1, release-notes.md
+  assets/          app-ikon (icon.svg a vektoros forrás)
+packaging/         blokimusic.iss (Inno Setup), build_windows.bat, test_installer.ps1, release-notes.md,
+                   brand_assets.py (ikonok, telepítőképek, og.png egy vektoros forrásból), screenshots.py
 docs/              letöltőoldal (index.html, saját betűk, .nojekyll, robots.txt, sitemap.xml)
 tests/             test_sprint<N>_<téma>.py – sprintenként
 .github/workflows/ tests.yml (minden push/PR, Linux), release.yml (main, Windows-build + kiadás)
@@ -67,6 +68,12 @@ Verzió: `blokimusic/__init__.py` (`__version__`). Kiadáshoz emeld a verziót, 
 
 ## Dizájn
 
-- App (sötét, alapértelmezett): háttér `#0E1014`, oldalsáv `#13161C`, panel `#181C24`, szöveg `#E7EAF0`, kiemelés `#4C8DFF`, siker `#3DD68C`, folyamatban `#F5A524`. Világos téma is van (`gui/theme.py`).
-- Weboldal: papír `#EEF1F6`, tinta `#0E1A2B`, kobalt `#2F6FE4`, borostyán `#F5A524` (csak a haladásjelzőn), sötétben `#0F1726`. Balra zárt elrendezés, nincsenek csupa nagybetűs címkék és sablonkártyák.
-- Név: mindenhol **BlokiMusic** (ragozva: BlokiMusicban, BlokiMusict). A „MediaGrab” név csak az átköltöztetési kódban és a régi kiadásokban maradhat.
+- Márkaszín: acélkék **`#80A2BC`** (RGB 128, 162, 188), a tulajdonos választása. Ez a fő gomb, a kiválasztott szegmens, a kijelölés és az ikon színe; rajta sötét szöveg (`#0B141C`, OLED-ben `#000000`).
+- App-témák (`gui/theme.py`, a `Beállítások → Téma` azonnal vált):
+  - **Sötét** (alapértelmezett): háttér `#0D1116`, oldalsáv `#12171D`, panel `#171D24`, szöveg `#E6ECF2`.
+  - **Világos**: háttér `#F3F6F9`, panel `#FFFFFF`; vonalak, pipák, haladásjelző a sötétebb `#4A7290` (fehéren is legalább 3:1).
+  - **OLED fekete**: háttér, oldalsáv, panel és mező mind `#000000`, a kártyákat keret választja el.
+  - Siker `#3DD68C`, folyamatban `#F5A524`, hiba `#FF9B9B` (világosban sötétebb árnyalatok). Minden szövegpár legalább 4,5:1 (teszt: `test_sprint8_blokimusic.py`).
+- Weboldal: ugyanaz a három téma (`data-theme`: light / dark / oled, `localStorage` `bm-theme`), a rendszer sötét módját követi, amíg a látogató nem választ. Betűk: Schibsted Grotesk + Atkinson Hyperlegible (saját tárhely). Borostyán `#F5A524` csak a haladásjelzőn. Balra zárt elrendezés, nincsenek csupa nagybetűs címkék és sablonkártyák.
+- Ikon: két összekötött hangjegy, a fejük lekerekített „blokk” (Bloki + Music), sötét jel acélkék lapon. Módosítás csak a `packaging/brand_assets.py`-ban, utána futtasd újra.
+- Név: mindenhol **BlokiMusic** (ragozva: BlokiMusicban, BlokiMusicot, BlokiMusichoz). A „Music” rész a feliratokban márkaszínű. A régi nevek (MediaGrab, BlokiToki) csak az átköltöztetési kódban, a telepítő takarításában és a régi kiadásokban maradhatnak.
