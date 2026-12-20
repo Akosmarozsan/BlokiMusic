@@ -1,17 +1,17 @@
-# CLAUDE.md – BlokiToki
+# CLAUDE.md – BlokiMusic
 
 Útmutató Claude-nak (és minden közreműködőnek) ehhez a repóhoz. **Magyarul válaszolj**; a program felülete, a szövegek és a hibaüzenetek is magyarok. A kód azonosítói és a kódbeli megjegyzések maradhatnak angolul, ahogy eddig.
 
 ## Mi ez
 
-A BlokiToki ingyenes, nyílt forrású (MIT) asztali videó- és zeneletöltő, elsősorban Windowsra. Egy beillesztett linkből tölt le (yt-dlp, 1000+ oldal), választható minőségben és formátumban; a zenékbe borítót és teljes metaadatot ír. Telepítővel (Inno Setup) és egy letöltőoldallal (GitHub Pages, `docs/`) érkezik.
+A BlokiMusic ingyenes, nyílt forrású (MIT) asztali videó- és zeneletöltő, elsősorban Windowsra. Egy beillesztett linkből tölt le (yt-dlp, 1000+ oldal), választható minőségben és formátumban; a zenékbe borítót és teljes metaadatot ír. Telepítővel (Inno Setup) és egy letöltőoldallal (GitHub Pages, `docs/`) érkezik.
 
 ## Parancsok
 
 ```bash
 python -m pip install -r requirements.txt pytest pyyaml playwright   # függőségek
-python -m blokitoki                 # indítás (vagy start.sh / start_windows.bat)
-python -m blokitoki --self-test     # build-ellenőrzés, a CI is ezt hívja
+python -m blokimusic                 # indítás (vagy start.sh / start_windows.bat)
+python -m blokimusic --self-test     # build-ellenőrzés, a CI is ezt hívja
 QT_QPA_PLATFORM=offscreen python -m pytest -rs        # teljes tesztcsomag
 QT_QPA_PLATFORM=offscreen python -m pytest tests/test_sprint4_gui.py -k valami   # egy része
 ```
@@ -24,16 +24,16 @@ QT_QPA_PLATFORM=offscreen python -m pytest tests/test_sprint4_gui.py -k valami  
 ## Felépítés
 
 ```
-blokitoki/
-  __main__.py      indítás, --self-test, Windows AppUserModelID (BlokiToki.BlokiToki)
+blokimusic/
+  __main__.py      indítás, --self-test, Windows AppUserModelID (BlokiMusic.BlokiMusic)
   core/            Qt-független mag, GUI nélkül tesztelhető
     presets.py  models.py  options.py (DownloadRequest -> yt-dlp opciók, tiszta függvény)
     info.py  engine.py  postprocess.py  tagger.py  queue.py
-    settings.py (%APPDATA%\BlokiToki, a régi MediaGrab-mappát átköltözteti)
+    settings.py (%APPDATA%\BlokiMusic, a régi MediaGrab-mappát átköltözteti)
     checks.py  ffmpeg_setup.py (SHA-256, biztonságos kicsomagolás)  system.py
   gui/             PySide6: main_window, pages, setup_dialog, tip_dialog, track_picker, theme, icons, workers
   assets/          app-ikon
-packaging/         blokitoki.iss (Inno Setup), build_windows.bat, test_installer.ps1, release-notes.md
+packaging/         blokimusic.iss (Inno Setup), build_windows.bat, test_installer.ps1, release-notes.md
 docs/              letöltőoldal (index.html, saját betűk, .nojekyll, robots.txt, sitemap.xml)
 tests/             test_sprint<N>_<téma>.py – sprintenként
 .github/workflows/ tests.yml (minden push/PR, Linux), release.yml (main, Windows-build + kiadás)
@@ -53,7 +53,7 @@ Szabály: az üzleti logika a `core/`-ba kerül, és ott tesztelhető GUI nélk�
 
 ## Kiadás
 
-Verzió: `blokitoki/__init__.py` (`__version__`). Kiadáshoz emeld a verziót, írd meg a `packaging/release-notes.md`-t, és kerüljön a `main`-re (PR merge). A `release.yml` lefuttatja a teszteket, Windows-on megépíti a PyInstaller-mappát, `--self-test`, megépíti és **teszteli a telepítőt** (csendes telepítés, parancsikonok, indítás, eltávolítás), majd létrehozza a `v<verzió>` kiadást `BlokiToki-Setup.exe`-vel. Meglévő kiadást nem ír felül. Git-címkét a Claude-környezet nem tud feltölteni, ezért indul a `main`-ről. A letöltőoldal JSON-LD-jében a verziónak egyeznie kell a programverzióval (teszt ellenőrzi).
+Verzió: `blokimusic/__init__.py` (`__version__`). Kiadáshoz emeld a verziót, írd meg a `packaging/release-notes.md`-t, és kerüljön a `main`-re (PR merge). A `release.yml` lefuttatja a teszteket, Windows-on megépíti a PyInstaller-mappát, `--self-test`, megépíti és **teszteli a telepítőt** (csendes telepítés, parancsikonok, indítás, eltávolítás), majd létrehozza a `v<verzió>` kiadást `BlokiMusic-Setup.exe`-vel. Meglévő kiadást nem ír felül. Git-címkét a Claude-környezet nem tud feltölteni, ezért indul a `main`-ről. A letöltőoldal JSON-LD-jében a verziónak egyeznie kell a programverzióval (teszt ellenőrzi).
 
 ## Korlátok – ne ígérd és ne próbáld megkerülni
 
@@ -69,4 +69,4 @@ Verzió: `blokitoki/__init__.py` (`__version__`). Kiadáshoz emeld a verziót, �
 
 - App (sötét, alapértelmezett): háttér `#0E1014`, oldalsáv `#13161C`, panel `#181C24`, szöveg `#E7EAF0`, kiemelés `#4C8DFF`, siker `#3DD68C`, folyamatban `#F5A524`. Világos téma is van (`gui/theme.py`).
 - Weboldal: papír `#EEF1F6`, tinta `#0E1A2B`, kobalt `#2F6FE4`, borostyán `#F5A524` (csak a haladásjelzőn), sötétben `#0F1726`. Balra zárt elrendezés, nincsenek csupa nagybetűs címkék és sablonkártyák.
-- Név: mindenhol **BlokiToki** (ragozva: BlokiTokiban, BlokiTokit). A „MediaGrab” név csak az átköltöztetési kódban és a régi kiadásokban maradhat.
+- Név: mindenhol **BlokiMusic** (ragozva: BlokiMusicban, BlokiMusict). A „MediaGrab” név csak az átköltöztetési kódban és a régi kiadásokban maradhat.

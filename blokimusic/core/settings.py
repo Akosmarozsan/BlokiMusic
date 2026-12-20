@@ -9,10 +9,13 @@ import time
 from dataclasses import asdict, dataclass, field, fields
 
 HISTORY_LIMIT = 500
+THEME_KEYS = ('dark', 'light', 'oled')   # the looks in gui/theme.py; anything else becomes 'dark'
 
 
-APP_DIR = 'BlokiToki'
-OLD_APP_DIR = 'MediaGrab'  # the program's name before v1.3.0
+APP_DIR = 'BlokiMusic'
+# earlier names of the program, newest first: BlokiToki (never released, only run from source)
+# and MediaGrab (up to v1.2.1)
+OLD_APP_DIRS = ('BlokiToki', 'MediaGrab')
 
 
 def _config_base() -> str:
@@ -24,13 +27,20 @@ def _config_base() -> str:
 
 
 def migrate_old_config(base: str) -> None:
-    """Move settings, history and FFmpeg from the old MediaGrab folder, once."""
-    old, new = os.path.join(base, OLD_APP_DIR), os.path.join(base, APP_DIR)
-    if os.path.isdir(old) and not os.path.exists(new):
-        try:
-            os.replace(old, new)
-        except OSError:
-            pass  # the old folder stays; the program starts with default settings
+    """Move settings, history and FFmpeg from the folder of an earlier program name, once.
+
+    Only when the new folder does not exist yet, and only the newest old folder is taken."""
+    new = os.path.join(base, APP_DIR)
+    if os.path.exists(new):
+        return
+    for name in OLD_APP_DIRS:
+        old = os.path.join(base, name)
+        if os.path.isdir(old):
+            try:
+                os.replace(old, new)
+            except OSError:
+                pass  # the old folder stays; the program starts with default settings
+            return
 
 
 def config_dir() -> str:
@@ -40,7 +50,7 @@ def config_dir() -> str:
 
 
 def default_download_dir() -> str:
-    return os.path.join(os.path.expanduser('~'), 'Downloads', 'BlokiToki')
+    return os.path.join(os.path.expanduser('~'), 'Downloads', 'BlokiMusic')
 
 
 def _atomic_write(path: str, data) -> None:
@@ -86,6 +96,8 @@ class Settings:
         s.max_parallel = max(1, min(5, int(s.max_parallel or 3)))
         s.retries = max(0, min(50, int(s.retries or 0)))
         s.concurrent_fragments = max(1, min(16, int(s.concurrent_fragments or 1)))
+        if s.theme not in THEME_KEYS:
+            s.theme = 'dark'
         return s
 
     def save(self, path: str | None = None) -> None:

@@ -17,6 +17,7 @@ from ..core.presets import AUDIO_BITRATES, AUDIO_FORMATS, VIDEO_FORMATS, qualiti
 from ..core.queue import Task
 from ..core.settings import History, Settings, human_size
 from ..core.tagger import prepare_cover
+from .theme import THEMES
 from .track_picker import TrackPicker
 from .workers import Job, analyze
 
@@ -752,6 +753,7 @@ class SettingsPage(QWidget):
     saved = Signal()
     update_requested = Signal()
     check_requested = Signal()
+    theme_changed = Signal(str)   # chosen in the Téma list, applied at once
 
     def __init__(self, settings: Settings):
         super().__init__()
@@ -772,8 +774,11 @@ class SettingsPage(QWidget):
         self.template.setToolTip('yt-dlp sablon, pl. %(artist,uploader)s - %(title)s')
         self.parallel = combo([(str(i), i) for i in range(1, 6)])
         select_data(self.parallel, settings.max_parallel)
-        self.theme = combo([('Sötét', 'dark'), ('Világos', 'light')])
+        self.theme = combo(list(THEMES))
         select_data(self.theme, settings.theme)
+        self.theme.setToolTip('Az OLED fekete téma valódi fekete hátteret használ: OLED-kijelzőn kíméli az '
+                              'akkumulátort, sötét szobában pedig kevésbé világít.')
+        self.theme.currentIndexChanged.connect(lambda _=0: self.theme_changed.emit(self.theme.currentData()))
         g.addWidget(field('Alapértelmezett mappa', self.out_dir), 0, 0)
         g.addWidget(field('Fájlnév-sablon', self.template), 0, 1)
         g.addWidget(field('Egyszerre futó letöltések', self.parallel), 1, 0)

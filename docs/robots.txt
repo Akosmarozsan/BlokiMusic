@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://akosmarozsan.github.io/BlokiToki/sitemap.xml
+Sitemap: https://akosmarozsan.github.io/BlokiMusic/sitemap.xml

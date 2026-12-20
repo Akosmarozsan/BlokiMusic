@@ -6,10 +6,10 @@ import time
 import pytest
 from yt_dlp.utils import DownloadCancelled
 
-from blokitoki.core.engine import Engine
-from blokitoki.core.models import DownloadRequest, Mode, Status
-from blokitoki.core.queue import DownloadQueue
-from blokitoki.core.tagger import read_tags
+from blokimusic.core.engine import Engine
+from blokimusic.core.models import DownloadRequest, Mode, Status
+from blokimusic.core.queue import DownloadQueue
+from blokimusic.core.tagger import read_tags
 
 
 @pytest.fixture(scope='module')

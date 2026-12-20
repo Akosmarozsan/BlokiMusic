@@ -4,8 +4,8 @@ import os
 import pytest
 
 from conftest import ffprobe
-from blokitoki.core.engine import Engine, BlokiTokiError
-from blokitoki.core.models import DownloadRequest, Status
+from blokimusic.core.engine import Engine, BlokiMusicError
+from blokimusic.core.models import DownloadRequest, Status
 
 EXPECT_FORMAT = {'mp4': 'mp4', 'mkv': 'matroska', 'webm': 'webm', 'mov': 'mov', 'avi': 'avi'}
 
@@ -23,10 +23,10 @@ def test_fetch_info_hls_lists_heights(server):
 
 
 def test_fetch_info_bad_url_is_friendly(server):
-    with pytest.raises(BlokiTokiError) as e:
+    with pytest.raises(BlokiMusicError) as e:
         Engine().fetch_info(f'{server}/nincs.mp4')
     assert '404' in str(e.value) or 'nem' in str(e.value).lower()
-    with pytest.raises(BlokiTokiError):
+    with pytest.raises(BlokiMusicError):
         Engine().fetch_info('   ')
 
 

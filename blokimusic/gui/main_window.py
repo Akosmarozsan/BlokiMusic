@@ -41,7 +41,7 @@ class MainWindow(QMainWindow):
         self.setup_dialog = None
 
         self.tip_dialog = None
-        self.setWindowTitle(f'BlokiToki {__version__}')
+        self.setWindowTitle(f'BlokiMusic {__version__}')
         self.setWindowIcon(app_icon())
         self.resize(1280, 860)
         self.setMinimumSize(980, 680)
@@ -73,6 +73,7 @@ class MainWindow(QMainWindow):
         self.queue_page.cancel_requested.connect(self.queue.cancel)
         self.queue_page.clear_requested.connect(self._clear_finished)
         self.settings_page.saved.connect(self._settings_saved)
+        self.settings_page.theme_changed.connect(self.set_theme)
         self.settings_page.update_requested.connect(self._update_engine)
         self.settings_page.check_requested.connect(lambda: self.run_setup())
         self._refresh_engine_info()
@@ -92,7 +93,7 @@ class MainWindow(QMainWindow):
         brand_row.setSpacing(10)
         logo = QLabel()
         logo.setPixmap(app_icon().pixmap(QSize(30, 30)))
-        brand = QLabel('BlokiToki')
+        brand = QLabel('BlokiMusic')
         brand.setObjectName('brand')
         brand_row.addWidget(logo)
         brand_row.addWidget(brand)
@@ -105,7 +106,7 @@ class MainWindow(QMainWindow):
         for i, (text, key) in enumerate(zip(self.NAV_TEXT, ('download', 'queue', 'history', 'settings'))):
             b = QPushButton(text)
             b.setObjectName('nav')
-            b.setIcon(nav_icon(key, c['nav'], c['accent']))
+            b.setIcon(nav_icon(key, c['nav'], c['accent_line']))
             b.setIconSize(ICON_SIZE)
             b.setProperty('iconKey', key)
             b.setCheckable(True)
@@ -179,7 +180,15 @@ class MainWindow(QMainWindow):
             app.setStyleSheet(qss(self.settings.theme))
         c = palette(self.settings.theme)
         for b in getattr(self, 'nav_buttons', []):
-            b.setIcon(nav_icon(b.property('iconKey'), c['nav'], c['accent']))
+            b.setIcon(nav_icon(b.property('iconKey'), c['nav'], c['accent_line']))
+
+    def set_theme(self, theme: str) -> None:
+        """Switch the look at once (Settings > Téma) and remember it, no Mentés needed."""
+        if theme == self.settings.theme:
+            return
+        self.settings.theme = theme
+        self.settings.save(self.settings_path)
+        self.apply_theme()
 
     def first_start(self, is_windows: bool | None = None) -> None:
         """Wizard on the very first start, then (Windows only, once) the taskbar tip."""

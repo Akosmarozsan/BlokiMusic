@@ -5,7 +5,7 @@ import urllib.request
 
 from PySide6.QtCore import QObject, QRunnable, Signal
 
-from ..core.engine import Engine, BlokiTokiError, friendly_error
+from ..core.engine import Engine, BlokiMusicError, friendly_error
 
 
 class JobSignals(QObject):
@@ -14,7 +14,7 @@ class JobSignals(QObject):
 
 
 class Job(QRunnable):
-    """Runs fn() in the thread pool; result -> done, BlokiTokiError/other -> failed (user text)."""
+    """Runs fn() in the thread pool; result -> done, BlokiMusicError/other -> failed (user text)."""
 
     def __init__(self, fn):
         super().__init__()
@@ -25,7 +25,7 @@ class Job(QRunnable):
     def run(self) -> None:
         try:
             res = self.fn()
-        except BlokiTokiError as e:
+        except BlokiMusicError as e:
             self._emit(self.signals.failed, str(e))
         except Exception as e:  # pragma: no cover - defensive
             self._emit(self.signals.failed, friendly_error(e))
@@ -43,7 +43,7 @@ class Job(QRunnable):
 def fetch_bytes(url: str | None, limit: int = 8 * 1024 * 1024, timeout: int = 15) -> bytes | None:
     if not url or not url.startswith(('http://', 'https://')):
         return None
-    req = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0 BlokiToki'})
+    req = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0 BlokiMusic'})
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:
             return r.read(limit)

@@ -8,12 +8,12 @@ from PySide6.QtCore import QPoint, Qt  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
-from blokitoki.core.engine import Engine  # noqa: E402
-from blokitoki.core.info import parse_info, playlist_entries  # noqa: E402
-from blokitoki.core.models import DownloadRequest, MediaInfo, Mode, PlaylistEntry, Progress, Status  # noqa: E402
-from blokitoki.core.options import build_ydl_opts  # noqa: E402
-from blokitoki.core.tagger import read_tags  # noqa: E402
-from blokitoki.gui.main_window import MainWindow  # noqa: E402
+from blokimusic.core.engine import Engine  # noqa: E402
+from blokimusic.core.info import parse_info, playlist_entries  # noqa: E402
+from blokimusic.core.models import DownloadRequest, MediaInfo, Mode, PlaylistEntry, Progress, Status  # noqa: E402
+from blokimusic.core.options import build_ydl_opts  # noqa: E402
+from blokimusic.core.tagger import read_tags  # noqa: E402
+from blokimusic.gui.main_window import MainWindow  # noqa: E402
 from test_sprint4_gui import SHOTS, wait_until  # noqa: E402
 
 

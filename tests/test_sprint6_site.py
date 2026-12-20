@@ -14,11 +14,11 @@ pytestmark = pytest.mark.skipif(not CHROME, reason='nincs Chrome')
 
 DOCS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'docs')
 SHOTS = os.path.join(os.path.dirname(DOCS), 'screens')
-API = 'https://api.github.com/repos/Akosmarozsan/BlokiToki/releases/latest'
+API = 'https://api.github.com/repos/Akosmarozsan/BlokiMusic/releases/latest'
 WIN_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36'
 MAC_UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36'
-RELEASE = {'tag_name': 'v1.2.0', 'assets': [{'name': 'BlokiToki-Setup.exe', 'size': 61 * 1048576,
-           'browser_download_url': 'https://github.com/Akosmarozsan/BlokiToki/releases/download/v1.2.0/BlokiToki-Setup.exe'}]}
+RELEASE = {'tag_name': 'v1.2.0', 'assets': [{'name': 'BlokiMusic-Setup.exe', 'size': 61 * 1048576,
+           'browser_download_url': 'https://github.com/Akosmarozsan/BlokiMusic/releases/download/v1.2.0/BlokiMusic-Setup.exe'}]}
 
 
 class _Q(http.server.SimpleHTTPRequestHandler):
@@ -81,7 +81,7 @@ def test_download_button_points_to_installer_and_shows_version(browser, site):
 def test_without_release_info_button_still_works(browser, site):
     ctx, page, errors = open_page(browser, site, release=None)
     href = page.get_by_role('link', name='Letöltés Windowsra').get_attribute('href')
-    assert href == 'https://github.com/Akosmarozsan/BlokiToki/releases/latest/download/BlokiToki-Setup.exe'
+    assert href == 'https://github.com/Akosmarozsan/BlokiMusic/releases/latest/download/BlokiMusic-Setup.exe'
     assert page.locator('#meta').inner_text() == 'Windows 10 és 11, ingyenes.'
     ctx.close()
 

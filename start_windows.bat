@@ -1,5 +1,5 @@
 @echo off
-rem BlokiToki inditasa Windowson (elso inditaskor telepiti a fuggosegeket)
+rem BlokiMusic inditasa Windowson (elso inditaskor telepiti a fuggosegeket)
 cd /d "%~dp0"
 if not exist .venv (
     py -3 -m venv .venv || python -m venv .venv
@@ -10,4 +10,4 @@ if not exist .venv (
     call .venv\Scripts\activate.bat
 )
 rem Az FFmpeg-et a program elso inditaskor a beallito varazsloval tolti le, ha hianyzik.
-start "" pythonw -m blokitoki
+start "" pythonw -m blokimusic
