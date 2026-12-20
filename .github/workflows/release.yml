@@ -1,6 +1,6 @@
 name: Windows-telepítő és kiadás
 
-# Minden main-ágra feltöltött commit: Windows-build + telepítő-teszt.
+# Minden main-ágra feltöltött commit: teljes tesztcsomag (tests.yml), ha zöld, Windows-build + telepítő-teszt.
 # Ha a programverzióhoz (mediagrab/__init__.py) még nincs kiadás, a sikeres tesztek után
 # létrehozza a v<verzió> kiadást és címkét. Kézzel is futtatható.
 on:
@@ -13,7 +13,12 @@ permissions:
   contents: write
 
 jobs:
+  # A teljes tesztcsomag (tests.yml) – a Windows-build és a kiadás csak akkor indul, ha zöld.
+  tests:
+    uses: ./.github/workflows/tests.yml
+
   windows:
+    needs: tests
     runs-on: windows-latest
     timeout-minutes: 40
     steps:
@@ -26,7 +31,7 @@ jobs:
       - name: Függőségek
         run: python -m pip install -r requirements.txt pyinstaller pytest
 
-      - name: Gyors tesztek (hálózat nélkül)
+      - name: Gyors tesztek Windowson (hálózat nélkül)
         run: python -m pytest tests/test_sprint1_units.py tests/test_sprint4_settings.py tests/test_sprint6_release.py -q
 
       - name: Verzió

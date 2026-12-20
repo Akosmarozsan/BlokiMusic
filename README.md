@@ -8,7 +8,7 @@
 ![PySide6](https://img.shields.io/badge/GUI-PySide6%20%28Qt%29-41CD52?logo=qt&logoColor=white)
 ![yt-dlp](https://img.shields.io/badge/motor-yt--dlp-FF0000)
 ![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-4C8DFF)
-![Tesztek](https://img.shields.io/badge/tesztek-117%20sikeres-3DD68C)
+[![Tesztek](https://github.com/Akosmarozsan/mediagrab/actions/workflows/tests.yml/badge.svg)](https://github.com/Akosmarozsan/mediagrab/actions/workflows/tests.yml)
 ![Licenc](https://img.shields.io/badge/licenc-MIT-0E1A2B)
 
 **[Letöltés Windowsra](https://github.com/Akosmarozsan/mediagrab/releases/latest/download/MediaGrab-Setup.exe)** · [Letöltőoldal](https://akosmarozsan.github.io/mediagrab/)
@@ -94,7 +94,7 @@ Első indításkor magától megnyílik. Később a **Beállítások → Rendsze
 
 ## Kiadás és Windows-telepítő
 
-Egy `v*` címke (pl. `v1.2.0`) feltöltése után a GitHub Actions egy Windows-gépen:
+Egy `v*` címke (pl. `v1.2.0`) vagy egy main-ágra érkező push után a GitHub Actions előbb Linuxon lefuttatja a **teljes tesztcsomagot** (`tests.yml`, a GUI-teszteket offscreen Qt-vel). Csak ha ez zöld, egy Windows-gépen:
 
 1. lefuttatja a gyors teszteket;
 2. megépíti a `MediaGrab.exe`-t (PyInstaller), és lefuttatja az önellenőrzését;
@@ -111,7 +111,9 @@ pip install -r requirements.txt pytest
 python -m pytest
 ```
 
-A 90 teszt FFmpeg-gel készít mintavideókat és -zenéket, és helyi szerverről tölti le őket a valódi yt-dlp + FFmpeg lánccal. Az eredményt ffprobe-bal és mutagennel ellenőrzi. A GUI-teszt offscreen Qt-vel fut. Egy teszt ténylegesen letölti az FFmpeg-et a GitHubról; ez internet nélkül kihagyódik.
+A tesztek FFmpeg-gel készítenek mintavideókat és -zenéket, és helyi szerverről töltik le őket a valódi yt-dlp + FFmpeg lánccal. Az eredményt ffprobe-bal és mutagennel ellenőrzik. A GUI-teszt offscreen Qt-vel fut. Egy teszt ténylegesen letölti az FFmpeg-et a GitHubról; ez internet nélkül kihagyódik. A letöltőoldal tesztjéhez `playwright` és Chrome kell, nélkülük kihagyódik.
+
+A teljes csomag minden pushnál és pull requestnél lefut a GitHub Actionsben (`.github/workflows/tests.yml`, Ubuntu, `QT_QPA_PLATFORM=offscreen`). Linuxon a GUI-tesztekhez a `libegl1`, `libgl1`, `libxkbcommon0` és `libfontconfig1` csomag kell.
 
 ```
 mediagrab/
