@@ -34,6 +34,7 @@ class DownloadRequest:
     audio_bitrate: int = 320
     filename_template: str = '%(title)s'
     playlist: bool = False
+    playlist_items: list[int] | None = None   # 1-based list positions; None = the whole list
     embed_subtitles: bool = False
     embed_thumbnail: bool = True
     square_cover: bool = True
@@ -44,6 +45,28 @@ class DownloadRequest:
     concurrent_fragments: int = 4
     cookies_browser: str | None = None
     prefer_h264: bool = False
+
+
+def format_duration(seconds: float | None) -> str:
+    if not seconds:
+        return ''
+    d = int(seconds)
+    h, rem = divmod(d, 3600)
+    m, s = divmod(rem, 60)
+    return f'{h}:{m:02d}:{s:02d}' if h else f'{m}:{s:02d}'
+
+
+@dataclass
+class PlaylistEntry:
+    """One item of a playlist, as the quick (flat) analysis sees it."""
+    index: int                      # 1-based position in the list, what yt-dlp's playlist_items expects
+    title: str
+    uploader: str = ''
+    duration: int | None = None
+
+    @property
+    def duration_text(self) -> str:
+        return format_duration(self.duration)
 
 
 @dataclass
@@ -64,15 +87,11 @@ class MediaInfo:
     entry_count: int = 0
     genre: str = ''
     track_number: int | None = None
+    entries: list[PlaylistEntry] = field(default_factory=list)
 
     @property
     def duration_text(self) -> str:
-        if not self.duration:
-            return ''
-        d = int(self.duration)
-        h, rem = divmod(d, 3600)
-        m, s = divmod(rem, 60)
-        return f'{h}:{m:02d}:{s:02d}' if h else f'{m}:{s:02d}'
+        return format_duration(self.duration)
 
 
 @dataclass

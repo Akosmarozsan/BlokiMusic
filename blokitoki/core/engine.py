@@ -132,7 +132,9 @@ class Engine:
             if cancel.is_set():
                 raise DownloadCancelled('cancelled')
             info = d.get('info_dict') or {}
-            state['index'] = info.get('playlist_index') or state['index']
+            # with only some items picked, playlist_index keeps the item's place in the whole list,
+            # playlist_autonumber counts the picked ones (1/N), which is what the progress shows
+            state['index'] = info.get('playlist_autonumber') or info.get('playlist_index') or state['index']
             state['count'] = info.get('n_entries') or info.get('playlist_count') or state['count']
             if d['status'] == 'downloading':
                 total = d.get('total_bytes') or d.get('total_bytes_estimate')

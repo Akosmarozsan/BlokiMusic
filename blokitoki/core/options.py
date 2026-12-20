@@ -108,6 +108,8 @@ def build_ydl_opts(
         'noprogress': True,
         'color': {'stdout': 'never', 'stderr': 'never'},
     }
+    if req.playlist and req.playlist_items:
+        opts['playlist_items'] = ','.join(str(i) for i in sorted(set(req.playlist_items)))
     if req.mode is Mode.VIDEO:
         opts['merge_output_format'] = VIDEO_FORMATS[req.video_format].merge
     if req.cookies_browser:
