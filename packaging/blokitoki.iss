@@ -16,8 +16,8 @@ AppVersion={#AppVersion}
 AppVerName={#AppName} {#AppVersion}
 AppPublisher=BlokiToki
 AppCopyright=Copyright (C) 2026 Akosmarozsan, MIT-licenc
-AppPublisherURL=https://github.com/Akosmarozsan/mediagrab
-AppSupportURL=https://github.com/Akosmarozsan/mediagrab/issues
+AppPublisherURL=https://github.com/Akosmarozsan/BlokiToki
+AppSupportURL=https://github.com/Akosmarozsan/BlokiToki/issues
 DefaultDirName={autopf}\{#AppName}
 ; same AppId as the old MediaGrab installer: an update replaces it, but into the new folder
 UsePreviousAppDir=no

@@ -8,7 +8,7 @@ import blokitoki
 from blokitoki.core import settings as st
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-URL = 'https://akosmarozsan.github.io/mediagrab/'
+URL = 'https://akosmarozsan.github.io/BlokiToki/'
 
 
 def read(*p):

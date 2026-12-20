@@ -13,7 +13,7 @@
 ![Tesztek](https://img.shields.io/badge/tesztek-128%20sikeres-3DD68C)
 ![Licenc](https://img.shields.io/badge/licenc-MIT-0E1A2B)
 
-**[Letöltés Windowsra](https://github.com/Akosmarozsan/mediagrab/releases/latest/download/BlokiToki-Setup.exe)** · [Letöltőoldal](https://akosmarozsan.github.io/mediagrab/)
+**[Letöltés Windowsra](https://github.com/Akosmarozsan/BlokiToki/releases/latest/download/BlokiToki-Setup.exe)** · [Letöltőoldal](https://akosmarozsan.github.io/BlokiToki/)
 
 <sub>Korábbi neve: MediaGrab</sub>
 
@@ -60,7 +60,7 @@
 
 ### Windows – a legegyszerűbb
 
-**[⭳ BlokiToki-Setup.exe letöltése](https://github.com/Akosmarozsan/mediagrab/releases/latest/download/BlokiToki-Setup.exe)** – vagy a letöltőoldalon: **https://akosmarozsan.github.io/mediagrab/**
+**[⭳ BlokiToki-Setup.exe letöltése](https://github.com/Akosmarozsan/BlokiToki/releases/latest/download/BlokiToki-Setup.exe)** – vagy a letöltőoldalon: **https://akosmarozsan.github.io/BlokiToki/**
 
 Nyisd meg, és kattints a Tovább gombokra. A telepítő magyar nyelvű, rendszergazdai jog nem kell hozzá, asztali ikont is készít, és a Windows sötét vagy világos módját követi. Első indításkor a program a tálcára rögzítést is megmutatja.
 
@@ -71,7 +71,7 @@ Nyisd meg, és kattints a Tovább gombokra. A telepítő magyar nyelvű, rendsze
 **Kell hozzá:** [Python 3.11+](https://www.python.org/downloads/). Az FFmpeg-et a program maga tölti le.
 
 ```bash
-git clone https://github.com/Akosmarozsan/mediagrab.git
+git clone https://github.com/Akosmarozsan/BlokiToki.git
 cd blokitoki
 ```
 
