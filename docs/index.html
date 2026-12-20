@@ -16,7 +16,7 @@
 <meta property="og:image" content="https://akosmarozsan.github.io/BlokiMusic/assets/og.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="BlokiMusic ikon: lefelé mutató letöltés-nyíl">
+<meta property="og:image:alt" content="BlokiMusic: hangjegy ikon és felirat, ingyenes videó- és zeneletöltő Windowsra">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="BlokiMusic – ingyenes videó- és zeneletöltő Windowsra">
 <meta name="twitter:description" content="Másold be a linket, a fájl a gépeden. MP3 borítóval és előadóval. Ingyenes, nyílt forrású.">
@@ -55,7 +55,7 @@
   ]
 }
 </script>
-<meta name="theme-color" content="#2F6FE4">
+<meta name="theme-color" content="#80A2BC">
 <link rel="icon" href="assets/favicon.png">
 <link rel="preload" href="assets/fonts/schibsted-grotesk-latin-800-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="assets/fonts/atkinson-hyperlegible-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
@@ -63,8 +63,8 @@
   // set the theme before first paint: saved choice, else the system setting
   (function () {
     var t = null;
-    try { t = localStorage.getItem('mg-theme'); } catch (e) {}
-    if (t !== 'light' && t !== 'dark') t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    try { t = localStorage.getItem('bm-theme') || localStorage.getItem('mg-theme'); } catch (e) {}
+    if (t !== 'light' && t !== 'dark' && t !== 'oled') t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
     document.documentElement.dataset.theme = t;
   })();
 </script>
@@ -79,25 +79,34 @@
 @font-face { font-family: 'Schibsted Grotesk'; font-style: normal; font-weight: 800; font-display: swap; src: url('assets/fonts/schibsted-grotesk-latin-ext-800-normal.woff2') format('woff2'); unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF; }
 @font-face { font-family: 'Schibsted Grotesk'; font-style: normal; font-weight: 800; font-display: swap; src: url('assets/fonts/schibsted-grotesk-latin-800-normal.woff2') format('woff2'); unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }
   :root {
-    --paper: #EEF1F6; --surface: #FFFFFF; --soft: #F4F7FB; --ink: #0E1A2B; --body: #33415A; --muted: #4A5872;
-    --line: #C9D2E0; --cobalt: #2F6FE4; --cobalt-ink: #FFFFFF; --cobalt-hover: #1F55BC; --amber: #F5A524;
-    --done: #16884F; --track: #E1E7F0; --shadow: rgba(14, 26, 43, 0.35); --link: #2357C7;
+    --paper: #EEF2F5; --surface: #FFFFFF; --soft: #F3F6F9; --ink: #0D1620; --body: #33424F; --muted: #4B5966;
+    --line: #C8D2DB; --accent: #80A2BC; --accent-ink: #0D1620; --accent-hover: #6A8EAA; --accent-strong: #4A7290;
+    --amber: #F5A524; --done: #16884F; --track: #DFE6EC; --shadow: rgba(13, 22, 32, 0.35); --link: #3D6482;
     --display: 'Schibsted Grotesk', 'Segoe UI', system-ui, sans-serif;
     --text: 'Atkinson Hyperlegible', 'Segoe UI', system-ui, sans-serif;
     color-scheme: light;
   }
   :root[data-theme='dark'] {
-    --paper: #0F1726; --surface: #162036; --soft: #1C2842; --ink: #E8EDF6; --body: #C3CCDB; --muted: #9AA6BC;
-    --line: #2C3A57; --cobalt: #5C8EFF; --cobalt-ink: #0B1220; --cobalt-hover: #82A9FF; --amber: #F5B341;
-    --done: #3DD68C; --track: #26324D; --shadow: rgba(0, 0, 0, 0.6); --link: #8DB2FF;
+    --paper: #0D1116; --surface: #151B22; --soft: #1B232C; --ink: #E6ECF2; --body: #C2CDD8; --muted: #97A5B4;
+    --line: #2A3440; --accent: #80A2BC; --accent-ink: #0B141C; --accent-hover: #9DB9CF; --accent-strong: #80A2BC;
+    --amber: #F5B341; --done: #3DD68C; --track: #25303B; --shadow: rgba(0, 0, 0, 0.6); --link: #9DBAD0;
     color-scheme: dark;
   }
+  /* OLED black: true black everywhere, sections and cards are told apart by thin lines */
+  :root[data-theme='oled'] {
+    --paper: #000000; --surface: #000000; --soft: #0E1318; --ink: #E6ECF2; --body: #C2CDD8; --muted: #8E9CAB;
+    --line: #1D232A; --accent: #80A2BC; --accent-ink: #000000; --accent-hover: #9DB9CF; --accent-strong: #80A2BC;
+    --amber: #F5B341; --done: #3DD68C; --track: #161D25; --shadow: rgba(0, 0, 0, 0); --link: #9DBAD0;
+    color-scheme: dark;
+  }
+  :root[data-theme='oled'] .band { border-block: 1px solid var(--line); }
+  :root[data-theme='oled'] .demo, :root[data-theme='oled'] .features img { outline: 1px solid var(--line); }
   * { box-sizing: border-box; }
   html { scroll-behavior: smooth; }
   body { margin: 0; background: var(--paper); color: var(--ink); font: 18px/1.55 var(--text); }
   a { color: var(--link); }
-  a:hover { color: var(--cobalt-hover); }
-  :focus-visible { outline: 3px solid var(--cobalt); outline-offset: 3px; border-radius: 6px; }
+  a:hover { color: var(--accent-strong); }
+  :focus-visible { outline: 3px solid var(--accent-strong); outline-offset: 3px; border-radius: 6px; }
   .wrap { max-width: 1120px; margin: 0 auto; padding: 0 32px; }
   h1, h2, h3 { font-family: var(--display); margin: 0; }
 
@@ -108,10 +117,14 @@
   .top .spacer { flex: 1; }
   .top a.plain { color: var(--ink); font-weight: 700; text-decoration: none; }
   .top a.plain:hover { text-decoration: underline; }
-  .theme { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px;
-           border-radius: 12px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); cursor: pointer; }
-  .theme svg { width: 22px; height: 22px; }
-  :root[data-theme='dark'] .theme .sun, :root[data-theme='light'] .theme .moon { display: none; }
+  .brand .music { color: var(--accent-strong); }
+  .themes { display: inline-flex; gap: 2px; padding: 3px; border-radius: 12px; border: 1px solid var(--line);
+            background: var(--surface); }
+  .themes button { display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px;
+                   border: 0; border-radius: 9px; background: transparent; color: var(--muted); cursor: pointer; }
+  .themes button:hover { color: var(--ink); }
+  .themes button[aria-checked='true'] { background: var(--accent); color: var(--accent-ink); }
+  .themes svg { width: 20px; height: 20px; }
 
   .hero { display: flex; flex-wrap: wrap; gap: 56px; align-items: center; padding-top: 40px; padding-bottom: 80px; }
   .hero .copy { flex: 1 1 460px; min-width: 0; }
@@ -119,9 +132,9 @@
              text-wrap: balance; }
   .hero .lead { margin: 24px 0 0; max-width: 34em; font-size: 20px; color: var(--body); }
   .download { margin-top: 32px; display: inline-flex; align-items: center; gap: 14px; padding: 18px 30px;
-              border-radius: 16px; background: var(--cobalt); color: var(--cobalt-ink); text-decoration: none;
+              border-radius: 16px; background: var(--accent); color: var(--accent-ink); text-decoration: none;
               font: 800 22px var(--display); }
-  .download:hover { background: var(--cobalt-hover); color: var(--cobalt-ink); }
+  .download:hover { background: var(--accent-hover); color: var(--accent-ink); }
   .download svg { width: 26px; height: 26px; }
   .meta { margin: 14px 0 0; font-size: 15px; color: var(--muted); }
   .note { margin: 14px 0 0; max-width: 34em; padding: 12px 16px; border-radius: 12px; background: var(--soft);
@@ -131,7 +144,7 @@
   .demo { flex: 1 1 400px; min-width: 0; background: var(--surface); border-radius: 22px; padding: 28px;
           box-shadow: 0 1px 0 var(--line), 0 18px 40px -24px var(--shadow); }
   .demo .row { display: flex; gap: 10px; }
-  .demo .field { flex: 1; min-width: 0; height: 52px; border-radius: 12px; border: 2px solid var(--cobalt);
+  .demo .field { flex: 1; min-width: 0; height: 52px; border-radius: 12px; border: 2px solid var(--accent-strong);
                  display: flex; align-items: center; padding: 0 16px; font-size: 16px; overflow: hidden; white-space: nowrap; }
   .demo .typed { display: inline-block; overflow: hidden; white-space: nowrap; vertical-align: bottom; }
   .demo .fmt { height: 52px; padding: 0 18px; border-radius: 12px; background: var(--ink); color: var(--paper);
@@ -161,7 +174,7 @@
   .steps { margin: 36px 0 0; padding: 0; list-style: none; display: grid;
            grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 40px; counter-reset: step; }
   .steps li { counter-increment: step; }
-  .steps li::before { content: counter(step); display: block; font: 800 56px/1 var(--display); color: var(--cobalt); }
+  .steps li::before { content: counter(step); display: block; font: 800 56px/1 var(--display); color: var(--accent-strong); }
   .steps h3 { margin: 12px 0 6px; font-size: 22px; }
   .steps p { margin: 0; color: var(--body); }
 
@@ -199,13 +212,20 @@
 </head>
 <body>
 <header class="wrap top">
-  <a class="brand" href="./"><img src="assets/icon-72.png" alt="" width="36" height="36">BlokiMusic</a>
+  <a class="brand" href="./"><img src="assets/icon-72.png" alt="" width="36" height="36"><span>Bloki<span class="music">Music</span></span></a>
   <span class="spacer"></span>
   <a class="plain" href="https://github.com/Akosmarozsan/BlokiMusic">Forráskód a GitHubon</a>
-  <button class="theme" type="button" id="theme" aria-label="Sötét mód be- vagy kikapcsolása" aria-pressed="false">
-    <svg class="moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/></svg>
-    <svg class="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
-  </button>
+  <div class="themes" role="radiogroup" aria-label="Téma">
+    <button type="button" role="radio" data-choice="light" aria-label="Világos téma" aria-checked="false" title="Világos">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+    </button>
+    <button type="button" role="radio" data-choice="dark" aria-label="Sötét téma" aria-checked="false" title="Sötét">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/></svg>
+    </button>
+    <button type="button" role="radio" data-choice="oled" aria-label="OLED fekete téma" aria-checked="false" title="OLED fekete">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="5" width="18" height="12" rx="2" fill="currentColor"/><path d="M8 21h8M12 17v4" stroke-linecap="round"/></svg>
+    </button>
+  </div>
 </header>
 
 <main>
@@ -228,7 +248,7 @@
       <div class="bar"><span></span></div>
       <div class="status">Letöltés és címkézés</div>
       <div class="file">
-        <svg class="cover" viewBox="0 0 64 64"><rect width="64" height="64" rx="10" fill="#14203A"/><circle cx="22" cy="30" r="14" fill="#4C8DFF"/><circle cx="34" cy="38" r="14" fill="#7A5CFF"/><circle cx="42" cy="28" r="13" fill="#FF7AAA"/><circle cx="48" cy="40" r="12" fill="#FFB27A"/></svg>
+        <svg class="cover" viewBox="0 0 64 64"><rect width="64" height="64" rx="10" fill="#101A24"/><rect x="9" y="32" width="6" height="22" rx="2" fill="#3A5870"/><rect x="17" y="18" width="6" height="36" rx="2" fill="#80A2BC"/><rect x="25" y="26" width="6" height="28" rx="2" fill="#56788F"/><rect x="33" y="10" width="6" height="44" rx="2" fill="#9DBAD0"/><rect x="41" y="23" width="6" height="31" rx="2" fill="#6A8EAA"/><rect x="49" y="36" width="6" height="18" rx="2" fill="#F5A524"/></svg>
         <div><b>Esti vonat.mp3</b><small>Minta Előadó, Hajnali Peron album, 2024, 3. szám</small></div>
         <span class="ok">Kész</span>
       </div>
@@ -256,7 +276,7 @@
         <li>Borító, előadó, album, év és sorszám a zenefájlban</li>
         <li>Teljes lejátszási listák, sorszámozott fájlokkal</li>
         <li>Több letöltés egyszerre, bármikor megszakítható</li>
-        <li>Sötét és világos téma</li>
+        <li>Sötét, világos és OLED fekete téma</li>
       </ul>
     </div>
   </section>
@@ -314,13 +334,30 @@
 
 <script>
   (function () {
-    var root = document.documentElement, btn = document.getElementById('theme');
-    function sync() { btn.setAttribute('aria-pressed', String(root.dataset.theme === 'dark')); }
-    sync();
-    btn.addEventListener('click', function () {
-      root.dataset.theme = root.dataset.theme === 'dark' ? 'light' : 'dark';
-      try { localStorage.setItem('mg-theme', root.dataset.theme); } catch (e) {}
+    var root = document.documentElement;
+    var choices = [].slice.call(document.querySelectorAll('.themes [role=radio]'));
+    function sync() {
+      choices.forEach(function (b) {
+        var on = b.dataset.choice === root.dataset.theme;
+        b.setAttribute('aria-checked', String(on));
+        b.tabIndex = on ? 0 : -1;
+      });
+    }
+    function choose(t, focus) {
+      root.dataset.theme = t;
+      try { localStorage.setItem('bm-theme', t); } catch (e) {}
       sync();
+      if (focus) choices.filter(function (b) { return b.dataset.choice === t; })[0].focus();
+    }
+    sync();
+    choices.forEach(function (b, i) {
+      b.addEventListener('click', function () { choose(b.dataset.choice, false); });
+      b.addEventListener('keydown', function (e) {   // radio group: arrows move the choice
+        var d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+        if (!d) return;
+        e.preventDefault();
+        choose(choices[(i + d + choices.length) % choices.length].dataset.choice, true);
+      });
     });
 
     var ua = (navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || navigator.userAgent || '';

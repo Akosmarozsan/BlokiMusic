@@ -97,12 +97,14 @@ def test_dark_mode_follows_system_and_toggle_is_remembered(browser, site):
     root = page.locator('html')
     assert root.get_attribute('data-theme') == 'dark'
     bg = page.evaluate("getComputedStyle(document.body).backgroundColor")
-    assert bg == 'rgb(15, 23, 38)'
+    assert bg == 'rgb(13, 17, 22)'                 # the app's dark background (BlokiMusic, v2.0.0)
     shot(page, 'web_sotet.png')
-    toggle = page.get_by_role('button', name='Sötét mód be- vagy kikapcsolása')
-    assert toggle.get_attribute('aria-pressed') == 'true'
-    toggle.click()
-    assert root.get_attribute('data-theme') == 'light' and toggle.get_attribute('aria-pressed') == 'false'
+    dark = page.get_by_role('radio', name='Sötét téma')
+    light = page.get_by_role('radio', name='Világos téma')
+    assert dark.get_attribute('aria-checked') == 'true'
+    light.click()
+    assert root.get_attribute('data-theme') == 'light' and dark.get_attribute('aria-checked') == 'false'
+    assert light.get_attribute('aria-checked') == 'true'
     page.reload()
     page.wait_for_load_state('networkidle')
     assert page.locator('html').get_attribute('data-theme') == 'light'   # choice kept over the system
