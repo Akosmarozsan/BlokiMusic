@@ -179,3 +179,21 @@ def test_hero_animation_runs_once_and_respects_reduced_motion(browser, site):
     assert page.evaluate("getComputedStyle(document.querySelector('.demo .bar span')).animationName") == 'none'
     assert page.locator('.demo .file').is_visible()                      # final state shown at once
     ctx.close()
+
+
+def test_fonts_are_self_hosted_and_load(browser, site):
+    """Lighthouse: no render-blocking third-party font CSS; the page's own woff2 files are used."""
+    ctx = browser.new_context(user_agent=WIN_UA, viewport={'width': 1280, 'height': 900})
+    page = ctx.new_page()
+    hosts = set()
+    page.on('request', lambda r: hosts.add(r.url.split('/')[2]))
+    page.route(API, lambda r: r.fulfill(status=200, body=json.dumps(RELEASE), content_type='application/json'))
+    page.goto(site)
+    page.wait_for_load_state('networkidle')
+    page.evaluate('document.fonts.ready')
+    assert page.evaluate("document.fonts.check('800 40px \"Schibsted Grotesk\"')")
+    assert page.evaluate("document.fonts.check('400 18px \"Atkinson Hyperlegible\"', 'őű')")   # Hungarian letters
+    assert not any('google' in h for h in hosts)
+    assert hosts <= {site.split('/')[2], 'api.github.com'}
+    shot(page, 'web_betukkel.png', full=False)
+    ctx.close()
