@@ -70,10 +70,36 @@ jobs:
         shell: pwsh
         run: packaging\test_installer.ps1 -Setup dist\installer\MediaGrab-Setup.exe
 
-      - uses: actions/upload-artifact@v4
+      - name: Aláíratlan telepítő feltöltése
+        id: unsigned
+        uses: actions/upload-artifact@v4
         with:
           name: MediaGrab-Setup
           path: dist/installer/MediaGrab-Setup.exe
+
+      # Kódaláírás a SignPath Foundationnel (CODE_SIGNING.md). Magától bekapcsol, amint a repó
+      # Settings > Secrets and variables > Actions alatt beállítod: SIGNPATH_ORGANIZATION_ID (változó)
+      # és SIGNPATH_API_TOKEN (titok). Addig a kiadás aláíratlan.
+      - name: Kódaláírás (SignPath)
+        if: vars.SIGNPATH_ORGANIZATION_ID != ''
+        uses: signpath/github-action-submit-signing-request@v1
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG || 'mediagrab' }}
+          signing-policy-slug: ${{ vars.SIGNPATH_POLICY_SLUG || 'release-signing' }}
+          github-artifact-id: ${{ steps.unsigned.outputs.artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: dist/signed
+
+      - name: Aláírás ellenőrzése
+        if: vars.SIGNPATH_ORGANIZATION_ID != ''
+        shell: pwsh
+        run: |
+          $sig = Get-AuthenticodeSignature dist\signed\MediaGrab-Setup.exe
+          Write-Host "Aláírás: $($sig.Status) – $($sig.SignerCertificate.Subject)"
+          if ($sig.Status -ne 'Valid') { throw 'Az aláírt telepítő aláírása nem érvényes' }
+          Copy-Item dist\signed\MediaGrab-Setup.exe dist\installer\MediaGrab-Setup.exe -Force
 
       - name: GitHub-kiadás
         if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')

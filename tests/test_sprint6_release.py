@@ -93,3 +93,36 @@ def test_site_links_to_the_installer_name():
     html = read('docs', 'index.html')
     assert 'releases/latest/download/MediaGrab-Setup.exe' in html
     assert os.path.exists(os.path.join(ROOT, 'docs', '.nojekyll'))
+
+
+def test_installer_has_its_own_icon():
+    assert iss_value('SetupIconFile') == 'setup-icon.ico'
+    setup = Image.open(os.path.join(ROOT, 'packaging', 'setup-icon.ico'))
+    assert {16, 32, 48, 256} <= {w for w, _ in setup.info['sizes']}
+    app = Image.open(os.path.join(ROOT, 'mediagrab', 'assets', 'icon.ico'))
+    setup.size = app.size = (256, 256)
+    assert setup.convert('RGBA').tobytes() != app.convert('RGBA').tobytes()   # visibly different
+    assert iss_value('LicenseFile') is None                                    # no extra click
+
+
+def test_mit_license_and_signing_policy():
+    lic = read('LICENSE')
+    assert lic.startswith('MIT License') and 'Akosmarozsan' in lic
+    policy = read('CODE_SIGNING.md')
+    assert 'Free code signing provided by [SignPath.io]' in policy and 'MFA' in policy
+    assert 'CODE_SIGNING.md' in read('README.md')
+    assert '<authenticode-sign />' in read('.signpath', 'artifact-configuration.xml')
+
+
+def test_signing_is_optional_verified_and_before_release():
+    yaml = pytest.importorskip('yaml')
+    steps = yaml.safe_load(read('.github', 'workflows', 'release.yml'))['jobs']['windows']['steps']
+    names = [s.get('name', '') for s in steps]
+    sign = steps[names.index('Kódaláírás (SignPath)')]
+    assert sign['uses'].startswith('signpath/github-action-submit-signing-request@')
+    assert sign['if'] == "vars.SIGNPATH_ORGANIZATION_ID != ''"            # unsigned build still works
+    assert sign['with']['github-artifact-id'] == '${{ steps.unsigned.outputs.artifact-id }}'
+    check = steps[names.index('Aláírás ellenőrzése')]
+    assert "Status -ne 'Valid'" in check['run'] and check['if'] == sign['if']
+    assert names.index('Telepítő tesztje (csendes telepítés, parancsikonok, indítás, eltávolítás)') \
+        < names.index('Kódaláírás (SignPath)') < names.index('GitHub-kiadás')

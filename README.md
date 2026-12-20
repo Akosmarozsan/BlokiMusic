@@ -8,7 +8,8 @@
 ![PySide6](https://img.shields.io/badge/GUI-PySide6%20%28Qt%29-41CD52?logo=qt&logoColor=white)
 ![yt-dlp](https://img.shields.io/badge/motor-yt--dlp-FF0000)
 ![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-4C8DFF)
-![Tesztek](https://img.shields.io/badge/tesztek-113%20sikeres-3DD68C)
+![Tesztek](https://img.shields.io/badge/tesztek-117%20sikeres-3DD68C)
+![Licenc](https://img.shields.io/badge/licenc-MIT-0E1A2B)
 
 **[Letöltés Windowsra](https://github.com/Akosmarozsan/mediagrab/releases/latest/download/MediaGrab-Setup.exe)** · [Letöltőoldal](https://akosmarozsan.github.io/mediagrab/)
 
@@ -26,6 +27,7 @@
 - [Beállító varázsló és FFmpeg](#beállító-varázsló-és-ffmpeg)
 - [Kiadás és Windows-telepítő](#kiadás-és-windows-telepítő)
 - [Fejlesztés és tesztek](#fejlesztés-és-tesztek)
+- [Licenc](#licenc)
 - [Jogi megjegyzés](#jogi-megjegyzés)
 
 ## Funkciók
@@ -57,7 +59,7 @@
 
 Nyisd meg, és kattints a Tovább gombokra. A telepítő magyar nyelvű, rendszergazdai jog nem kell hozzá, asztali ikont is készít, és a Windows sötét vagy világos módját követi. Első indításkor a program a tálcára rögzítést is megmutatja.
 
-> Ha a Windows azt írja: „A Windows megvédte a számítógépet”, kattints a **További információ**, majd a **Futtatás mindenképp** gombra (a programnak még nincs fizetős digitális aláírása).
+> Ha a Windows azt írja: „A Windows megvédte a számítógépet”, kattints a **További információ**, majd a **Futtatás mindenképp** gombra. A program még nincs digitálisan aláírva; az ingyenes, nyílt forrású aláírás előkészítve: [CODE_SIGNING.md](CODE_SIGNING.md).
 
 ### Forrásból (Windows, macOS, Linux)
 
@@ -119,6 +121,10 @@ tests/           sprintenkénti egység-, integrációs és GUI-tesztek
 packaging/       Windows .exe build
 docs/            képernyőképek
 ```
+
+## Licenc
+
+[MIT](LICENSE). Kódaláírás: [CODE_SIGNING.md](CODE_SIGNING.md).
 
 ## Jogi megjegyzés
 
