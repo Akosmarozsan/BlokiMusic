@@ -1,0 +1,100 @@
+import pytest
+from yt_dlp.utils import FormatSorter
+
+from mediagrab.core.info import available_heights, clean_title, parse_info, split_artist_title, tags_from_info
+from mediagrab.core.models import DownloadRequest, MediaInfo, Mode
+from mediagrab.core.options import build_ydl_opts, format_selector, format_sort, output_template
+from mediagrab.core.presets import AUDIO_FORMATS, VIDEO_FORMATS, qualities_for
+
+
+def req(**kw):
+    return DownloadRequest(url='http://x', output_dir='/tmp/out', **kw)
+
+
+def test_selector_best_and_limited():
+    assert format_selector(req()) == 'bv*+ba/b'
+    s = format_selector(req(max_height=1080))
+    assert s == 'bv*[height<=?1080]+ba/b[height<=?1080]/bv*+ba/b'
+    assert '[fps<=?30]' in format_selector(req(max_height=720, max_fps=30))
+    assert format_selector(req(mode=Mode.AUDIO, max_height=720)) == 'ba/b'
+
+
+@pytest.mark.parametrize('fmt', list(VIDEO_FORMATS))
+def test_format_sort_fields_are_valid_for_ytdlp(fmt):
+    # FormatSorter raises on unknown sort fields, so this proves yt-dlp accepts them
+    # yt-dlp silently ignores unknown sort fields, so check against its own field table
+    for item in format_sort(req(video_format=fmt, prefer_h264=True)) + format_sort(req(mode=Mode.AUDIO)):
+        assert item.split(':')[0].lstrip('+') in FormatSorter.settings, item
+
+
+def test_video_postprocessors_per_container():
+    for key, vf in VIDEO_FORMATS.items():
+        o = build_ydl_opts(req(video_format=key, embed_subtitles=True), '/tmp/t')
+        keys = [p['key'] for p in o['postprocessors']]
+        final = 'FFmpegVideoRemuxer' if vf.final_pp == 'remux' else 'FFmpegVideoConvertor'
+        assert final in keys
+        assert next(p for p in o['postprocessors'] if p['key'] == final)['preferedformat'] == key
+        assert ('EmbedThumbnail' in keys) == vf.embeds_thumbnail
+        assert ('FFmpegEmbedSubtitle' in keys) == vf.embeds_subtitles
+        assert o['merge_output_format'] == vf.merge
+        assert keys.index('FFmpegMetadata') > keys.index(final)
+
+
+def test_audio_postprocessors_and_bitrate():
+    o = build_ydl_opts(req(mode=Mode.AUDIO, audio_format='mp3', audio_bitrate=256), '/tmp/t')
+    ex = next(p for p in o['postprocessors'] if p['key'] == 'FFmpegExtractAudio')
+    assert ex['preferredcodec'] == 'mp3' and ex['preferredquality'] == '256'
+    assert o['writethumbnail'] is True and 'merge_output_format' not in o
+    o = build_ydl_opts(req(mode=Mode.AUDIO, audio_format='flac'), '/tmp/t')
+    ex = next(p for p in o['postprocessors'] if p['key'] == 'FFmpegExtractAudio')
+    assert ex['preferredquality'] is None
+    assert next(p for p in build_ydl_opts(req(mode=Mode.AUDIO, audio_format='ogg'), '/t')['postprocessors']
+                if p['key'] == 'FFmpegExtractAudio')['preferredcodec'] == 'vorbis'
+
+
+def test_audio_codecs_exist_in_ytdlp():
+    from yt_dlp.postprocessor.ffmpeg import ACODECS
+    for af in AUDIO_FORMATS.values():
+        assert af.codec in ACODECS and ACODECS[af.codec][0] == af.key
+
+
+def test_stability_and_playlist_options():
+    o = build_ydl_opts(req(retries=7, concurrent_fragments=3), '/tmp/t')
+    assert o['retries'] == 7 and o['fragment_retries'] == 7
+    assert o['concurrent_fragment_downloads'] == 3 and o['continuedl'] and o['noplaylist']
+    o = build_ydl_opts(req(playlist=True, cookies_browser='Chrome'), '/tmp/t')
+    assert o['noplaylist'] is False and o['cookiesfrombrowser'] == ('chrome',)
+    assert output_template(req(playlist=True)).startswith('%(playlist_title')
+
+
+def test_split_and_clean():
+    assert split_artist_title('Queen - Bohemian Rhapsody (Official Video)') == ('Queen', 'Bohemian Rhapsody')
+    assert split_artist_title('Csak egy cím') is None
+    assert clean_title('Dal [Official Audio]') == 'Dal'
+
+
+def test_tags_from_info_priority_and_overrides():
+    info = {'title': 'Artist X - Song Y (Lyrics)', 'uploader': 'Some Channel', 'upload_date': '20240102',
+            'webpage_url': 'https://site/v'}
+    t = tags_from_info(info)
+    assert (t['artist'], t['title'], t['year'], t['comment']) == ('Artist X', 'Song Y', '2024', 'https://site/v')
+    t = tags_from_info({'title': 'Plain', 'uploader': 'Band - Topic', 'artist': '', 'track_number': 3})
+    assert t['artist'] == 'Band' and t['track'] == '3'
+    t = tags_from_info({'title': 'A - B', 'artist': 'Real'}, overrides={'album': 'LP', 'title': ''})
+    assert t['artist'] == 'Real' and t['title'] == 'A - B' and t['album'] == 'LP'
+
+
+def test_heights_and_quality_list():
+    fmts = [{'height': 1080, 'vcodec': 'avc1'}, {'height': 720, 'vcodec': 'vp9'},
+            {'height': 360, 'vcodec': 'avc1'}, {'vcodec': 'none', 'height': None}]
+    assert available_heights(fmts) == [1080, 720, 360]
+    labels = [h for _, h in qualities_for([1080, 720, 360])]
+    assert labels == [None, 720, 480, 360]
+    assert len(qualities_for([])) == 7
+
+
+def test_parse_info_playlist_and_duration():
+    mi = parse_info({'_type': 'playlist', 'title': 'L', 'entries': [{'id': 1}, {'id': 2}]}, 'u')
+    assert mi.is_playlist and mi.entry_count == 2
+    assert MediaInfo('u', 't', duration=252).duration_text == '4:12'
+    assert MediaInfo('u', 't', duration=3725).duration_text == '1:02:05'

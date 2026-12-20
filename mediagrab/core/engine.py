@@ -1,0 +1,190 @@
+"""yt-dlp wrapper: fetch info, download one request with progress and cancel support."""
+from __future__ import annotations
+
+import os
+import shutil
+import tempfile
+import threading
+from typing import Any, Callable
+
+import yt_dlp
+from yt_dlp.postprocessor.common import PostProcessor
+from yt_dlp.utils import DownloadCancelled, DownloadError
+
+from .info import parse_info
+from .models import DownloadRequest, DownloadResult, MediaInfo, Progress, Status
+from .options import build_ydl_opts
+from .postprocess import finish_file
+from .system import find_ffmpeg
+
+ProgressCb = Callable[[Progress], None]
+FileCb = Callable[[str, dict[str, Any], DownloadRequest], None]
+
+
+class MediaGrabError(Exception):
+    """Error with a message that can be shown to the user as-is (Hungarian)."""
+
+
+_FRIENDLY = [
+    ('Unsupported URL', 'Ez a link nem támogatott, vagy nem médiát tartalmaz.'),
+    ('is not a valid URL', 'Érvénytelen link.'),
+    ('Video unavailable', 'A videó nem érhető el.'),
+    ('Private video', 'Ez egy privát videó.'),
+    ('not available in your country', 'A tartalom nem érhető el ebben az országban.'),
+    ('Sign in to confirm your age', 'Korhatáros tartalom: a Beállításokban válassz böngészőt a sütikhez.'),
+    ('Sign in', 'Bejelentkezés szükséges: a Beállításokban válassz böngészőt a sütikhez.'),
+    ('HTTP Error 404', 'A tartalom nem található (404).'),
+    ('HTTP Error 403', 'A szerver megtagadta a hozzáférést (403). Próbáld frissíteni a motort.'),
+    ('ffmpeg not found', 'Az FFmpeg nem található. Telepítsd: winget install ffmpeg'),
+    ('ffprobe and ffmpeg not found', 'Az FFmpeg nem található. Telepítsd: winget install ffmpeg'),
+    ('Requested format is not available', 'A kért formátum nem érhető el ennél a tartalomnál.'),
+    ('timed out', 'A kapcsolat időtúllépés miatt megszakadt.'),
+    ('Unable to download', 'A letöltés nem sikerült (hálózati hiba).'),
+]
+
+
+def friendly_error(exc: BaseException) -> str:
+    msg = str(exc)
+    for needle, text in _FRIENDLY:
+        if needle.lower() in msg.lower():
+            return text
+    msg = msg.replace('ERROR: ', '').strip()
+    return msg[:300] or exc.__class__.__name__
+
+
+class _QuietLogger:
+    def __init__(self) -> None:
+        self.errors: list[str] = []
+
+    def debug(self, msg: str) -> None:
+        pass
+
+    def info(self, msg: str) -> None:
+        pass
+
+    def warning(self, msg: str) -> None:
+        pass
+
+    def error(self, msg: str) -> None:
+        self.errors.append(msg)
+
+
+class _FinalFilePP(PostProcessor):
+    """Runs after yt-dlp moved the finished file into the output folder."""
+
+    def __init__(self, downloader, req: DownloadRequest, collected: list[str],
+                 on_file: FileCb | None, cancel: threading.Event):
+        super().__init__(downloader)
+        self._req, self._collected, self._on_file, self._cancel = req, collected, on_file, cancel
+
+    def run(self, info):
+        if self._cancel.is_set():
+            raise DownloadCancelled('cancelled')
+        path = info.get('filepath')
+        if path and os.path.exists(path):
+            if self._on_file:
+                self._on_file(path, info, self._req)
+            self._collected.append(path)
+        return [], info
+
+
+class Engine:
+    def __init__(self, ffmpeg_dir: str | None = None):
+        self.ffmpeg_dir = ffmpeg_dir if ffmpeg_dir is not None else find_ffmpeg()
+
+    def _base(self) -> dict[str, Any]:
+        o: dict[str, Any] = {'quiet': True, 'no_warnings': True, 'noprogress': True}
+        if self.ffmpeg_dir:
+            o['ffmpeg_location'] = self.ffmpeg_dir
+        return o
+
+    def fetch_info(self, url: str, playlist: bool = True, cookies_browser: str | None = None) -> MediaInfo:
+        url = (url or '').strip()
+        if not url:
+            raise MediaGrabError('Adj meg egy linket.')
+        opts = self._base() | {
+            'skip_download': True,
+            'noplaylist': not playlist,
+            'extract_flat': 'in_playlist',
+            'logger': _QuietLogger(),
+        }
+        if cookies_browser:
+            opts['cookiesfrombrowser'] = (cookies_browser.lower(),)
+        try:
+            with yt_dlp.YoutubeDL(opts) as ydl:
+                info = ydl.extract_info(url, download=False)
+        except DownloadError as e:
+            raise MediaGrabError(friendly_error(e)) from e
+        if not info:
+            raise MediaGrabError('Nem sikerült adatot olvasni a linkről.')
+        return parse_info(ydl.sanitize_info(info), url)
+
+    def download(self, req: DownloadRequest, on_progress: ProgressCb | None = None,
+                 cancel: threading.Event | None = None, on_file: FileCb | None = None) -> DownloadResult:
+        cancel = cancel or threading.Event()
+        emit = on_progress or (lambda p: None)
+        os.makedirs(req.output_dir, exist_ok=True)
+        temp_dir = tempfile.mkdtemp(prefix='.mediagrab-', dir=req.output_dir)
+        collected: list[str] = []
+        state = {'index': None, 'count': None}
+
+        def hook(d: dict[str, Any]) -> None:
+            if cancel.is_set():
+                raise DownloadCancelled('cancelled')
+            info = d.get('info_dict') or {}
+            state['index'] = info.get('playlist_index') or state['index']
+            state['count'] = info.get('n_entries') or info.get('playlist_count') or state['count']
+            if d['status'] == 'downloading':
+                total = d.get('total_bytes') or d.get('total_bytes_estimate')
+                done = d.get('downloaded_bytes') or 0
+                if total:
+                    pct = 100.0 * done / total
+                elif d.get('fragment_count'):
+                    pct = 100.0 * (d.get('fragment_index') or 0) / d['fragment_count']
+                else:
+                    pct = 0.0
+                emit(Progress(Status.DOWNLOADING, min(pct, 100.0), d.get('speed'), d.get('eta'),
+                              playlist_index=state['index'], playlist_count=state['count']))
+            elif d['status'] == 'finished':
+                emit(Progress(Status.PROCESSING, 100.0, playlist_index=state['index'],
+                              playlist_count=state['count']))
+
+        def pp_hook(d: dict[str, Any]) -> None:
+            if cancel.is_set():
+                raise DownloadCancelled('cancelled')
+            if d.get('status') == 'started':
+                emit(Progress(Status.PROCESSING, 100.0, message=d.get('postprocessor', ''),
+                              playlist_index=state['index'], playlist_count=state['count']))
+
+        logger = _QuietLogger()
+        opts = self._base() | build_ydl_opts(req, temp_dir, hook, pp_hook, logger)
+        try:
+            with yt_dlp.YoutubeDL(opts) as ydl:
+                ydl.add_post_processor(_FinalFilePP(ydl, req, collected, on_file or finish_file, cancel),
+                                       when='after_move')
+                info = ydl.extract_info(req.url, download=True)
+            if cancel.is_set():
+                raise DownloadCancelled('cancelled')
+            if not collected:
+                detail = logger.errors[-1] if logger.errors else 'A letöltés nem hozott létre fájlt.'
+                raise MediaGrabError(friendly_error(Exception(detail)))
+            emit(Progress(Status.DONE, 100.0))
+            return DownloadResult(collected, (info or {}).get('title', ''))
+        except DownloadCancelled:
+            self._remove(collected)
+            emit(Progress(Status.CANCELLED, 0.0))
+            raise
+        except MediaGrabError:
+            raise
+        except (DownloadError, Exception) as e:
+            raise MediaGrabError(friendly_error(e)) from e
+        finally:
+            shutil.rmtree(temp_dir, ignore_errors=True)
+
+    @staticmethod
+    def _remove(paths: list[str]) -> None:
+        for p in paths:
+            try:
+                os.remove(p)
+            except OSError:
+                pass
