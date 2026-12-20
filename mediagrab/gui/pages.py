@@ -17,6 +17,7 @@ from ..core.presets import AUDIO_BITRATES, AUDIO_FORMATS, VIDEO_FORMATS, qualiti
 from ..core.queue import Task
 from ..core.settings import History, Settings, human_size
 from ..core.tagger import prepare_cover
+from .track_picker import TrackPicker
 from .workers import Job, analyze
 
 SITE_NAMES = {'Youtube': 'YouTube', 'YoutubeTab': 'YouTube', 'Soundcloud': 'SoundCloud', 'Vimeo': 'Vimeo',
@@ -148,6 +149,10 @@ class DownloadPage(QWidget):
         meta.addStretch(1)
         ih.addLayout(meta, 1)
         ic.addLayout(ih)
+        # song list of a playlist: pick which items to download (filled in set_info)
+        self.track_picker = TrackPicker()
+        self.track_picker.hide()
+        ic.addWidget(self.track_picker)
         self.info_card.hide()
         root.addWidget(self.info_card)
 
@@ -182,6 +187,9 @@ class DownloadPage(QWidget):
         self.playlist_chk.setToolTip('Bekapcsolva a lista összes eleme letöltődik, saját mappába, sorszámozva.\n'
                                      'Kikapcsolva csak a linkben szereplő egy videó / szám.')
         oc.addWidget(self.playlist_chk)
+        self.track_picker.selection_changed.connect(self._update_dl_btn)
+        self.playlist_chk.toggled.connect(self._update_picker)
+        self.url.textChanged.connect(self._update_dl_btn)
 
         line = QFrame()
         line.setFrameShape(QFrame.HLine)
@@ -367,6 +375,7 @@ class DownloadPage(QWidget):
         self.status.setText(msg)
         self.info = None
         self.info_card.hide()
+        self._update_picker()
 
     def _analyzed(self, result):
         self.analyze_btn.setEnabled(True)
@@ -388,9 +397,11 @@ class DownloadPage(QWidget):
         self.title_lbl.setText(info.title)
         parts = [p for p in (info.artist or info.uploader, self._date(info.upload_date), info.duration_text) if p]
         self.sub_lbl.setText(' · '.join(parts))
+        self.track_picker.set_entries(info.entries if info.is_playlist else [])
         self.playlist_chk.setChecked(info.is_playlist)
         self.playlist_chk.setText(f'Teljes lejátszási lista ({info.entry_count} elem)' if info.is_playlist
                                   else 'Teljes lejátszási lista')
+        self._update_picker()
         self._fill_qualities(info.heights)
         if not info.has_video:
             self.audio_btn.setChecked(True)
@@ -429,6 +440,22 @@ class DownloadPage(QWidget):
         self.cover_lbl.setText('♫')
         self.cover_note.setText('Nincs borító')
 
+    def _picker_active(self) -> bool:
+        """The song list is shown and applies: an analysed playlist, list download on, same link."""
+        return (self.info is not None and self.info.is_playlist and self.playlist_chk.isChecked()
+                and self.track_picker.total() > 0
+                and self.url.text().strip() in (self._analyzed_url, self.info.url))
+
+    def _update_picker(self, *_):
+        self.track_picker.setVisible(self.info is not None and self.info.is_playlist
+                                     and self.playlist_chk.isChecked() and self.track_picker.total() > 0)
+        self._update_dl_btn()
+
+    def _update_dl_btn(self, *_):
+        none_picked = self._picker_active() and not self.track_picker.selected_indices()
+        self.dl_btn.setEnabled(not none_picked)
+        self.dl_btn.setToolTip('Jelölj ki legalább egy elemet a listából.' if none_picked else '')
+
     def build_request(self) -> DownloadRequest:
         s = self.settings
         mode = self.mode()
@@ -445,6 +472,8 @@ class DownloadPage(QWidget):
             retries=s.retries, concurrent_fragments=s.concurrent_fragments,
             cookies_browser=s.cookies_browser or None,
         )
+        if req.playlist and self._picker_active() and not self.track_picker.all_selected():
+            req.playlist_items = self.track_picker.selected_indices()
         if mode is Mode.AUDIO and not req.playlist:
             req.tag_overrides = {k: e.text() for k, e in self.tag_edits.items() if e.text().strip()}
         elif mode is Mode.AUDIO:
@@ -465,6 +494,8 @@ class DownloadPage(QWidget):
         s.output_dir = req.output_dir
         same = self.info is not None and req.url in (self._analyzed_url, self.info.url)
         title = self.info.title if same else req.url
+        if req.playlist_items:
+            title = f'{title} ({len(req.playlist_items)} / {self.track_picker.total()} elem)'
         self.download_requested.emit(req, title)
         self.status.setText('Hozzáadva a sorhoz.')
 

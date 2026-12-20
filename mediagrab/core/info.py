@@ -4,7 +4,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from .models import MediaInfo
+from .models import MediaInfo, PlaylistEntry
 
 _SPLIT_RE = re.compile(r'^\s*(?P<artist>.+?)\s+[-–—]\s+(?P<title>.+?)\s*$')
 _NOISE_RE = re.compile(
@@ -37,9 +37,26 @@ def _has_video(info: dict[str, Any]) -> bool:
     return info.get('vcodec') not in ('none',)
 
 
+def playlist_entries(entries: list[dict[str, Any]] | None) -> list[PlaylistEntry]:
+    """The items of a flat playlist; positions are 1-based like yt-dlp's playlist_items."""
+    out: list[PlaylistEntry] = []
+    for i, e in enumerate(entries or [], start=1):
+        if not e:
+            continue
+        dur = e.get('duration')
+        out.append(PlaylistEntry(
+            index=i,
+            title=str(e.get('title') or e.get('track') or e.get('id') or e.get('url') or f'{i}. elem'),
+            uploader=re.sub(r'\s*-\s*Topic$', '', e.get('artist') or e.get('uploader') or e.get('channel') or ''),
+            duration=int(dur) if isinstance(dur, (int, float)) and dur > 0 else None,
+        ))
+    return out
+
+
 def parse_info(info: dict[str, Any], url: str) -> MediaInfo:
     is_pl = info.get('_type') in ('playlist', 'multi_video')
-    entries = [e for e in (info.get('entries') or []) if e] if is_pl else []
+    raw_entries = list(info.get('entries') or []) if is_pl else []
+    entries = [e for e in raw_entries if e]
     fmts = info.get('formats') or []
     fps_vals = [f['fps'] for f in fmts if f.get('fps')]
     thumb = info.get('thumbnail')
@@ -65,6 +82,7 @@ def parse_info(info: dict[str, Any], url: str) -> MediaInfo:
         entry_count=info.get('playlist_count') or len(entries),
         genre=info.get('genre') or ', '.join(info.get('genres') or []) or '',
         track_number=int(track) if isinstance(track, (int, float, str)) and str(track).isdigit() else None,
+        entries=playlist_entries(raw_entries),
     )
 
 
