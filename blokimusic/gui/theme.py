@@ -10,14 +10,14 @@ DARK = {
     'field_border': '#323C48', 'text': '#E6ECF2', 'muted': '#97A5B4', 'nav': '#AAB7C4', 'nav_active': '#1C2733',
     'accent': BRAND, 'accent_hover': '#9DB9CF', 'accent_line': BRAND, 'on_accent': '#0B141C',
     'secondary': '#243140', 'ok': '#3DD68C', 'warn': '#F5A524', 'err': '#FF9B9B', 'warn_bg': '#2B2414',
-    'warn_text': '#FFD58A', 'err_bg': '#2A1C1F', 'thumb': '#1F2A35',
+    'warn_text': '#FFD58A', 'err_bg': '#2A1C1F', 'thumb': '#1F2A35', 'seg_bg': '#0D1116',
 }
 LIGHT = {
     'bg': '#F3F6F9', 'side': '#FFFFFF', 'panel': '#FFFFFF', 'field': '#F6F8FA', 'border': '#DEE4EA',
     'field_border': '#C5CFD9', 'text': '#121A22', 'muted': '#53606D', 'nav': '#36424F', 'nav_active': '#E4EDF4',
     'accent': BRAND, 'accent_hover': '#93B2C9', 'accent_line': '#4A7290', 'on_accent': '#0B141C',
     'secondary': '#E2E9EF', 'ok': '#16884F', 'warn': '#B26A00', 'err': '#C53030', 'warn_bg': '#FFF4DC',
-    'warn_text': '#7A4B00', 'err_bg': '#FDECEC', 'thumb': '#E2E9EF',
+    'warn_text': '#7A4B00', 'err_bg': '#FDECEC', 'thumb': '#E2E9EF', 'seg_bg': '#F6F8FA',
 }
 # true black for OLED screens: the pixels are off, cards are told apart by thin borders only
 OLED = {
@@ -25,7 +25,7 @@ OLED = {
     'field_border': '#2E3741', 'text': '#E6ECF2', 'muted': '#8E9CAB', 'nav': '#A3B0BE', 'nav_active': '#111820',
     'accent': BRAND, 'accent_hover': '#9DB9CF', 'accent_line': BRAND, 'on_accent': '#000000',
     'secondary': '#161D25', 'ok': '#3DD68C', 'warn': '#F5A524', 'err': '#FF9B9B', 'warn_bg': '#1E1808',
-    'warn_text': '#FFD58A', 'err_bg': '#1E1012', 'thumb': '#0E1318',
+    'warn_text': '#FFD58A', 'err_bg': '#1E1012', 'thumb': '#0E1318', 'seg_bg': '#0E1318',
 }
 
 PALETTES = {'dark': DARK, 'light': LIGHT, 'oled': OLED}
@@ -82,7 +82,7 @@ QPushButton#primary:disabled {{ background: {c['secondary']}; color: {c['muted']
 QPushButton#secondary {{ background: {c['secondary']}; border: none; min-height: 46px; }}
 QPushButton#danger {{ color: {c['err']}; border-color: {c['err_bg']}; min-height: 32px; padding: 0 12px; }}
 QPushButton#small {{ min-height: 32px; padding: 0 12px; }}
-QFrame#segment {{ background: {c['field']}; border-radius: 10px; }}
+QFrame#segment {{ background: {c['seg_bg']}; border-radius: 10px; }}
 QPushButton#seg {{ border: none; border-radius: 8px; min-height: 38px; padding: 0 22px; color: {c['nav']}; }}
 QPushButton#seg:checked {{ background: {c['accent']}; color: {c['on_accent']}; font-weight: 700; }}
 QCheckBox {{ spacing: 8px; }}

@@ -93,10 +93,11 @@ class MainWindow(QMainWindow):
         brand_row.setSpacing(10)
         logo = QLabel()
         logo.setPixmap(app_icon().pixmap(QSize(30, 30)))
-        brand = QLabel('BlokiMusic')
-        brand.setObjectName('brand')
+        self.brand = QLabel('BlokiMusic')
+        self.brand.setObjectName('brand')
+        self.brand.setAccessibleName('BlokiMusic')
         brand_row.addWidget(logo)
-        brand_row.addWidget(brand)
+        brand_row.addWidget(self.brand)
         brand_row.addStretch(1)
         v.addLayout(brand_row)
         self.nav_group = QButtonGroup(self)
@@ -179,6 +180,8 @@ class MainWindow(QMainWindow):
         if app:
             app.setStyleSheet(qss(self.settings.theme))
         c = palette(self.settings.theme)
+        # the wordmark as on the icon and the download page: "Music" in the BlokiMusic colour
+        self.brand.setText(f'Bloki<span style="color:{c["accent_line"]}">Music</span>')
         for b in getattr(self, 'nav_buttons', []):
             b.setIcon(nav_icon(b.property('iconKey'), c['nav'], c['accent_line']))
 
@@ -188,6 +191,12 @@ class MainWindow(QMainWindow):
             return
         self.settings.theme = theme
         self.settings.save(self.settings_path)
+        combo = self.settings_page.theme
+        i = combo.findData(theme)
+        if i >= 0 and i != combo.currentIndex():
+            combo.blockSignals(True)      # keep the list in step when the theme is set from code
+            combo.setCurrentIndex(i)
+            combo.blockSignals(False)
         self.apply_theme()
 
     def first_start(self, is_windows: bool | None = None) -> None:
