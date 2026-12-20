@@ -133,3 +133,20 @@ def test_signpath_required_wording_on_site_and_readme():
     for text in (read('docs', 'index.html'), read('README.md')):
         assert 'Code signing policy' in text and line in text and 'SignPath Foundation' in text
         assert 'Akosmarozsan' in text and ('Adatvédelem' in text)
+
+
+def test_full_suite_runs_on_every_push_and_gates_the_release():
+    yaml = pytest.importorskip('yaml')
+    tests = yaml.safe_load(read('.github', 'workflows', 'tests.yml'))
+    on = tests.get('on', tests.get(True))
+    assert {'push', 'pull_request', 'workflow_call'} <= set(on)
+    assert on['push'].get('branches-ignore') == ['main']                 # main runs it via release.yml
+    job = tests['jobs']['pytest']
+    assert job['env']['QT_QPA_PLATFORM'] == 'offscreen'
+    runs = ' '.join(s.get('run', '') for s in job['steps'])
+    assert 'python -m pytest -rs' in runs                                 # whole suite, no file list
+    for need in ('ffmpeg', 'libegl1', 'pyyaml', 'playwright', 'google-chrome --version'):
+        assert need in runs
+    rel = yaml.safe_load(read('.github', 'workflows', 'release.yml'))['jobs']
+    assert rel['tests']['uses'] == './.github/workflows/tests.yml'
+    assert rel['windows']['needs'] == 'tests'                            # no build/release without green tests
