@@ -81,9 +81,12 @@ jobs:
         shell: pwsh
         run: |
           $url = 'https://github.com/Akosmarozsan/mediagrab/releases/download/v1.2.1/MediaGrab-Setup.exe'
+          $sha = 'A0D8BD6C7469D10A410ACB770570569EAAB50438BD92AB1F6E4A31592818E1BB'   # a kiadott 1.2.1, 50 197 467 bájt
           $out = "$env:RUNNER_TEMP\MediaGrab-Setup-1.2.1.exe"
           Invoke-WebRequest $url -OutFile $out
-          Write-Host "SHA-256: $((Get-FileHash $out).Hash)  ($((Get-Item $out).Length) bájt)"
+          $got = (Get-FileHash $out -Algorithm SHA256).Hash
+          if ($got -ne $sha) { throw "A régi telepítő nem a kiadott 1.2.1 (SHA-256: $got)" }
+          Write-Host "SHA-256 rendben: $got"
 
       - name: Frissítés tesztje (MediaGrab 1.2.1 → BlokiMusic, beállítások és előzmények átköltözése)
         shell: pwsh

@@ -188,7 +188,12 @@ def test_release_workflow_runs_the_upgrade_test_before_the_release():
     test = next(i for i, n in enumerate(names) if n.startswith('Frissítés tesztje'))
     assert names.index('Telepítő tesztje (csendes telepítés, parancsikonok, indítás, eltávolítás)') \
         < fetch < test < names.index('Kódaláírás (SignPath)') < names.index('GitHub-kiadás')
-    assert 'releases/download/v1.2.1/MediaGrab-Setup.exe' in steps[fetch]['run']
+    fetch_run = steps[fetch]['run']
+    assert 'releases/download/v1.2.1/MediaGrab-Setup.exe' in fetch_run
+    # pinned to the released file: a changed download stops the release instead of testing something else
+    sha = re.search(r"\$sha = '([0-9A-F]{64})'", fetch_run).group(1)
+    assert sha == 'A0D8BD6C7469D10A410ACB770570569EAAB50438BD92AB1F6E4A31592818E1BB'
+    assert '$got -ne $sha' in fetch_run and 'throw' in fetch_run
     run = steps[test]['run']
     assert 'packaging\\test_upgrade.ps1' in run and '-Version ${{ steps.ver.outputs.version }}' in run
     assert steps[test]['shell'] == 'pwsh'
