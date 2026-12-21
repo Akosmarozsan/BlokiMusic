@@ -1,51 +1,165 @@
-# MediaGrab
+<div align="center">
 
-Asztali videó- és zeneletöltő (Windows, macOS, Linux). A yt-dlp motorra épül, ezért több mint 1000 oldalról tölt le: YouTube, SoundCloud, Vimeo, TikTok, Bandcamp, X, Facebook, Twitch és még sok más.
+<img src="blokimusic/assets/icon.png" alt="" width="96">
 
-## Mit tud
+# BlokiMusic
 
-- **Videó:** MP4, MKV, WEBM, MOV, AVI. A minőség választható (Legjobb, 4K, 1440p, 1080p, 720p, 480p, 360p); a lista csak a ténylegesen elérhető felbontásokat mutatja. Van max. 30 fps opció, felirat- és borítóbeágyazás.
-- **Zene:** MP3, M4A, FLAC, OPUS, OGG, WAV. A bitráta 320 / 256 / 192 / 128 kbps lehet (FLAC-nál és WAV-nál veszteségmentes).
-- **Teljes metaadat a zenében:** cím, előadó, album, albumelőadó, év, műfaj, sorszám és forrás-URL, valamint beágyazott borító (négyzetesre vágva, igény szerint külön JPG-ként is). Minden mező automatikusan kitöltődik, de letöltés előtt átírható. Az „Előadó – Cím” formájú címeket szétválasztja, a „(Official Video)” jellegű toldásokat levágja.
-- **Lejátszási listák:** az elemzés kiírja az elemszámot, és bekapcsolja a „Teljes lejátszási lista” opciót. Kikapcsolva csak az az egy videó töltődik le. A lista saját mappába kerül, `01 - …`, `02 - …` sorszámmal. Zenénél a lista neve lesz az album, a sorrend pedig a számsorszám.
-- **Stabilitás:** párhuzamos letöltési sor (1–5), darabolt letöltés, 10 újrapróbálkozás, folytatás, megszakítás (félkész fájl nem marad), érthető magyar hibaüzenetek, egy gombos motorfrissítés.
-- **Beállítások és előzmények:** a beállításokat és az előzményeket JSON-ban menti a felhasználói mappába. Van sötét és világos téma, választható fájlnév-sablon, és korhatáros tartalomhoz a böngésző sütijei is használhatók.
+**Ingyenes, nyílt forrású videó- és zeneletöltő Windowsra – YouTube, SoundCloud, Vimeo és 1000+ oldal, MP3 borítóval és előadóval.**
 
-## Telepítés és indítás
+*Free, open-source video & music downloader for Windows (yt-dlp GUI): YouTube, SoundCloud, Vimeo and 1000+ sites, MP3 with album art and artist tags.*
 
-1. Telepítsd a **Python 3.11+**-t (python.org; Windowson pipáld be: *Add to PATH*).
-2. Telepítsd az **FFmpeg**-et. Windowson: `winget install ffmpeg`, macOS-en: `brew install ffmpeg`. Nélküle a program elindul, de figyelmeztet, és nem tud összefűzni vagy konvertálni.
-3. Indítás:
-   - Windows: kattints duplán a `start_windows.bat`-ra (első indításkor telepíti a függőségeket).
-   - macOS / Linux: `./start.sh`
-   - vagy kézzel: `pip install -r requirements.txt`, majd `python -m mediagrab`
+![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)
+![PySide6](https://img.shields.io/badge/GUI-PySide6%20%28Qt%29-41CD52?logo=qt&logoColor=white)
+![yt-dlp](https://img.shields.io/badge/motor-yt--dlp-FF0000)
+![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-80A2BC)
+[![Tesztek](https://github.com/Akosmarozsan/BlokiMusic/actions/workflows/tests.yml/badge.svg)](https://github.com/Akosmarozsan/BlokiMusic/actions/workflows/tests.yml)
+![Licenc](https://img.shields.io/badge/licenc-MIT-0D1620)
 
-### Egyetlen .exe Windowsra
+**[Letöltés Windowsra](https://github.com/Akosmarozsan/BlokiMusic/releases/latest/download/BlokiMusic-Setup.exe)** · [Letöltőoldal](https://akosmarozsan.github.io/BlokiMusic/)
 
-Futtasd a `build_windows.bat`-ot. Az eredmény a `dist\MediaGrab\MediaGrab.exe`. Ha az `ffmpeg.exe`-t és az `ffprobe.exe`-t a `dist\MediaGrab\ffmpeg\` mappába másolod, a program telepített FFmpeg nélkül is működik, és így egyben továbbadható.
+<img src="docs/screenshots/letoltes-video.png" alt="BlokiMusic – letöltés videó módban" width="860">
 
-## Tesztek
+</div>
 
+---
+
+## Tartalom
+
+- [Funkciók](#funkciók)
+- [Képernyők](#képernyők)
+- [Témák: sötét, világos, OLED fekete](#témák-sötét-világos-oled-fekete)
+- [Telepítés](#telepítés)
+- [Beállító varázsló és FFmpeg](#beállító-varázsló-és-ffmpeg)
+- [Kiadás és Windows-telepítő](#kiadás-és-windows-telepítő)
+- [Fejlesztés és tesztek](#fejlesztés-és-tesztek)
+- [Licenc](#licenc)
+- [Code signing policy](#code-signing-policy)
+- [Jogi megjegyzés](#jogi-megjegyzés)
+
+## Funkciók
+
+| | |
+| --- | --- |
+| 🌐 **Sok forrás** | Több mint 1000 oldal a [yt-dlp](https://github.com/yt-dlp/yt-dlp) motorral: YouTube, SoundCloud, Vimeo, TikTok, Bandcamp, X, Facebook, Twitch… |
+| 🎬 **Videó** | MP4, MKV, WEBM, MOV, AVI · felbontás: Legjobb, 4K, 1440p, 1080p, 720p, 480p, 360p (a lista csak az elérhetőket mutatja) · max. 30 fps opció · felirat és borító beágyazása |
+| 🎵 **Zene** | MP3, M4A, FLAC, OPUS, OGG, WAV · 320 / 256 / 192 / 128 kbps |
+| 🏷️ **Metaadat** | Cím, előadó, album, albumelőadó, év, műfaj, sorszám, forrás-URL és beágyazott borító (négyzetesre vágva, igény szerint JPG-ként is). Minden mező automatikusan kitöltődik, de letöltés előtt átírható. |
+| 📃 **Lejátszási listák** | Elemszám kiírása, a dalok egyenként kipipálhatók (keresés, Mind / Egyik sem), saját mappa, `01 - …` sorszámozás, a lista neve lesz az album |
+| 🛡️ **Stabilitás** | Párhuzamos sor (1–5), darabolt letöltés, 10 újrapróbálkozás, megszakítás után nem marad félkész fájl, magyar hibaüzenetek, egy gombos motorfrissítés |
+| 🧰 **Beállító varázsló** | Első induláskor ellenőrzi a gépet, és egy kattintással letölti az FFmpeg-et (SHA-256 ellenőrzéssel) |
+| ⚙️ **Beállítások** | Sötét, világos és OLED fekete téma (azonnal vált), fájlnév-sablon, alapértelmezett formátumok, böngészős sütik korhatáros tartalomhoz, előzmények kereséssel |
+
+## Képernyők
+
+| Zene mód metaadatokkal | Letöltési sor |
+| :---: | :---: |
+| <img src="docs/screenshots/letoltes-zene.png" alt="Zene mód" width="420"> | <img src="docs/screenshots/sor.png" alt="Letöltési sor" width="420"> |
+
+<p align="center"><img src="docs/screenshots/beallito-varazslo.png" alt="Beállító varázsló" width="420"><br><sub>Beállító varázsló első induláskor</sub></p>
+
+## Témák: sötét, világos, OLED fekete
+
+A BlokiMusic színe az acélkék **#80A2BC** (RGB 128, 162, 188): ez a fő gomb, a kijelölés és az ikon színe mindhárom témában. A téma a **Beállítások → Téma** listában választható, és azonnal átvált, mentés nélkül is megmarad.
+
+| Világos | OLED fekete |
+| :---: | :---: |
+| <img src="docs/screenshots/tema-vilagos.png" alt="Világos téma" width="420"> | <img src="docs/screenshots/tema-oled.png" alt="OLED fekete téma" width="420"> |
+
+- **Sötét** (alapértelmezett): kékesszürke sötét háttér.
+- **Világos**: világos háttér; a vékony vonalak és pipák a kék sötétebb árnyalatát (#4A7290) kapják, hogy fehéren is jól látsszanak.
+- **OLED fekete**: valódi fekete (#000000) háttér. OLED-kijelzőn ezek a képpontok ki vannak kapcsolva, ez kíméli az akkumulátort, sötét szobában pedig kevésbé világít a képernyő. A kártyákat vékony keret választja el.
+
+A letöltőoldalon ugyanez a három téma választható a jobb felső sarokban.
+
+## Telepítés
+
+### Windows – a legegyszerűbb
+
+**[⭳ BlokiMusic-Setup.exe letöltése](https://github.com/Akosmarozsan/BlokiMusic/releases/latest/download/BlokiMusic-Setup.exe)** – vagy a letöltőoldalon: **https://akosmarozsan.github.io/BlokiMusic/**
+
+Nyisd meg, és kattints a Tovább gombokra. A telepítő magyar nyelvű, rendszergazdai jog nem kell hozzá, asztali ikont is készít, és a Windows sötét vagy világos módját követi. Első indításkor a program a tálcára rögzítést is megmutatja.
+
+> Ha a Windows azt írja: „A Windows megvédte a számítógépet”, kattints a **További információ**, majd a **Futtatás mindenképp** gombra. A program még nincs digitálisan aláírva; az ingyenes, nyílt forrású aláírás előkészítve: [CODE_SIGNING.md](CODE_SIGNING.md).
+
+### Forrásból (Windows, macOS, Linux)
+
+**Kell hozzá:** [Python 3.11+](https://www.python.org/downloads/). Az FFmpeg-et a program maga tölti le.
+
+```bash
+git clone https://github.com/Akosmarozsan/BlokiMusic.git
+cd BlokiMusic
 ```
-pip install pytest
+
+| Rendszer | Indítás |
+| --- | --- |
+| Windows | Dupla kattintás a `start_windows.bat`-ra (első indításkor telepíti a függőségeket) |
+| macOS / Linux | `./start.sh` |
+| Kézzel | `pip install -r requirements.txt`, majd `python -m blokimusic` |
+
+## Beállító varázsló és FFmpeg
+
+Első indításkor magától megnyílik. Később a **Beállítások → Rendszerellenőrzés** gombbal, vagy a figyelmeztető sáv **Telepítés most** gombjával hívható elő.
+
+1. **Ellenőrzés:** letöltőmotor, FFmpeg és FFprobe (le is futtatja őket), a letöltési mappa írhatósága, internetkapcsolat.
+2. **FFmpeg letöltése:** a yt-dlp [hivatalos buildje](https://github.com/yt-dlp/FFmpeg-Builds) a géphez illő változatban (Windows x64 / x86 / ARM64, Linux x64 / ARM64), haladásjelzővel. Megszakítható.
+3. **Ellenőrzött telepítés:**
+   - Az SHA-256 összeget a hivatalos listával veti össze; eltérés esetén nem telepít.
+   - Csak a `bin` mappát csomagolja ki, kívülre semmit nem ír.
+   - Telepítés előtt próbafuttatást végez.
+   - Hiba után nem marad félkész fájl.
+4. **Hova:** a felhasználói mappába (Windowson `%APPDATA%\BlokiMusic\ffmpeg\bin`), így rendszergazdai jog nem kell.
+
+> macOS-re nincs hivatalos csomag, ott a varázsló a `brew install ffmpeg` parancsot mutatja.
+
+## Kiadás és Windows-telepítő
+
+Egy `v*` címke (pl. `v2.0.0`) vagy egy main-ágra érkező push után a GitHub Actions előbb Linuxon lefuttatja a **teljes tesztcsomagot** (`tests.yml`, a GUI-teszteket offscreen Qt-vel). Csak ha ez zöld, egy Windows-gépen:
+
+1. lefuttatja a gyors teszteket;
+2. megépíti a `BlokiMusic.exe`-t (PyInstaller), és lefuttatja az önellenőrzését;
+3. megépíti a `BlokiMusic-Setup.exe`-t (Inno Setup);
+4. **teszteli a telepítőt**: csendes telepítés, eltávolítási bejegyzés, asztali és Start menü parancsikon a helyes céllal, a telepített program önellenőrzése, eltávolítás, majd ugyanez asztali ikon nélkül;
+5. csak ha minden sikeres, létrehozza a GitHub-kiadást a telepítővel.
+
+Helyben: `packaging\build_windows.bat` (a telepítőhöz Inno Setup 6.6+ kell).
+
+## Fejlesztés és tesztek
+
+```bash
+pip install -r requirements.txt pytest
 python -m pytest
 ```
 
-A tesztek internet nélkül futnak: FFmpeg-gel mintavideókat és -zenéket készítenek (HLS-t 360p és 720p változattal, valamint lejátszási listát), majd egy helyi szerverről a valódi yt-dlp + FFmpeg lánccal töltik le őket. Minden formátum kimenetét ffprobe-bal, a címkéket és a borítót mutagennel olvassák vissza. A GUI-teszt offscreen Qt-vel végigmegy az elemzés → letöltés → sor → előzmények úton, és képernyőképeket ment a `screens/` mappába.
+A tesztek FFmpeg-gel készítenek mintavideókat és -zenéket, és helyi szerverről töltik le őket a valódi yt-dlp + FFmpeg lánccal. Az eredményt ffprobe-bal és mutagennel ellenőrzik. A GUI-teszt offscreen Qt-vel fut. Egy teszt ténylegesen letölti az FFmpeg-et a GitHubról; ez internet nélkül kihagyódik. A letöltőoldal tesztjéhez `playwright` és Chrome kell, nélkülük kihagyódik.
 
-## Felépítés
+A teljes csomag minden pushnál és pull requestnél lefut a GitHub Actionsben (`.github/workflows/tests.yml`, Ubuntu, `QT_QPA_PLATFORM=offscreen`). Linuxon a GUI-tesztekhez a `libegl1`, `libgl1`, `libxkbcommon0` és `libfontconfig1` csomag kell.
 
 ```
-mediagrab/core/   presets, models, options (yt-dlp opciók), info, engine (letöltés),
-                  tagger + postprocess (címkék, borító), queue (sor), settings, system
-mediagrab/gui/    theme (stílus), workers (háttérszálak), pages (4 oldal), main_window
-tests/            sprintenkénti egység- és integrációs tesztek
+blokimusic/
+├── core/        letöltés (engine, options, presets), metaadat (info, tagger, postprocess),
+│                sor (queue), beállítások, rendszerellenőrzés (checks), FFmpeg-telepítő
+└── gui/         főablak, oldalak, beállító varázsló, téma
+tests/           sprintenkénti egység-, integrációs és GUI-tesztek
+packaging/       Windows .exe build, telepítő; brand_assets.py (ikonok, képek), screenshots.py (képernyőképek)
+docs/            letöltőoldal és képernyőképek
 ```
+
+Az ikonok és képek egyetlen vektoros forrásból készülnek: `python packaging/brand_assets.py`. A képernyőképeket a valódi program készíti mintaadatokkal: `QT_QPA_PLATFORM=offscreen python packaging/screenshots.py`.
+
+## Licenc
+
+[MIT](LICENSE).
+
+## Code signing policy
+
+Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).
+
+- Szerepek: szerző, ellenőrző és jóváhagyó: [Akosmarozsan](https://github.com/Akosmarozsan). Minden kiadás aláírását a jóváhagyó kézzel engedélyezi.
+- Adatvédelem: a program nem küld adatot más hálózati rendszereknek, csak ha a felhasználó kifejezetten kéri (a megadott linkek letöltése, az FFmpeg letöltése, motorfrissítés).
+- Teljes szabályzat: [CODE_SIGNING.md](CODE_SIGNING.md).
 
 ## Jogi megjegyzés
 
-Csak olyan tartalmat tölts le, amelyhez jogod van: saját anyagot, szabad licencűt, vagy amit a platform megenged. Egyes oldalak felhasználási feltételei tiltják a letöltést; ezekért a felhasználó felel.
+Csak olyan tartalmat tölts le, amelyhez jogod van: saját anyagot, szabad licencűt, vagy amit a platform megenged. Egyes oldalak felhasználási feltételei tiltják a letöltést; ezért a felhasználó felel.
 
-## Ha egy oldal hirtelen nem működik
-
-Az oldalak gyakran változnak. Ilyenkor a **Beállítások → Motor frissítése** gomb a legújabb yt-dlp-t telepíti, utána indítsd újra a programot. Az .exe változatban a motort új build frissíti.
+Ha egy oldal hirtelen nem működik, a **Beállítások → Motor frissítése** gomb a legújabb yt-dlp-t telepíti.

@@ -1,0 +1,58 @@
+"""App icon + crisp vector menu icons (SVG rendered at any DPI)."""
+from __future__ import annotations
+
+import os
+import sys
+
+from PySide6.QtCore import QByteArray, QRectF, QSize, Qt
+from PySide6.QtGui import QIcon, QPainter, QPixmap
+from PySide6.QtSvg import QSvgRenderer
+
+# 24x24 stroke icons, `{c}` is replaced by the colour
+_SVG = {
+    'download': '<path d="M12 4v11m-5-5l5 5 5-5M5 20h14"/>',
+    'queue': '<path d="M4 6h16M4 12h16M4 18h10"/>',
+    'history': '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
+    'settings': '<circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3'
+                'M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/>',
+}
+
+
+def asset_path(name: str) -> str:
+    base = getattr(sys, '_MEIPASS', None)
+    if base:
+        return os.path.join(base, 'blokimusic', 'assets', name)
+    return os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'assets', name)
+
+
+def app_icon() -> QIcon:
+    icon = QIcon()
+    for name in ('icon.png', 'icon-64.png', 'icon-1024.png'):
+        p = asset_path(name)
+        if os.path.exists(p):
+            icon.addFile(p)
+    return icon
+
+
+def svg_pixmap(key: str, color: str, size: int = 20, dpr: float = 2.0) -> QPixmap:
+    svg = (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="{color}" '
+           f'stroke-width="2" stroke-linecap="round" stroke-linejoin="round">{_SVG[key]}</svg>')
+    px = int(size * dpr)
+    pm = QPixmap(px, px)
+    pm.fill(Qt.transparent)
+    p = QPainter(pm)
+    QSvgRenderer(QByteArray(svg.encode())).render(p, QRectF(0, 0, px, px))
+    p.end()
+    pm.setDevicePixelRatio(dpr)
+    return pm
+
+
+def nav_icon(key: str, normal: str, active: str) -> QIcon:
+    icon = QIcon()
+    icon.addPixmap(svg_pixmap(key, normal), QIcon.Normal, QIcon.Off)
+    icon.addPixmap(svg_pixmap(key, active), QIcon.Normal, QIcon.On)
+    icon.addPixmap(svg_pixmap(key, active), QIcon.Active, QIcon.On)
+    return icon
+
+
+ICON_SIZE = QSize(20, 20)

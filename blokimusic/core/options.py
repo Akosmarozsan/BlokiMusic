@@ -1,0 +1,123 @@
+"""Turns a DownloadRequest into a yt-dlp options dict. Pure: no I/O, easy to test."""
+from __future__ import annotations
+
+import os
+from typing import Any, Callable
+
+from .models import DownloadRequest, Mode
+from .presets import AUDIO_FORMATS, VIDEO_FORMATS
+
+SUB_LANGS = ['hu', 'hu-HU', 'en', 'en-US', 'en-GB']
+
+
+def format_selector(req: DownloadRequest) -> str:
+    """yt-dlp format selector. Filters use '<=?' so formats with unknown size still qualify,
+    and the last alternatives fall back to 'whatever is best' so a download never fails
+    just because the exact limit is not available."""
+    if req.mode is Mode.AUDIO:
+        return 'ba/b'
+    flt = ''
+    if req.max_height:
+        flt += f'[height<=?{int(req.max_height)}]'
+    if req.max_fps:
+        flt += f'[fps<=?{int(req.max_fps)}]'
+    if not flt:
+        return 'bv*+ba/b'
+    return f'bv*{flt}+ba/b{flt}/bv*+ba/b'
+
+
+def format_sort(req: DownloadRequest) -> list[str]:
+    if req.mode is Mode.AUDIO:
+        return ['abr', 'asr']
+    vf = VIDEO_FORMATS[req.video_format]
+    sort = ['res', 'fps', *vf.sort]
+    if req.prefer_h264 and 'vcodec:h264' not in sort:
+        sort += ['vcodec:h264', 'acodec:aac']
+    return sort
+
+
+def output_template(req: DownloadRequest) -> str:
+    tmpl = (req.filename_template or '%(title)s').strip()
+    if req.playlist:
+        tmpl = '%(playlist_title,playlist_id|Lista)s/%(playlist_index|0)02d - ' + tmpl
+    return tmpl + '.%(ext)s'
+
+
+def postprocessors(req: DownloadRequest) -> list[dict[str, Any]]:
+    pps: list[dict[str, Any]] = []
+    if req.mode is Mode.AUDIO:
+        af = AUDIO_FORMATS[req.audio_format]
+        pps.append({'key': 'FFmpegThumbnailsConvertor', 'format': 'jpg', 'when': 'before_dl'})
+        pps.append({
+            'key': 'FFmpegExtractAudio',
+            'preferredcodec': af.codec,
+            'preferredquality': None if af.lossless else str(req.audio_bitrate),
+            'nopostoverwrites': False,
+        })
+        # tags + cover are written by our own Tagger after the move (see engine.py)
+        return pps
+
+    vf = VIDEO_FORMATS[req.video_format]
+    if req.embed_subtitles and vf.embeds_subtitles:
+        pps.append({'key': 'FFmpegSubtitlesConvertor', 'format': 'srt', 'when': 'before_dl'})
+    if req.embed_thumbnail and vf.embeds_thumbnail:
+        pps.append({'key': 'FFmpegThumbnailsConvertor', 'format': 'jpg', 'when': 'before_dl'})
+    key = 'FFmpegVideoRemuxer' if vf.final_pp == 'remux' else 'FFmpegVideoConvertor'
+    pps.append({'key': key, 'preferedformat': vf.key})
+    if req.embed_subtitles and vf.embeds_subtitles:
+        pps.append({'key': 'FFmpegEmbedSubtitle', 'already_have_subtitle': False})
+    pps.append({'key': 'FFmpegMetadata', 'add_metadata': True, 'add_chapters': True, 'add_infojson': False})
+    if req.embed_thumbnail and vf.embeds_thumbnail:
+        pps.append({'key': 'EmbedThumbnail', 'already_have_thumbnail': False})
+    return pps
+
+
+def build_ydl_opts(
+    req: DownloadRequest,
+    temp_dir: str,
+    progress_hook: Callable[[dict], None] | None = None,
+    pp_hook: Callable[[dict], None] | None = None,
+    logger: Any = None,
+) -> dict[str, Any]:
+    want_thumb = req.mode is Mode.AUDIO or (
+        req.embed_thumbnail and VIDEO_FORMATS[req.video_format].embeds_thumbnail)
+    want_subs = req.mode is Mode.VIDEO and req.embed_subtitles and VIDEO_FORMATS[req.video_format].embeds_subtitles
+    opts: dict[str, Any] = {
+        'format': format_selector(req),
+        'format_sort': format_sort(req),
+        'outtmpl': {'default': output_template(req)},
+        'paths': {'home': os.path.abspath(req.output_dir), 'temp': os.path.abspath(temp_dir)},
+        'noplaylist': not req.playlist,
+        'ignoreerrors': 'only_download' if req.playlist else False,
+        'writethumbnail': want_thumb,
+        'writesubtitles': want_subs,
+        'subtitleslangs': SUB_LANGS if want_subs else [],
+        'postprocessors': postprocessors(req),
+        'retries': req.retries,
+        'fragment_retries': req.retries,
+        'extractor_retries': 3,
+        'file_access_retries': 5,
+        'socket_timeout': 30,
+        'concurrent_fragment_downloads': max(1, int(req.concurrent_fragments)),
+        'continuedl': True,
+        'overwrites': False,
+        'windowsfilenames': True,
+        'trim_file_name': 180,
+        'quiet': True,
+        'no_warnings': True,
+        'noprogress': True,
+        'color': {'stdout': 'never', 'stderr': 'never'},
+    }
+    if req.playlist and req.playlist_items:
+        opts['playlist_items'] = ','.join(str(i) for i in sorted(set(req.playlist_items)))
+    if req.mode is Mode.VIDEO:
+        opts['merge_output_format'] = VIDEO_FORMATS[req.video_format].merge
+    if req.cookies_browser:
+        opts['cookiesfrombrowser'] = (req.cookies_browser.lower(),)
+    if progress_hook:
+        opts['progress_hooks'] = [progress_hook]
+    if pp_hook:
+        opts['postprocessor_hooks'] = [pp_hook]
+    if logger is not None:
+        opts['logger'] = logger
+    return opts
