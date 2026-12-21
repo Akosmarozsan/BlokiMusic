@@ -41,11 +41,13 @@
 | | |
 | --- | --- |
 | 🌐 **Sok forrás** | Több mint 1000 oldal a [yt-dlp](https://github.com/yt-dlp/yt-dlp) motorral: YouTube, SoundCloud, Vimeo, TikTok, Bandcamp, X, Facebook, Twitch… |
-| 🎬 **Videó** | MP4, MKV, WEBM, MOV, AVI · felbontás: Legjobb, 4K, 1440p, 1080p, 720p, 480p, 360p (a lista csak az elérhetőket mutatja) · max. 30 fps opció · felirat és borító beágyazása |
+| 🎬 **Videó** | MP4, MKV, WEBM, MOV, AVI · felbontás: Legjobb, 4K, 1440p, 1080p, 720p, 480p, 360p (a lista csak az elérhetőket mutatja) · max. 30 fps opció · borító beágyazása |
+| 💬 **Feliratok** | Az adatlapon látszik, milyen nyelvű feliratok vannak (a magyar és az angol elöl); nyelvenként kipipálhatók. Külön `.srt` fájlként a videó mellé (`Cím.hu.srt`), a videóba ágyazva (MP4, MKV, MOV, WEBM) vagy mindkettő; a választás megmarad |
 | 🎵 **Zene** | MP3, M4A, FLAC, OPUS, OGG, WAV · 320 / 256 / 192 / 128 kbps |
 | 🏷️ **Metaadat** | Cím, előadó, album, albumelőadó, év, műfaj, sorszám, forrás-URL és beágyazott borító (négyzetesre vágva, igény szerint JPG-ként is). Minden mező automatikusan kitöltődik, de letöltés előtt átírható. |
 | 📃 **Lejátszási listák** | Elemszám kiírása, a dalok egyenként kipipálhatók (keresés, Mind / Egyik sem), saját mappa, `01 - …` sorszámozás, a lista neve lesz az album |
 | 🛡️ **Stabilitás** | Párhuzamos sor (1–5), darabolt letöltés, 10 újrapróbálkozás, megszakítás után nem marad félkész fájl, magyar hibaüzenetek, egy gombos motorfrissítés |
+| ✨ **Kényelem** | Ha kimásolsz egy videó- vagy zenelinket, és a BlokiMusicra váltasz, a program felajánlja: egy kattintással beilleszti és elemzi (magától semmit nem tölt le). Ha új BlokiMusic jelenik meg, egy sáv szól róla, a Letöltés gomb a böngészőben letölti a telepítőt. Mindkettő kikapcsolható a Beállításokban |
 | 🧰 **Beállító varázsló** | Első induláskor ellenőrzi a gépet, és egy kattintással letölti az FFmpeg-et (SHA-256 ellenőrzéssel) |
 | ⚙️ **Beállítások** | Sötét, világos és OLED fekete téma (azonnal vált), fájlnév-sablon, alapértelmezett formátumok, böngészős sütik korhatáros tartalomhoz, előzmények kereséssel |
 
@@ -159,7 +161,7 @@ Free code signing provided by [SignPath.io](https://about.signpath.io), certific
 
 - Szerepek: szerző, ellenőrző és jóváhagyó: [Akosmarozsan](https://github.com/Akosmarozsan). Minden kiadás aláírását a jóváhagyó kézzel engedélyezi.
 - Aláírt fájlok: `BlokiMusic.exe` (a program) és `BlokiMusic-Setup.exe` (a telepítő). A tanúsítvány a SignPath Foundation nevére szól, ezért a Windows kiadóként őket mutatja.
-- Adatvédelem: a program nem küld adatot más hálózati rendszereknek, csak ha a felhasználó kifejezetten kéri (a megadott linkek letöltése, az FFmpeg letöltése, motorfrissítés).
+- Adatvédelem: a program nem gyűjt és nem küld személyes adatot vagy használati statisztikát. Hálózatot akkor használ, ha a felhasználó kéri (a megadott linkek letöltése, az FFmpeg letöltése, motorfrissítés), valamint naponta legfeljebb egyszer lekéri a GitHubtól a legújabb BlokiMusic verziószámát; ez a kérés csak a program verzióját tartalmazza, és a Beállításokban kikapcsolható. A vágólap tartalma nem hagyja el a gépet. Részletek: [CODE_SIGNING.md](CODE_SIGNING.md#adatvédelem).
 - Teljes szabályzat: [CODE_SIGNING.md](CODE_SIGNING.md).
 
 ## Jogi megjegyzés

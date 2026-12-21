@@ -1,0 +1,98 @@
+"""Links on the clipboard: find the first one worth offering, and never offer the same one twice in a row.
+
+Nothing is downloaded and nothing leaves the computer: the text is only looked at."""
+from __future__ import annotations
+
+import re
+import threading
+from urllib.parse import urlsplit
+
+_URL_RE = re.compile(r'https?://[^\s<>"\'`]+', re.I)
+_TRAILING = '.,;:!?)]}»”’\''
+MAX_SCAN = 4000   # a huge clipboard (a whole document) is only looked at this far
+# direct media files are fine too, even on a site yt-dlp has no extractor for
+MEDIA_EXT = ('.mp4', '.m4v', '.mkv', '.webm', '.mov', '.avi', '.mp3', '.m4a', '.aac', '.ogg', '.opus',
+             '.flac', '.wav', '.m3u8', '.mpd')
+
+_extractors: list | None = None
+_lock = threading.Lock()
+
+
+def first_link(text: str | None) -> str | None:
+    """The first http(s) link in the text, without the punctuation a sentence puts after it."""
+    m = _URL_RE.search((text or '')[:MAX_SCAN])
+    if not m:
+        return None
+    url = m.group(0)
+    while url and url[-1] in _TRAILING:
+        # keep a closing bracket that belongs to the link, e.g. .../Foo_(band)
+        if url[-1] == ')' and url.count('(') >= url.count(')'):
+            break
+        url = url[:-1]
+    try:
+        parts = urlsplit(url)
+    except ValueError:
+        return None
+    host = parts.hostname or ''
+    if not host or ('.' not in host and host != 'localhost'):
+        return None
+    return url
+
+
+def _site_extractors() -> list:
+    """yt-dlp's extractors except the catch-all generic one (built once, ~0.2 s)."""
+    global _extractors
+    with _lock:
+        if _extractors is None:
+            from yt_dlp.extractor import gen_extractor_classes
+            _extractors = [ie for ie in gen_extractor_classes() if ie.ie_key() != 'Generic']
+        return _extractors
+
+
+def warm_up() -> None:
+    """Build the extractor list ahead of time (call it from a worker thread at start)."""
+    _site_extractors()
+
+
+def is_supported(url: str) -> bool:
+    """A site yt-dlp knows by name, or a direct link to a media file."""
+    path = urlsplit(url).path.lower()
+    if path.endswith(MEDIA_EXT):
+        return True
+    for ie in _site_extractors():
+        try:
+            if ie.suitable(url):
+                return True
+        except Exception:
+            continue
+    return False
+
+
+def short_link(url: str, limit: int = 48) -> str:
+    """'https://www.youtube.com/watch?v=abc' -> 'youtube.com/watch?v=abc', cut to the limit with '…'."""
+    p = urlsplit(url)
+    host = (p.hostname or '').removeprefix('www.')
+    rest = p.path + (f'?{p.query}' if p.query else '')
+    text = host + (rest if rest != '/' else '')
+    return text if len(text) <= limit else text[:limit - 1] + '…'
+
+
+class ClipboardOffer:
+    """Decides whether the link on the clipboard should be offered.
+
+    The same link is offered once: after that it is remembered until a different link shows up."""
+
+    def __init__(self, supported=is_supported) -> None:
+        self.last: str | None = None
+        self._supported = supported
+
+    def check(self, clipboard_text: str | None, field_text: str = '', enabled: bool = True) -> str | None:
+        if not enabled:
+            return None
+        url = first_link(clipboard_text)
+        if not url or url == self.last:
+            return None
+        self.last = url
+        if url == (field_text or '').strip():
+            return None   # it is already in the field
+        return url if self._supported(url) else None

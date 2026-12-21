@@ -2,7 +2,14 @@
 
 Ha a Windows azt írja, hogy „A Windows megvédte a számítógépet”, kattints a „További információ”, majd a „Futtatás mindenképp” gombra. A program még nem rendelkezik fizetős digitális aláírással.
 
-Újdonságok a 2.0.2 verzióban:
+Újdonságok a 2.1.0 verzióban:
+- **Feliratok nyelv szerint:** az adatlapon látszik, milyen nyelvű feliratok vannak; a magyar és az angol elöl áll, és ezek vannak előre kipipálva. A feliratot kérheted külön `.srt` fájlként a videó mellé, a videóba ágyazva, vagy mindkét módon. A program megjegyzi, mit választottál.
+- **Link a vágólapról:** ha kimásolsz egy videó- vagy zenelinket, és a BlokiMusicra váltasz, a program felajánlja. Egy kattintással beilleszti és elemzi; magától semmit nem tölt le, és ugyanazt a linket nem ajánlja fel kétszer.
+- **Frissítés-értesítés:** ha új BlokiMusic jelenik meg, a program tetején egy sáv szól róla, a Letöltés gomb pedig a böngészőben letölti az új telepítőt. Naponta legfeljebb egyszer néz utána a GitHubon.
+- A vágólap-ajánlat és a frissítés-értesítés is kikapcsolható: Beállítások → Értesítések és vágólap.
+- WEBM-videóba is bekerül a felirat (eddig ott csendben elmaradt).
+
+A 2.0.2 verzió újdonságai:
 - **Új logó:** a BlokiMusic új arca egy acélkék pixelmozaik. Ezt látod a tálcán, a Start menüben, az asztali parancsikonon, a program oldalsávjában, a telepítőben és a letöltőoldalon is.
 - Az ikon minden méretben éles: kicsiben a mozaik kockái tiszta képpontok, nagyban az eredeti mozaik látszik.
 - A telepítő képei 100 és 250% közötti kijelzőskálázáson is élesek, nem nyúlnak el.

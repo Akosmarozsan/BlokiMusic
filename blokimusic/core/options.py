@@ -7,7 +7,25 @@ from typing import Any, Callable
 from .models import DownloadRequest, Mode
 from .presets import AUDIO_FORMATS, VIDEO_FORMATS
 
-SUB_LANGS = ['hu', 'hu-HU', 'en', 'en-US', 'en-GB']
+SUB_LANGS = ['hu', 'hu-HU', 'en', 'en-US', 'en-GB']   # when no language was picked on the info card
+
+
+def subtitle_plan(req: DownloadRequest) -> tuple[bool, bool]:
+    """(embed into the video, keep a separate subtitle file). Only for video; embedding only into
+    formats that can hold subtitles, a separate file works with every format."""
+    if req.mode is not Mode.VIDEO:
+        return False, False
+    return bool(req.embed_subtitles and VIDEO_FORMATS[req.video_format].embeds_subtitles), bool(req.subtitle_file)
+
+
+def subtitle_format(req: DownloadRequest) -> str:
+    """SRT everywhere (every player knows it), except inside WEBM, which only takes WebVTT."""
+    embed, _ = subtitle_plan(req)
+    return 'vtt' if embed and VIDEO_FORMATS[req.video_format].merge == 'webm' else 'srt'
+
+
+def subtitle_langs(req: DownloadRequest) -> list[str]:
+    return list(dict.fromkeys(req.subtitle_langs)) if req.subtitle_langs else list(SUB_LANGS)
 
 
 def format_selector(req: DownloadRequest) -> str:
@@ -58,14 +76,16 @@ def postprocessors(req: DownloadRequest) -> list[dict[str, Any]]:
         return pps
 
     vf = VIDEO_FORMATS[req.video_format]
-    if req.embed_subtitles and vf.embeds_subtitles:
-        pps.append({'key': 'FFmpegSubtitlesConvertor', 'format': 'srt', 'when': 'before_dl'})
+    embed_subs, keep_subs = subtitle_plan(req)
+    if embed_subs or keep_subs:
+        pps.append({'key': 'FFmpegSubtitlesConvertor', 'format': subtitle_format(req), 'when': 'before_dl'})
     if req.embed_thumbnail and vf.embeds_thumbnail:
         pps.append({'key': 'FFmpegThumbnailsConvertor', 'format': 'jpg', 'when': 'before_dl'})
     key = 'FFmpegVideoRemuxer' if vf.final_pp == 'remux' else 'FFmpegVideoConvertor'
     pps.append({'key': key, 'preferedformat': vf.key})
-    if req.embed_subtitles and vf.embeds_subtitles:
-        pps.append({'key': 'FFmpegEmbedSubtitle', 'already_have_subtitle': False})
+    if embed_subs:
+        # already_have_subtitle=True keeps the subtitle files after embedding (when a file was asked for too)
+        pps.append({'key': 'FFmpegEmbedSubtitle', 'already_have_subtitle': keep_subs})
     pps.append({'key': 'FFmpegMetadata', 'add_metadata': True, 'add_chapters': True, 'add_infojson': False})
     if req.embed_thumbnail and vf.embeds_thumbnail:
         pps.append({'key': 'EmbedThumbnail', 'already_have_thumbnail': False})
@@ -81,7 +101,7 @@ def build_ydl_opts(
 ) -> dict[str, Any]:
     want_thumb = req.mode is Mode.AUDIO or (
         req.embed_thumbnail and VIDEO_FORMATS[req.video_format].embeds_thumbnail)
-    want_subs = req.mode is Mode.VIDEO and req.embed_subtitles and VIDEO_FORMATS[req.video_format].embeds_subtitles
+    want_subs = any(subtitle_plan(req))
     opts: dict[str, Any] = {
         'format': format_selector(req),
         'format_sort': format_sort(req),
@@ -91,7 +111,10 @@ def build_ydl_opts(
         'ignoreerrors': 'only_download' if req.playlist else False,
         'writethumbnail': want_thumb,
         'writesubtitles': want_subs,
-        'subtitleslangs': SUB_LANGS if want_subs else [],
+        # automatic captions only for languages picked by hand on the info card, and only where the
+        # site has no subtitle made by a person (yt-dlp prefers those)
+        'writeautomaticsub': want_subs and bool(req.subtitle_langs),
+        'subtitleslangs': subtitle_langs(req) if want_subs else [],
         'postprocessors': postprocessors(req),
         'retries': req.retries,
         'fragment_retries': req.retries,

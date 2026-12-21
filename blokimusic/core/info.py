@@ -5,6 +5,7 @@ import re
 from typing import Any
 
 from .models import MediaInfo, PlaylistEntry
+from .subtitles import available_langs
 
 _SPLIT_RE = re.compile(r'^\s*(?P<artist>.+?)\s+[-–—]\s+(?P<title>.+?)\s*$')
 _NOISE_RE = re.compile(
@@ -83,6 +84,7 @@ def parse_info(info: dict[str, Any], url: str) -> MediaInfo:
         genre=info.get('genre') or ', '.join(info.get('genres') or []) or '',
         track_number=int(track) if isinstance(track, (int, float, str)) and str(track).isdigit() else None,
         entries=playlist_entries(raw_entries),
+        subtitles=available_langs(info) if not is_pl else [],
     )
 
 

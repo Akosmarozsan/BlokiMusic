@@ -35,8 +35,14 @@ A tanúsítvány a SignPath Foundation nevére szól, ezért a Windows kiadóké
 
 ## Adatvédelem
 
-A program nem küld adatot a fejlesztőnek. Hálózatot csak a felhasználó által megadott linkek
-letöltéséhez, illetve az FFmpeg letöltéséhez és ellenőrzéséhez (GitHub) használ.
+A program nem gyűjt és nem küld személyes adatot vagy használati statisztikát, a fejlesztőnek sem.
+Hálózatot a felhasználó által megadott linkek letöltéséhez, az FFmpeg letöltéséhez és ellenőrzéséhez,
+a motorfrissítéshez (mind GitHub vagy a megadott oldal), valamint a frissítés-értesítéshez használ:
+naponta legfeljebb egyszer lekéri a GitHub Releases API-tól
+(`api.github.com/repos/Akosmarozsan/BlokiMusic/releases/latest`) a legújabb verziószámot. Ez a kérés
+csak a program verzióját tartalmazza (`User-Agent: BlokiMusic/<verzió>`); a GitHub a szokásos
+kapcsolatadatokat, például az IP-címet látja. Kikapcsolható: Beállítások → Értesítések és vágólap.
+A vágólapot a program csak helyben nézi meg (link-ajánlat), a tartalma nem hagyja el a gépet.
 
 ## Bekapcsolás (a karbantartó teendői, a SignPath elfogadása után)
 

@@ -83,6 +83,24 @@ QPushButton#secondary {{ background: {c['secondary']}; border: none; min-height:
 QPushButton#danger {{ color: {c['err']}; border-color: {c['err_bg']}; min-height: 32px; padding: 0 12px; }}
 QPushButton#small {{ min-height: 32px; padding: 0 12px; }}
 QFrame#segment {{ background: {c['seg_bg']}; border-radius: 10px; }}
+QPushButton#primarySmall {{ background: {c['accent']}; color: {c['on_accent']}; border: none; min-height: 32px;
+    padding: 0 14px; font-weight: 700; }}
+QPushButton#primarySmall:hover {{ background: {c['accent_hover']}; }}
+QPushButton#iconBtn {{ border: none; min-height: 30px; min-width: 30px; max-width: 30px; padding: 0; color: {c['muted']};
+    font-size: 14pt; border-radius: 6px; }}
+QPushButton#iconBtn:hover {{ color: {c['text']}; background: {c['nav_active']}; }}
+QFrame#updateBar {{ background: {c['nav_active']}; border-radius: 10px; border-left: 3px solid {c['accent_line']}; }}
+QFrame#clipOffer {{ background: {c['panel']}; border: 1px solid {c['border']}; border-radius: 10px; }}
+QPushButton#segSmall {{ border: none; border-radius: 7px; min-height: 32px; padding: 0 14px; color: {c['text']}; }}
+QPushButton#segSmall:checked {{ background: {c['accent']}; color: {c['on_accent']}; font-weight: 700; }}
+QPushButton#segSmall:disabled {{ color: {c['muted']}; font-style: italic; }}
+QPushButton#langChip {{ border: 1px solid {c['field_border']}; border-radius: 16px; min-height: 32px; padding: 0 14px;
+    color: {c['nav']}; }}
+QPushButton#langChip:checked {{ border-color: {c['accent_line']}; background: {c['nav_active']}; color: {c['text']}; }}
+QPushButton#langChip:disabled {{ color: {c['muted']}; border-color: {c['border']}; background: transparent; }}
+QPushButton#langMore {{ border: 1px dashed {c['field_border']}; border-radius: 16px; min-height: 32px; padding: 0 14px;
+    color: {c['muted']}; }}
+QPushButton#langMore::menu-indicator {{ width: 0; }}
 QPushButton#seg {{ border: none; border-radius: 8px; min-height: 38px; padding: 0 22px; color: {c['nav']}; }}
 QPushButton#seg:checked {{ background: {c['accent']}; color: {c['on_accent']}; font-weight: 700; }}
 QCheckBox {{ spacing: 8px; }}

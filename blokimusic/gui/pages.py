@@ -7,16 +7,20 @@ import os
 from PySide6.QtCore import QSize, Qt, QThreadPool, QUrl, Signal
 from PySide6.QtGui import QDesktopServices, QGuiApplication, QImage, QPixmap
 from PySide6.QtWidgets import (QAbstractItemView, QButtonGroup, QCheckBox, QComboBox, QFileDialog, QFrame,
-                               QGridLayout, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QProgressBar,
+                               QGridLayout, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMenu, QProgressBar,
                                QPushButton, QScrollArea, QSizePolicy, QSpinBox, QStackedWidget,
                                QTableWidget, QVBoxLayout, QWidget)
 
 from ..core.engine import Engine
+from ..core.links import ClipboardOffer
 from ..core.models import DownloadRequest, MediaInfo, Mode, Status
 from ..core.presets import AUDIO_BITRATES, AUDIO_FORMATS, VIDEO_FORMATS, qualities_for
 from ..core.queue import Task
-from ..core.settings import History, Settings, human_size
+from ..core.settings import SUBTITLE_LANGS, History, Settings, human_size
+from ..core.subtitles import SubtitleLang, default_choice
 from ..core.tagger import prepare_cover
+from .flow_layout import FlowLayout
+from .notices import ClipboardBar
 from .theme import THEMES
 from .track_picker import TrackPicker
 from .workers import Job, analyze
@@ -30,12 +34,43 @@ def site_name(key: str) -> str:
     return SITE_NAMES.get(key, key or 'Weboldal')
 
 
+# subtitle choice on the video panel: (button text, key); key -> (embed into the video, separate file)
+SUB_MODES = (('Nincs', 'off'), ('A videóba', 'embed'), ('Külön .srt fájl', 'file'), ('Mindkettő', 'both'))
+SUB_FLAGS = {'off': (False, False), 'embed': (True, False), 'file': (False, True), 'both': (True, True)}
+VISIBLE_LANGS = 4      # language chips shown at once; the rest are in the '+N további' menu
+
+
+def sub_mode_key(embed: bool, file: bool) -> str:
+    return next(k for k, flags in SUB_FLAGS.items() if flags == (bool(embed), bool(file)))
+
+
+def subtitle_summary(langs: list[SubtitleLang], shown: int = 4) -> str:
+    """Info card chip: 'Felirat: magyar, angol, német, francia +3'."""
+    names = ', '.join(lang.label for lang in langs[:shown])
+    more = f' +{len(langs) - shown}' if len(langs) > shown else ''
+    return f'Felirat: {names}{more}'
+
+
 def label(text: str, name: str = '', wrap: bool = False) -> QLabel:
     lb = QLabel(text)
     if name:
         lb.setObjectName(name)
     lb.setWordWrap(wrap)
     return lb
+
+
+class StatusLabel(QLabel):
+    """The short status line under the link field; takes no room while it is empty."""
+
+    def __init__(self):
+        super().__init__('')
+        self.setObjectName('muted')
+        self.setWordWrap(True)
+        self.hide()
+
+    def setText(self, text: str) -> None:
+        super().setText(text)
+        self.setVisible(bool(text))
 
 
 def card() -> tuple[QFrame, QVBoxLayout]:
@@ -99,7 +134,7 @@ class DownloadPage(QWidget):
 
         inner = QWidget()
         root = QVBoxLayout(inner)
-        root.setContentsMargins(40, 32, 40, 32)
+        root.setContentsMargins(40, 32, 40, 24)
         root.setSpacing(20)
         root.addWidget(label('Letöltés', 'h1'))
         root.addWidget(label('Illessz be egy linket YouTube-ról, SoundCloudról, Vimeóról vagy bármely más '
@@ -122,7 +157,13 @@ class DownloadPage(QWidget):
         row.addWidget(self.paste_btn)
         row.addWidget(self.analyze_btn)
         root.addLayout(row)
-        self.status = label('', 'muted', True)
+        # US-30: a link found on the clipboard is offered here, never pasted or analysed by itself
+        self.clipboard = ClipboardOffer()
+        self.clip_bar = ClipboardBar()
+        self.clip_bar.accepted.connect(self._use_clipboard_link)
+        self.url.textChanged.connect(self._hide_clip_bar_if_used)
+        root.addWidget(self.clip_bar)
+        self.status = StatusLabel()
         root.addWidget(self.status)
 
         # --- info card
@@ -139,8 +180,11 @@ class DownloadPage(QWidget):
         chips = QHBoxLayout()
         self.site_chip = label('', 'siteChip')
         self.best_chip = label('', 'chip')
+        self.subs_chip = label('', 'chip')
+        self.subs_chip.hide()
         chips.addWidget(self.site_chip)
         chips.addWidget(self.best_chip)
+        chips.addWidget(self.subs_chip)
         chips.addStretch(1)
         meta.addLayout(chips)
         self.title_lbl = label('', 'h2', True)
@@ -236,19 +280,54 @@ class DownloadPage(QWidget):
         grid.addWidget(field('Minőség', self.quality), 0, 1)
         grid.addWidget(field('Képkocka', self.fps), 0, 2)
         lay.addLayout(grid)
+        lay.addWidget(self._subtitle_row())
         chk = QHBoxLayout()
         chk.setSpacing(20)
-        self.subs_chk = QCheckBox('Feliratok beágyazása')
-        self.subs_chk.setChecked(self.settings.embed_subtitles)
         self.vthumb_chk = QCheckBox('Borítókép beágyazása')
         self.vthumb_chk.setChecked(self.settings.embed_thumbnail)
-        chk.addWidget(self.subs_chk)
         chk.addWidget(self.vthumb_chk)
         chk.addStretch(1)
         lay.addLayout(chk)
         lay.addStretch(1)
         self.vformat.currentIndexChanged.connect(self._vformat_changed)
         self._vformat_changed()
+        return w
+
+    def _subtitle_row(self) -> QWidget:
+        """US-31: how to save the subtitles (segment control) and which languages (chips), in one flowing row."""
+        w = QWidget()
+        v = QVBoxLayout(w)
+        v.setContentsMargins(0, 0, 0, 0)
+        v.setSpacing(6)
+        v.addWidget(label('Feliratok', 'fieldLabel'))
+        self.subs_flow = FlowLayout(hspacing=10, vspacing=8)
+        seg = QFrame()
+        seg.setObjectName('segment')
+        sl = QHBoxLayout(seg)
+        sl.setContentsMargins(4, 4, 4, 4)
+        sl.setSpacing(4)
+        self.subs_group = QButtonGroup(self)
+        self.subs_btns: dict[str, QPushButton] = {}
+        for text, key in SUB_MODES:
+            b = QPushButton(text)
+            b.setObjectName('segSmall')
+            b.setCheckable(True)
+            b.setProperty('subMode', key)
+            self.subs_group.addButton(b)
+            self.subs_btns[key] = b
+            sl.addWidget(b)
+        self.subs_seg = seg
+        self.subs_flow.addWidget(seg)
+        self.subs_hint = label('', 'muted')
+        self.subs_flow.addWidget(self.subs_hint)
+        v.addLayout(self.subs_flow)
+        self.lang_chips: list[QPushButton] = []
+        self.more_btn: QPushButton | None = None
+        self._sub_langs: list[SubtitleLang] = []
+        self._extra_actions = []
+        self.subs_btns[sub_mode_key(self.settings.embed_subtitles, self.settings.subtitle_file)].setChecked(True)
+        self.subs_group.buttonToggled.connect(self._subs_mode_changed)
+        self._set_sub_langs(None)
         return w
 
     def _audio_panel(self) -> QWidget:
@@ -332,8 +411,139 @@ class DownloadPage(QWidget):
 
     def _vformat_changed(self, *_):
         vf = VIDEO_FORMATS[self.vformat.currentData()]
-        self.subs_chk.setEnabled(vf.embeds_subtitles)
+        for key in ('embed', 'both'):
+            b = self.subs_btns[key]
+            b.setEnabled(vf.embeds_subtitles)
+            b.setToolTip('' if vf.embeds_subtitles else
+                         'Ebbe a formátumba nem lehet feliratot ágyazni; a külön .srt fájl működik.')
+        if not vf.embeds_subtitles and self.sub_mode() in ('embed', 'both'):
+            self.subs_btns['file'].setChecked(True)
         self.vthumb_chk.setEnabled(vf.embeds_thumbnail)
+
+    # ---- subtitles (US-31)
+    def sub_mode(self) -> str:
+        b = self.subs_group.checkedButton()
+        return b.property('subMode') if b is not None else 'off'
+
+    def _subs_mode_changed(self, *_):
+        on = self.sub_mode() != 'off'
+        for chip in self.lang_chips:
+            chip.setEnabled(on)
+        if self.more_btn is not None:
+            self.more_btn.setEnabled(on)
+
+    def _set_sub_langs(self, info: MediaInfo | None):
+        """Language chips for the analysed video: the user's languages ticked, at most VISIBLE_LANGS shown."""
+        for chip in self.lang_chips + ([self.more_btn] if self.more_btn is not None else []):
+            self.subs_flow.removeWidget(chip)
+            chip.deleteLater()
+        self.lang_chips, self.more_btn, self._extra_actions = [], None, []
+        langs = info.subtitles if info is not None and not info.is_playlist else []
+        self._sub_langs = langs
+        if info is None:
+            hint = 'A nyelvet az elemzés után választhatod; addig a magyar és az angol, ha van.'
+        elif info.is_playlist:
+            hint = 'Lejátszási listánál a magyar és az angol felirat, ha van.'
+        elif not langs:
+            hint = 'Ehhez a videóhoz nincs felirat.'
+        else:
+            hint = ''
+        self.subs_hint.setText(hint)
+        self.subs_hint.setVisible(bool(hint))
+        self.subs_seg.setEnabled(info is None or info.is_playlist or bool(langs))
+        if not langs:
+            return
+        chosen = (default_choice(langs, self.settings.subtitle_langs) or default_choice(langs, SUBTITLE_LANGS)
+                  or [langs[0].code])
+        first = chosen + [lang.code for lang in langs if lang.code not in chosen]
+        shown = set(first[:VISIBLE_LANGS])
+        on = self.sub_mode() != 'off'
+        extra = []
+        for lang in langs:
+            if lang.code not in shown:
+                extra.append(lang)
+                continue
+            chip = QPushButton()
+            chip.setObjectName('langChip')
+            chip.setCheckable(True)
+            chip.setProperty('lang', lang.code)
+            chip.setProperty('caption', lang.label)
+            chip.setToolTip(lang.code)
+            chip.toggled.connect(lambda checked, c=chip: self._chip_text(c))
+            chip.setChecked(lang.code in chosen)
+            self._chip_text(chip)
+            chip.setEnabled(on)
+            self.lang_chips.append(chip)
+            self.subs_flow.addWidget(chip)
+        if extra:
+            self.more_btn = QPushButton()
+            self.more_btn.setObjectName('langMore')
+            menu = QMenu(self.more_btn)
+            for lang in extra:
+                act = menu.addAction(lang.label)
+                act.setCheckable(True)
+                act.setData(lang.code)
+                act.toggled.connect(self._more_text)
+                self._extra_actions.append(act)
+            self.more_btn.setMenu(menu)
+            self.more_btn.setEnabled(on)
+            self._more_text()
+            self.subs_flow.addWidget(self.more_btn)
+
+    @staticmethod
+    def _chip_text(chip: QPushButton) -> None:
+        chip.setText(('✓ ' if chip.isChecked() else '') + chip.property('caption'))
+
+    def _more_text(self, *_):
+        if self.more_btn is None:
+            return
+        n = len(self._extra_actions)
+        picked = sum(a.isChecked() for a in self._extra_actions)
+        self.more_btn.setText(f'+{n} további' + (f' ({picked} kijelölve)' if picked else ''))
+
+    def chosen_langs(self) -> list[str]:
+        """Ticked languages in the order the site lists them (hu and en first)."""
+        ticked = {c.property('lang') for c in self.lang_chips if c.isChecked()}
+        ticked |= {a.data() for a in self._extra_actions if a.isChecked()}
+        return [lang.code for lang in self._sub_langs if lang.code in ticked]
+
+    def _info_applies(self) -> bool:
+        return self.info is not None and self.url.text().strip() in (self._analyzed_url, self.info.url)
+
+    def subtitle_choice(self) -> tuple[bool, bool, list[str]]:
+        """(embed, separate file, languages) for the request. An analysed video without subtitles, or with
+        every language unticked, gets none; before analysis or for a playlist: hu + en if there are any."""
+        embed, file = SUB_FLAGS[self.sub_mode()]
+        embed = embed and VIDEO_FORMATS[self.vformat.currentData()].embeds_subtitles
+        if not (embed or file):
+            return False, False, []
+        if not self._info_applies() or self.info.is_playlist:
+            return embed, file, []
+        langs = self.chosen_langs()
+        if not langs:
+            return False, False, []
+        return embed, file, langs
+
+    # ---- clipboard (US-30)
+    def check_clipboard(self, text: str | None = None) -> None:
+        """Offer the link on the clipboard (called when the window becomes active)."""
+        if not self.settings.clipboard_links:
+            self.clip_bar.hide()
+            return
+        if text is None:
+            text = QGuiApplication.clipboard().text()
+        url = self.clipboard.check(text, self.url.text())
+        if url:
+            self.clip_bar.offer(url)
+
+    def _use_clipboard_link(self, url: str):
+        self.clip_bar.hide()
+        self.url.setText(url)
+        self.analyze()
+
+    def _hide_clip_bar_if_used(self, text: str):
+        if self.clip_bar.isVisible() and text.strip() == self.clip_bar.url:
+            self.clip_bar.hide()
 
     def _aformat_changed(self, *_):
         self.bitrate.setEnabled(not AUDIO_FORMATS[self.aformat.currentData()].lossless)
@@ -404,6 +614,10 @@ class DownloadPage(QWidget):
                                   else 'Teljes lejátszási lista')
         self._update_picker()
         self._fill_qualities(info.heights)
+        self._set_sub_langs(info)
+        self.subs_chip.setText(subtitle_summary(info.subtitles))
+        self.subs_chip.setToolTip(', '.join(lang.label for lang in info.subtitles))
+        self.subs_chip.setVisible(bool(info.subtitles))
         if not info.has_video:
             self.audio_btn.setChecked(True)
         for e in self.tag_edits.values():
@@ -466,13 +680,14 @@ class DownloadPage(QWidget):
             max_fps=self.fps.currentData(), audio_format=self.aformat.currentData(),
             audio_bitrate=self.bitrate.currentData(), filename_template=s.filename_template,
             playlist=self.playlist_chk.isChecked(),
-            embed_subtitles=self.subs_chk.isChecked() and self.subs_chk.isEnabled(),
             embed_thumbnail=(self.acover_chk if mode is Mode.AUDIO else self.vthumb_chk).isChecked(),
             square_cover=self.square_chk.isChecked(), save_cover_jpg=self.savejpg_chk.isChecked(),
             split_artist_title=self.split_chk.isChecked(),
             retries=s.retries, concurrent_fragments=s.concurrent_fragments,
             cookies_browser=s.cookies_browser or None,
         )
+        if mode is Mode.VIDEO:
+            req.embed_subtitles, req.subtitle_file, req.subtitle_langs = self.subtitle_choice()
         if req.playlist and self._picker_active() and not self.track_picker.all_selected():
             req.playlist_items = self.track_picker.selected_indices()
         if mode is Mode.AUDIO and not req.playlist:
@@ -493,6 +708,11 @@ class DownloadPage(QWidget):
         s.video_format, s.max_height = req.video_format, req.max_height
         s.audio_format, s.audio_bitrate = req.audio_format, req.audio_bitrate
         s.output_dir = req.output_dir
+        if req.mode is Mode.VIDEO:
+            # the subtitle choice is remembered: the way of saving, and the languages if some were ticked
+            s.embed_subtitles, s.subtitle_file = SUB_FLAGS[self.sub_mode()]
+            if req.subtitle_langs:
+                s.subtitle_langs = list(req.subtitle_langs)
         same = self.info is not None and req.url in (self._analyzed_url, self.info.url)
         title = self.info.title if same else req.url
         if req.playlist_items:
@@ -507,7 +727,8 @@ def describe_format(req: DownloadRequest) -> str:
         af = AUDIO_FORMATS[req.audio_format]
         return af.key.upper() if af.lossless else f'{af.key.upper()} · {req.audio_bitrate} kbps'
     q = f'{req.max_height}p' if req.max_height else 'Legjobb'
-    return f'{req.video_format.upper()} · {q}'
+    subs = ' · felirat' if req.embed_subtitles or req.subtitle_file else ''
+    return f'{req.video_format.upper()} · {q}{subs}'
 
 
 def fmt_speed(b: float | None) -> str:
@@ -786,6 +1007,19 @@ class SettingsPage(QWidget):
         l1.addLayout(g)
         root.addWidget(c1)
 
+        cn, ln = card()
+        ln.addWidget(label('Értesítések és vágólap', 'h3'))
+        self.updates_chk = QCheckBox('Új BlokiMusic-verzió keresése induláskor (naponta egyszer, a GitHubról)')
+        self.updates_chk.setChecked(settings.check_updates)
+        self.clipboard_chk = QCheckBox('A vágólapon lévő link felajánlása, amikor az ablakra váltasz')
+        self.clipboard_chk.setChecked(settings.clipboard_links)
+        ln.addWidget(self.updates_chk)
+        ln.addWidget(self.clipboard_chk)
+        privacy = label('A vágólap tartalmát csak a BlokiMusic nézi meg, semmi nem megy belőle tovább.', 'muted', True)
+        privacy.setContentsMargins(28, 0, 0, 0)
+        ln.addWidget(privacy)
+        root.addWidget(cn)
+
         c2, l2 = card()
         l2.addWidget(label('Stabilitás', 'h3'))
         g2 = QGridLayout()
@@ -845,5 +1079,7 @@ class SettingsPage(QWidget):
         s.retries = self.retries.value()
         s.concurrent_fragments = self.fragments.value()
         s.cookies_browser = self.cookies.currentData()
+        s.check_updates = self.updates_chk.isChecked()
+        s.clipboard_links = self.clipboard_chk.isChecked()
         self.note.setText('Beállítások mentve.')
         self.saved.emit()
