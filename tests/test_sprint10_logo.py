@@ -212,7 +212,7 @@ def test_readme_and_notes_show_the_new_logo():
     assert 'packaging/brand/BlokiMusic-banner.svg' in read('CLAUDE.md')
     assert 'két összekötött hangjegy' not in read('CLAUDE.md')
     v = blokimusic.__version__
-    assert v == '2.0.2'
+    assert tuple(map(int, v.split('.'))) >= (2, 0, 2)          # 2.0.2 brought the new logo
     notes = read('packaging', 'release-notes.md')
     assert notes.index(f'Újdonságok a {v} verzióban') < notes.index('A 2.0.1 verzió újdonságai')
     assert 'Új logó' in notes

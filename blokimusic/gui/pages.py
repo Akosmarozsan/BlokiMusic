@@ -59,6 +59,20 @@ def label(text: str, name: str = '', wrap: bool = False) -> QLabel:
     return lb
 
 
+class StatusLabel(QLabel):
+    """The short status line under the link field; takes no room while it is empty."""
+
+    def __init__(self):
+        super().__init__('')
+        self.setObjectName('muted')
+        self.setWordWrap(True)
+        self.hide()
+
+    def setText(self, text: str) -> None:
+        super().setText(text)
+        self.setVisible(bool(text))
+
+
 def card() -> tuple[QFrame, QVBoxLayout]:
     f = QFrame()
     f.setObjectName('card')
@@ -120,7 +134,7 @@ class DownloadPage(QWidget):
 
         inner = QWidget()
         root = QVBoxLayout(inner)
-        root.setContentsMargins(40, 32, 40, 32)
+        root.setContentsMargins(40, 32, 40, 24)
         root.setSpacing(20)
         root.addWidget(label('Letöltés', 'h1'))
         root.addWidget(label('Illessz be egy linket YouTube-ról, SoundCloudról, Vimeóról vagy bármely más '
@@ -149,7 +163,7 @@ class DownloadPage(QWidget):
         self.clip_bar.accepted.connect(self._use_clipboard_link)
         self.url.textChanged.connect(self._hide_clip_bar_if_used)
         root.addWidget(self.clip_bar)
-        self.status = label('', 'muted', True)
+        self.status = StatusLabel()
         root.addWidget(self.status)
 
         # --- info card

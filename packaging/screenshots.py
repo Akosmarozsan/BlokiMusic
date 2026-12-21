@@ -29,6 +29,7 @@ from blokimusic.core.checks import Check, Level  # noqa: E402
 from blokimusic.core.models import DownloadRequest, MediaInfo, Mode, Status  # noqa: E402
 from blokimusic.core.queue import Task  # noqa: E402
 from blokimusic.core.settings import Settings  # noqa: E402
+from blokimusic.core.subtitles import SubtitleLang  # noqa: E402
 from blokimusic.gui.main_window import MainWindow  # noqa: E402
 from blokimusic.gui.setup_dialog import SetupDialog  # noqa: E402
 from blokimusic.gui.theme import qss  # noqa: E402
@@ -94,7 +95,8 @@ def main() -> int:
     app = QApplication.instance() or QApplication(sys.argv)
     tmp = tempfile.mkdtemp()
     settings_path = os.path.join(tmp, 's.json')
-    s = Settings(output_dir=OUT_DIR, setup_done=True, taskbar_tip_shown=True)
+    # no clipboard offer: the pictures must not depend on what happens to be on the clipboard
+    s = Settings(output_dir=OUT_DIR, setup_done=True, taskbar_tip_shown=True, clipboard_links=False)
     s.save(settings_path)
     win = MainWindow(settings_path, os.path.join(tmp, 'h.json'))
     win.banner.hide()                     # FFmpeg is found on a real machine after setup
@@ -107,8 +109,11 @@ def main() -> int:
     page.url.setText('https://www.youtube.com/watch?v=aB3xY9kLm2Q')
     page.set_info(MediaInfo(url=page.url.text(), title='Naplemente a Balatonon – drónfelvétel 4K',
                             uploader='Minta Csatorna', upload_date='20251014', duration=252, site='Youtube',
-                            heights=[2160, 1440, 1080, 720, 480, 360], max_fps=60), sunset_thumb())
+                            heights=[2160, 1440, 1080, 720, 480, 360], max_fps=60,
+                            subtitles=[SubtitleLang(c) for c in ('hu', 'en', 'de', 'fr', 'es', 'it')]),
+                  sunset_thumb())
     page.video_btn.setChecked(True)
+    page.subs_btns['file'].setChecked(True)      # subtitles as .srt next to the video (Sprint 10)
     i = page.quality.findData(1080)
     if i >= 0:
         page.quality.setCurrentIndex(i)

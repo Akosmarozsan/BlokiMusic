@@ -462,3 +462,30 @@ def test_download_webm_embeds_webvtt(sub_page, tmp_path):
 
 def _req_for(url, folder, **kw) -> DownloadRequest:
     return DownloadRequest(url=url, output_dir=str(folder), **kw)
+
+
+# ---------------------------------------------------------------- docs: what the release says
+
+def _read(*parts) -> str:
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    with open(os.path.join(root, *parts), encoding='utf-8') as f:
+        return f.read()
+
+
+def test_privacy_texts_tell_about_the_update_check():
+    """The code signing policy promises what goes over the network: the daily version check must be in it."""
+    for text in (_read('README.md'), _read('CODE_SIGNING.md'), _read('docs', 'index.html')):
+        assert 'naponta legfeljebb egyszer' in text and 'kikapcsolható' in text.lower()
+        assert 'A vágólap tartalma nem hagyja el a gépet' in text or 'nem hagyja el a gépet' in text
+    assert 'api.github.com/repos/Akosmarozsan/BlokiMusic/releases/latest' in _read('CODE_SIGNING.md')
+    assert updates.LATEST_API == 'https://api.github.com/repos/Akosmarozsan/BlokiMusic/releases/latest'
+
+
+def test_release_notes_and_readme_for_sprint_10():
+    notes = _read('packaging', 'release-notes.md')
+    assert notes.index(f'Újdonságok a {__version__} verzióban') < notes.index('A 2.0.2 verzió újdonságai')
+    assert parse_version(__version__) >= (2, 1, 0)
+    for words in ('Feliratok nyelv szerint', 'Link a vágólapról', 'Frissítés-értesítés'):
+        assert words in notes
+    readme = _read('README.md')
+    assert '💬 **Feliratok**' in readme and '✨ **Kényelem**' in readme
