@@ -89,13 +89,16 @@ def test_pyinstaller_reads_the_version_file(tmp_path, monkeypatch):
 
 
 def test_version_file_command_line(tmp_path):
+    # A piped child writes in the locale code page on Windows (cp1252), so the accented
+    # usage text would not decode as UTF-8 there: pin the child's output encoding.
+    env = dict(os.environ, PYTHONIOENCODING='utf-8')
     out = tmp_path / 'a' / 'b' / 'version_info.txt'
     r = subprocess.run([sys.executable, os.path.join(ROOT, 'packaging', 'version_info.py'), str(out)],
-                       capture_output=True, text=True, encoding='utf-8')
+                       capture_output=True, text=True, encoding='utf-8', env=env)
     assert r.returncode == 0, r.stderr
     assert out.read_text(encoding='utf-8') == version_info.render()
     r = subprocess.run([sys.executable, os.path.join(ROOT, 'packaging', 'version_info.py')],
-                       capture_output=True, text=True, encoding='utf-8')
+                       capture_output=True, text=True, encoding='utf-8', env=env)
     assert r.returncode == 2 and 'Használat' in r.stderr
 
 
