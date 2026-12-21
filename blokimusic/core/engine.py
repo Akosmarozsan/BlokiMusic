@@ -19,7 +19,7 @@ from .models import DownloadRequest, DownloadResult, MediaInfo, Mode, Progress, 
 from .options import build_ydl_opts
 from .postprocess import finish_file
 from .subtitles import SUB_EXTS
-from .system import find_ffmpeg
+from .system import find_deno, find_ffmpeg, js_runtimes
 
 ProgressCb = Callable[[Progress], None]
 FileCb = Callable[[str, dict[str, Any], DownloadRequest], None]
@@ -154,11 +154,13 @@ def subtitle_files(info: dict[str, Any], media_path: str) -> list[str]:
 
 
 class Engine:
-    def __init__(self, ffmpeg_dir: str | None = None):
+    def __init__(self, ffmpeg_dir: str | None = None, deno_path: str | None = None):
         self.ffmpeg_dir = ffmpeg_dir if ffmpeg_dir is not None else find_ffmpeg()
+        self.deno_path = deno_path if deno_path is not None else find_deno()
 
     def _base(self) -> dict[str, Any]:
-        o: dict[str, Any] = {'quiet': True, 'no_warnings': True, 'noprogress': True}
+        o: dict[str, Any] = {'quiet': True, 'no_warnings': True, 'noprogress': True,
+                             'js_runtimes': js_runtimes(self.deno_path)}
         if self.ffmpeg_dir:
             o['ffmpeg_location'] = self.ffmpeg_dir
         return o

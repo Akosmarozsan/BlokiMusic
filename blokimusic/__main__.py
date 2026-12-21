@@ -38,7 +38,7 @@ def self_test() -> int:
             f'settings {config_dir()} | output {settings.output_dir} | theme {settings.theme} | '
             f'history {len(history.items)} | '
             f'engine impersonate {feats["impersonate"]} ejs {"OK" if feats["ejs"] else "HIBA"} '
-            f'{"OK" if engine_ok else "HIBA"}')
+            f'{"OK" if engine_ok else "HIBA"} | js deno {feats["deno"] or "nincs"}')
     # a windowed .exe has no console (sys.stdout is None), so CI can ask for a file instead
     out = os.environ.get('BLOKIMUSIC_SELFTEST_OUT')
     if out:
