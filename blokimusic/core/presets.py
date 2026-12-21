@@ -23,9 +23,9 @@ class AudioFormat:
     lossless: bool
 
 
-# US-45: MOV holds H.264/HEVC video (FFmpeg: "vp9 only supported in MP4", AV1 the same)
-MOV_VCODEC_RE = '^(avc|h264|h265|hev|hvc)'
-MOV_PP_KEY = 'BlokiMov'      # our yt-dlp postprocessor for MOV (core/movpp.py)
+# US-45: our yt-dlp postprocessors for MOV (core/movpp.py)
+MOV_PP_KEY = 'BlokiMov'           # MOV holds H.264/HEVC (FFmpeg: "vp9 only supported in MP4", AV1 the same)
+MOV_TAGS_PP_KEY = 'BlokiMovTags'  # the empty tag block the cover goes into
 
 VIDEO_FORMATS: dict[str, VideoFormat] = {
     'mp4': VideoFormat('mp4', 'MP4 (H.264 / AAC)', 'mp4', ('vext:mp4', 'aext:m4a'), 'remux', True, True),

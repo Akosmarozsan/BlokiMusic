@@ -161,34 +161,67 @@ def test_mov_uses_its_own_step_and_yt_dlp_knows_it():
     req = DownloadRequest(url='u', output_dir='/tmp/o', video_format='mov')
     keys = [p['key'] for p in build_ydl_opts(req, '/tmp/t')['postprocessors']]
     assert 'BlokiMov' in keys and 'FFmpegVideoRemuxer' not in keys
+    assert keys[-2:] == ['BlokiMovTags', 'EmbedThumbnail']
     assert get_postprocessor('BlokiMov') is movpp.BlokiMovPP
 
 
-def test_other_formats_keep_their_selector():
-    assert format_selector(DownloadRequest(url='u', output_dir='/o')) == 'bv*+ba/b'
+def test_the_selector_is_the_same_for_every_container():
+    from blokimusic.core.options import STEREO
+    assert format_selector(DownloadRequest(url='u', output_dir='/o', video_format='mov')) == \
+        format_selector(DownloadRequest(url='u', output_dir='/o'))
+    assert format_selector(DownloadRequest(url='u', output_dir='/o')) == f'bv*+({STEREO}/ba)/b'
     assert format_selector(DownloadRequest(url='u', output_dir='/o', max_height=720)) == \
-        'bv*[height<=?720]+ba/b[height<=?720]/bv*+ba/b'
+        f'bv*[height<=?720]+({STEREO}/ba)/b[height<=?720]/bv*+({STEREO}/ba)/b'
 
 
-def test_mov_selector_prefers_h264_within_the_chosen_quality():
+def _pick(fmts, **kw):
+    """What yt-dlp really picks from these formats with our selector and sort order."""
     import yt_dlp
-    fmts = [{'format_id': 'vp9-2160', 'ext': 'webm', 'vcodec': 'vp9', 'acodec': 'none', 'height': 2160},
-            {'format_id': 'vp9-720', 'ext': 'webm', 'vcodec': 'vp9', 'acodec': 'none', 'height': 720},
-            {'format_id': 'avc-1080', 'ext': 'mp4', 'vcodec': 'avc1.640028', 'acodec': 'none', 'height': 1080},
-            {'format_id': 'aud', 'ext': 'm4a', 'vcodec': 'none', 'acodec': 'mp4a.40.2', 'abr': 128}]
+    from blokimusic.core.options import format_sort
+    req = DownloadRequest(url='u', output_dir='/o', **kw)
+    with yt_dlp.YoutubeDL({'quiet': True, 'simulate': True, 'format': format_selector(req),
+                           'format_sort': format_sort(req)}) as y:
+        info = y.process_ie_result({'id': 't', 'title': 't', 'extractor': 'generic', 'extractor_key': 'Generic',
+                                    'webpage_url': 'https://x',
+                                    'formats': [dict(f, url=f'https://x/{f["format_id"]}', protocol='https')
+                                                for f in fmts]}, download=False)
+    return info['format_id']
 
-    def pick(fs, **kw):
-        req = DownloadRequest(url='u', output_dir='/o', video_format='mov', **kw)
-        with yt_dlp.YoutubeDL({'quiet': True, 'simulate': True, 'format': format_selector(req)}) as y:
-            info = y.process_ie_result({'id': 't', 'title': 't', 'extractor': 'generic', 'extractor_key': 'Generic',
-                                        'webpage_url': 'https://x',
-                                        'formats': [dict(f, url=f'https://x/{f["format_id"]}', protocol='https')
-                                                    for f in fs]}, download=False)
-        return info['format_id']
 
-    assert pick(fmts) == 'avc-1080+aud'                       # best H.264 beats 4K VP9
-    assert pick(fmts, max_height=720) == 'vp9-720+aud'        # the chosen quality wins (then re-encoded)
-    assert pick([fmts[0], fmts[3]]) == 'vp9-2160+aud'         # nothing else: last resort
+def _v(fid, codec, height, fps=60, **kw):
+    return {'format_id': fid, 'ext': 'mp4' if codec.startswith('avc') else 'webm', 'vcodec': codec,
+            'acodec': 'none', 'height': height, 'width': height * 16 // 9, 'fps': fps, **kw}
+
+
+_AUD = {'format_id': 'aud', 'ext': 'm4a', 'vcodec': 'none', 'acodec': 'mp4a.40.2', 'abr': 128, 'audio_channels': 2}
+
+
+def test_mov_keeps_the_chosen_quality():
+    """Windows test of 2.1.1: "Legjobb (2160p)" gave a 1080p MOV, because H.264 beat the resolution."""
+    fmts = [_v('vp9-2160', 'vp9', 2160), _v('avc-1080', 'avc1.640028', 1080), _v('vp9-1080', 'vp9', 1080),
+            _v('av1-1080', 'av01.0.09M.08', 1080), _v('vp9-720', 'vp9', 720), _AUD]
+    assert _pick(fmts, video_format='mov') == 'vp9-2160+aud'                     # best is best (re-encoded)
+    assert _pick(fmts, video_format='mov', max_height=2160) == 'vp9-2160+aud'
+    assert _pick(fmts, video_format='mov', max_height=1080) == 'avc-1080+aud'    # same size: no re-encoding
+    assert _pick(fmts, video_format='mov', max_height=720) == 'vp9-720+aud'
+
+
+def test_mov_takes_h264_even_at_a_lower_frame_rate():
+    fmts = [_v('vp9-1080', 'vp9', 1080, 60), _v('avc-1080', 'avc1.640028', 1080, 30), _AUD]
+    assert _pick(fmts, video_format='mov') == 'avc-1080+aud'
+    assert _pick(fmts, video_format='mkv') == 'vp9-1080+aud'
+
+
+_AUD51 = {'format_id': 'aud51', 'ext': 'm4a', 'vcodec': 'none', 'acodec': 'ac-3', 'abr': 384, 'audio_channels': 6}
+
+
+@pytest.mark.parametrize('kw', [{'mode': Mode.AUDIO}, {'video_format': 'mp4'}, {'video_format': 'mkv'},
+                                {'video_format': 'mov'}])
+def test_stereo_comes_before_surround(kw):
+    """With deno YouTube also offers 5.1 tracks; the program stays with stereo, as without deno."""
+    fmts = [_v('avc-1080', 'avc1.640028', 1080), _AUD, _AUD51]
+    assert _pick(fmts, **kw).split('+')[-1] == 'aud'
+    assert _pick([fmts[0], _AUD51], **kw).split('+')[-1] == 'aud51'              # nothing else: still works
 
 
 @pytest.fixture(scope='module')
@@ -210,6 +243,30 @@ def test_vp9_source_becomes_a_playable_mov(vp9_url, tmp_path):
     assert 'mov' in probe['format']['format_name']
     assert codecs['video'] == 'h264' and codecs['audio'] == 'aac'
     assert _no_staging_left(tmp_path)
+
+
+@pytest.fixture(scope='module')
+def poster_page(media_root, server, vp9_url):
+    for name, src in (('poszter', '/clip.mp4'), ('poszter-vp9', '/vp9.webm')):
+        with open(os.path.join(media_root, f'{name}.html'), 'w', encoding='utf-8') as f:
+            f.write(f'<!doctype html><html><head><title>{name}</title>'
+                    '<meta property="og:image" content="/cover.jpg"></head>'
+                    f'<body><video poster="/cover.jpg" src="{src}"></video></body></html>')
+    return server
+
+
+@needs_ffmpeg
+@pytest.mark.parametrize('name', ['poszter', 'poszter-vp9'])
+def test_mov_has_the_cover(poster_page, tmp_path, name):
+    """Windows test of 2.1.1: MOV files had no cover, and nothing said so."""
+    from mutagen.mp4 import MP4
+    path = Engine().download(_req(f'{poster_page}/{name}.html', tmp_path, video_format='mov')).files[0]
+    assert path.endswith('.mov')
+    assert MP4(path).tags and len(MP4(path).tags['covr']) == 1
+    video = [s for s in ffprobe(path)['streams'] if s['codec_type'] == 'video']
+    assert [s['disposition']['attached_pic'] for s in video] == [0, 1]
+    assert video[0]['codec_name'] == 'h264'
+    assert sorted(os.listdir(tmp_path)) == [os.path.basename(path)]
 
 
 @needs_ffmpeg

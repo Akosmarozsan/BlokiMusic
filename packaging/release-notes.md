@@ -6,7 +6,7 @@ Ha a Windows azt írja, hogy „A Windows megvédte a számítógépet”, katti
 - **Nem marad ki semmi csendben:** ha a mappában már van ugyanilyen nevű fájl, az új mellé kerül „Cím (2)” néven, a régi megmarad. Ugyanez igaz a feliratfájlokra és a borítóképre.
 - **Bandcamp:** a letöltőmotor most böngészőként is tud kapcsolódni, ezért a Bandcamp számai és albumai is letölthetők.
 - **YouTube:** a telepítő hozza a deno nevű JavaScript-futtatót, amire a yt-dlp-nek a YouTube-hoz szüksége van. Vele több formátum érhető el, és ritkább a hiba. A deno nem csatlakozik az internetre, és nem fér hozzá a fájljaidhoz.
-- **MOV:** VP9 vagy AV1 kódolású videóból is elkészül a MOV (a program H.264-re kódolja át, ha kell). Ha egy átalakítás mégsem sikerül, a letöltött eredeti fájl a mappában marad, és az üzenet megmondja a nevét.
+- **MOV:** VP9 vagy AV1 kódolású videóból is elkészül a MOV, a kért felbontásban és borítóval. Ha a videó abban a méretben csak VP9-ben vagy AV1-ben van meg (YouTube-on ilyen a 4K), a program H.264-re kódolja át; ez hosszabb videónál sokáig tarthat. Ha egy átalakítás mégsem sikerül, a letöltött eredeti fájl a mappában marad, és az üzenet megmondja a nevét.
 - **Újrapróbálás és „Újra” gomb:** átmeneti hibánál (például 403) a program egyszer magától újrapróbálja a letöltést, a sorban ilyenkor „Újrapróbálás…” látszik. A hibás vagy megszakított letöltés mellett „Újra” gomb van, ugyanazokkal a beállításokkal indítja újra.
 - A sor második sorában elöl áll az állapot (Várakozik, Megszakítva, Kész), így szűk ablakban is látszik.
 - Lejátszási lista letöltése után nem marad a mappában a lista borítóképe (`00 - <lista neve>.jpg`).
