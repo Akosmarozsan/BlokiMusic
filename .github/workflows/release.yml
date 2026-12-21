@@ -34,7 +34,7 @@ jobs:
         run: python -m pip install -r requirements.txt pyinstaller pytest pyyaml
 
       - name: Gyors tesztek Windowson (hálózat nélkül)
-        run: python -m pytest tests/test_sprint1_units.py tests/test_sprint4_settings.py tests/test_sprint6_release.py tests/test_sprint9_signing.py -q
+        run: python -m pytest tests/test_sprint1_units.py tests/test_sprint4_settings.py tests/test_sprint6_release.py tests/test_sprint9_signing.py tests/test_sprint12_pause_files.py -q
 
       - name: Verzió
         id: ver

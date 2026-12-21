@@ -6,7 +6,7 @@ import time
 import pytest
 
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
-from PySide6.QtWidgets import QApplication, QLabel, QPushButton  # noqa: E402
+from PySide6.QtWidgets import QApplication, QLabel  # noqa: E402
 
 from blokimusic.core.engine import BlokiMusicError, Engine  # noqa: E402
 from blokimusic.core.models import DownloadRequest, DownloadResult, Status  # noqa: E402
@@ -45,8 +45,7 @@ def _task(tmp_path, status, **kw) -> Task:
 def _row(page: QueuePage, task: Task):
     row = page.rows[task.id]
     sub = page.table.cellWidget(row, 0).findChildren(QLabel)[1]
-    btn = page.table.cellWidget(row, 5).findChild(QPushButton)
-    return sub, btn
+    return sub, page.main_button(task.id)
 
 
 @pytest.mark.parametrize('status, text, kind', [
@@ -66,7 +65,7 @@ def test_every_row_has_a_working_button(app, tmp_path, status, text, kind):
 def test_status_comes_first_in_the_second_line(app, tmp_path):
     page = QueuePage()
     cases = [
-        (_task(tmp_path, Status.QUEUED), f'Várakozik · {URL}'),
+        (_task(tmp_path, Status.QUEUED), f'Várakozik, 1. a sorban · {URL}'),
         (_task(tmp_path, Status.CANCELLED, percent=40.0), f'Megszakítva · {URL}'),
         (_task(tmp_path, Status.DONE, percent=100.0), f'Kész · {URL}'),
         (_task(tmp_path, Status.DOWNLOADING, retry=1), f'Újrapróbálás… · {URL}'),

@@ -19,7 +19,7 @@ def test_settings_tolerates_bad_and_unknown_values(tmp_path):
     p = tmp_path / 's.json'
     p.write_text(json.dumps({'max_parallel': 99, 'ismeretlen': 1, 'retries': -5}))
     s = Settings.load(str(p))
-    assert s.max_parallel == 5 and s.retries == 0
+    assert s.max_parallel == 8 and s.retries == 0
     p.write_text('{nem json')
     assert Settings.load(str(p)).max_parallel == 3
 
