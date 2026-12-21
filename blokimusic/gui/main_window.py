@@ -1,9 +1,10 @@
-"""Main window: sidebar navigation, FFmpeg banner, the four pages and the queue wiring."""
+"""Main window: sidebar navigation, FFmpeg and update banners, the four pages and the queue wiring."""
 from __future__ import annotations
 
 import os
+import time
 
-from PySide6.QtCore import QSize, Qt, QThreadPool
+from PySide6.QtCore import QEvent, QSize, Qt, QThreadPool
 from PySide6.QtWidgets import (QApplication, QButtonGroup, QFrame, QHBoxLayout, QLabel, QMainWindow,
                                QMessageBox, QPushButton, QStackedWidget, QVBoxLayout, QWidget)
 
@@ -12,9 +13,12 @@ from ..core.engine import Engine
 from ..core.models import Status
 from ..core.queue import DownloadQueue, Task
 from ..core.settings import History, Settings
+from ..core import links
 from ..core.system import find_ffmpeg, has_ffprobe, update_ytdlp, ytdlp_version
+from ..core.updates import check_due, check_for_update, fetch_latest
 from .pages import DownloadPage, HistoryPage, QueuePage, SettingsPage, describe_format, site_name
 from .icons import ICON_SIZE, app_icon, nav_icon
+from .notices import UpdateBar
 from .setup_dialog import SetupDialog
 from .theme import palette, qss
 from .tip_dialog import TaskbarTipDialog
@@ -37,6 +41,7 @@ class MainWindow(QMainWindow):
         self._jobs: list[Job] = []
         self._sites: dict[int, str] = {}
         self.setup_installer = None     # tests inject a local-server installer here
+        self.update_fetch = fetch_latest  # tests inject a fake GitHub answer here
         self.setup_checker = None
         self.setup_dialog = None
 
@@ -58,6 +63,8 @@ class MainWindow(QMainWindow):
         right.setSpacing(0)
         self.banner = self._banner()
         right.addWidget(self.banner)
+        self.update_bar = UpdateBar()
+        right.addWidget(self.update_bar)
         self.stack = QStackedWidget()
         self.download_page = DownloadPage(self.settings, self.engine, self.pool)
         self.queue_page = QueuePage()
@@ -79,6 +86,8 @@ class MainWindow(QMainWindow):
         self._refresh_engine_info()
         self.apply_theme()
         self.go(0)
+        # the list of sites behind the clipboard check is built once, off the GUI thread
+        self._start(Job(links.warm_up))
 
     # ---- layout pieces
     def _sidebar(self) -> QWidget:
@@ -174,6 +183,41 @@ class MainWindow(QMainWindow):
         self.nav_buttons[index].setChecked(True)
         if index == 2:
             self.history_page.refresh()
+        if index == 0 and self.isActiveWindow():
+            self.download_page.check_clipboard()
+
+    def changeEvent(self, event) -> None:
+        super().changeEvent(event)
+        if event.type() == QEvent.ActivationChange and self.isActiveWindow():
+            self.window_activated()
+
+    def window_activated(self) -> None:
+        """Switching to the window: offer a link from the clipboard (US-30) when the download page is open."""
+        if self.stack.currentIndex() == 0:
+            self.download_page.check_clipboard()
+
+    def _start(self, job: Job) -> None:
+        self._jobs = [j for j in self._jobs if j is not job][-20:] + [job]
+        self.pool.start(job)
+
+    # ---- update check (US-29)
+    def start_update_check(self) -> None:
+        """Called once after start: asks GitHub at most once a day, off the GUI thread; silent on errors."""
+        if not self.settings.check_updates:
+            return
+        if not check_due(self.settings.last_update_check, time.time()):
+            self._update_fetched(None)      # no request today: what was learnt earlier is enough
+            return
+        job = Job(self.update_fetch)
+        job.signals.done.connect(self._update_fetched)
+        job.signals.failed.connect(lambda _msg: self._update_fetched(None))
+        self._start(job)
+
+    def _update_fetched(self, release) -> None:
+        newer = check_for_update(self.settings, __version__, fetch=lambda: release)
+        self.settings.save(self.settings_path)
+        if newer is not None and self.settings.check_updates:
+            self.update_bar.show_release(newer, __version__)
 
     def apply_theme(self) -> None:
         app = QApplication.instance()
@@ -184,6 +228,8 @@ class MainWindow(QMainWindow):
         self.brand.setText(f'Bloki<span style="color:{c["accent_line"]}">Music</span>')
         for b in getattr(self, 'nav_buttons', []):
             b.setIcon(nav_icon(b.property('iconKey'), c['nav'], c['accent_line']))
+        self.update_bar.set_colors(c['accent_line'], c['muted'])
+        self.download_page.clip_bar.set_colors(c['accent_line'], c['text'])
 
     def set_theme(self, theme: str) -> None:
         """Switch the look at once (Settings > Téma) and remember it, no Mentés needed."""
@@ -242,6 +288,10 @@ class MainWindow(QMainWindow):
         self.settings.save(self.settings_path)
         self.queue.set_max_parallel(self.settings.max_parallel)
         self.download_page.dest_lbl.setText(self.settings.output_dir)
+        if not self.settings.check_updates:
+            self.update_bar.hide()
+        if not self.settings.clipboard_links:
+            self.download_page.clip_bar.hide()
         self.apply_theme()
 
     def _update_engine(self) -> None:

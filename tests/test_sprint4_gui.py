@@ -66,7 +66,7 @@ def test_mode_switch_formats_and_bitrate(win):
     p.aformat.setCurrentIndex(p.aformat.findData('mp3'))
     assert p.bitrate.isEnabled()
     p.vformat.setCurrentIndex(p.vformat.findData('avi'))
-    assert not p.subs_chk.isEnabled()
+    assert not p.subs_btns['embed'].isEnabled() and p.subs_btns['file'].isEnabled()
 
 
 def test_set_info_fills_quality_and_playlist(win):
@@ -140,7 +140,7 @@ def test_video_flow_and_error_row(win, server):
     assert p.vformat.isVisible() and p.vformat.mapTo(p, p.vformat.rect().topLeft()).y() < \
         p.video_btn.mapTo(p, p.video_btn.rect().topLeft()).y() + 140
     assert p.playlist_chk.mapTo(p, p.playlist_chk.rect().topLeft()).y() < \
-        p.subs_chk.mapTo(p, p.subs_chk.rect().topLeft()).y() + 80
+        p.subs_seg.mapTo(p, p.subs_seg.rect().topLeft()).y() + 130
     shot(win, '1_letoltes_video.png')
     p.quality.setCurrentIndex(p.quality.findData(360))
     p.dl_btn.click()

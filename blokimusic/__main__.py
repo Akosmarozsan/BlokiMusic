@@ -70,6 +70,7 @@ def main() -> int:
     win = MainWindow()
     win.show()
     QTimer.singleShot(0, win.first_start)
+    QTimer.singleShot(1500, win.start_update_check)   # US-29: a moment after start, in the background
     return app.exec()
 
 

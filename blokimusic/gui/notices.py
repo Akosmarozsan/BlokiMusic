@@ -1,0 +1,151 @@
+"""Two small bars of Sprint 10: 'a new BlokiMusic is out' (US-29) and 'there is a link on the clipboard' (US-30)."""
+from __future__ import annotations
+
+from PySide6.QtCore import QPointF, QRectF, QSize, Qt, QUrl, Signal
+from PySide6.QtGui import QDesktopServices, QPainter, QPainterPath, QPen, QPixmap
+from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton, QWidget
+
+from ..core.links import short_link
+from ..core.updates import Release
+
+
+def _pixmap(kind: str, color: str, size: int = 20, ratio: float = 2.0) -> QPixmap:
+    """A small line icon drawn in code: 'update' (arrow up in a circle) or 'link' (two chain links)."""
+    pm = QPixmap(int(size * ratio), int(size * ratio))
+    pm.setDevicePixelRatio(ratio)
+    pm.fill(Qt.transparent)
+    p = QPainter(pm)
+    p.setRenderHint(QPainter.Antialiasing)
+    pen = QPen(color)
+    pen.setWidthF(1.8)
+    pen.setCapStyle(Qt.RoundCap)
+    pen.setJoinStyle(Qt.RoundJoin)
+    p.setPen(pen)
+    s = size / 20
+    if kind == 'update':
+        p.drawEllipse(QRectF(2 * s, 2 * s, 16 * s, 16 * s))
+        p.drawLine(QPointF(10 * s, 14 * s), QPointF(10 * s, 6 * s))
+        path = QPainterPath(QPointF(6.5 * s, 9.5 * s))
+        path.lineTo(10 * s, 6 * s)
+        path.lineTo(13.5 * s, 9.5 * s)
+        p.drawPath(path)
+    else:
+        p.translate(10 * s, 10 * s)
+        p.rotate(-45)
+        p.drawRoundedRect(QRectF(-8.5 * s, -3 * s, 9 * s, 6 * s), 3 * s, 3 * s)
+        p.drawRoundedRect(QRectF(-0.5 * s, -3 * s, 9 * s, 6 * s), 3 * s, 3 * s)
+    p.end()
+    return pm
+
+
+class UpdateBar(QWidget):
+    """'Megjelent a BlokiMusic X.Y.Z.' with Letöltés (opens the installer in the browser) and Később."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.release: Release | None = None
+        lay = QHBoxLayout(self)
+        lay.setContentsMargins(40, 20, 40, 0)
+        frame = QFrame()
+        frame.setObjectName('updateBar')
+        fl = QHBoxLayout(frame)
+        fl.setContentsMargins(16, 10, 12, 10)
+        fl.setSpacing(12)
+        self.icon = QLabel()
+        self.icon.setFixedSize(QSize(20, 20))
+        fl.addWidget(self.icon)
+        self.text = QLabel()
+        self.text.setObjectName('updateText')
+        self.text.setWordWrap(True)
+        self.text.setTextFormat(Qt.RichText)
+        fl.addWidget(self.text, 1)
+        self.download_btn = QPushButton('Letöltés')
+        self.download_btn.setObjectName('primarySmall')
+        self.download_btn.setCursor(Qt.PointingHandCursor)
+        self.download_btn.clicked.connect(self.download)
+        fl.addWidget(self.download_btn)
+        self.later_btn = QPushButton('Később')
+        self.later_btn.setObjectName('small')
+        self.later_btn.setToolTip('Elrejti most; a következő indításkor újra szól, amíg nem frissítesz.')
+        self.later_btn.clicked.connect(self.hide)
+        fl.addWidget(self.later_btn)
+        lay.addWidget(frame)
+        self.hide()
+
+    def set_colors(self, accent: str, muted: str) -> None:
+        """Theme change: redraw the icon and the text colours, without showing a hidden bar."""
+        self._muted = muted
+        self.icon.setPixmap(_pixmap('update', accent))
+        if self.release is not None and not self.download_btn.isHidden():
+            self._render()
+
+    def show_release(self, rel: Release, current: str) -> None:
+        self.release, self._current = rel, current
+        self._render()
+        self.download_btn.show()
+        self.later_btn.setText('Később')
+        self.show()
+
+    def _render(self) -> None:
+        muted = getattr(self, '_muted', '#97A5B4')
+        self.text.setText(f'<b>Megjelent a BlokiMusic {self.release.version}.</b> '
+                          f'<span style="color:{muted}">Jelenleg: {self._current}. '
+                          f'A beállításaid és az előzményeid megmaradnak.</span>')
+
+    def download(self) -> None:
+        if self.release is None:
+            return
+        QDesktopServices.openUrl(QUrl(self.release.setup_url))
+        self.text.setText('A telepítő letöltése elindult a böngészőben. Ha kész, futtasd, és kövesd a lépéseit; '
+                          'a beállításaid megmaradnak.')
+        self.download_btn.hide()
+        self.later_btn.setText('Bezárás')
+
+
+class ClipboardBar(QFrame):
+    """'Link a vágólapon: youtube.com/…' with one button that pastes and analyses it, and a close cross."""
+    accepted = Signal(str)
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.url = ''
+        self.setObjectName('clipOffer')
+        lay = QHBoxLayout(self)
+        lay.setContentsMargins(14, 6, 8, 6)
+        lay.setSpacing(10)
+        self.icon = QLabel()
+        self.icon.setFixedSize(QSize(20, 20))
+        lay.addWidget(self.icon)
+        self.text = QLabel()
+        self.text.setObjectName('muted')
+        self.text.setTextFormat(Qt.RichText)
+        lay.addWidget(self.text, 1)
+        self.use_btn = QPushButton('Beillesztés és elemzés')
+        self.use_btn.setObjectName('primarySmall')
+        self.use_btn.setCursor(Qt.PointingHandCursor)
+        self.use_btn.clicked.connect(lambda: self.accepted.emit(self.url))
+        lay.addWidget(self.use_btn)
+        self.close_btn = QPushButton('×')
+        self.close_btn.setObjectName('iconBtn')
+        self.close_btn.setToolTip('Nem kérem')
+        self.close_btn.setAccessibleName('Ajánlat bezárása')
+        self.close_btn.clicked.connect(self.hide)
+        lay.addWidget(self.close_btn)
+        self.hide()
+
+    def set_colors(self, accent: str, text: str) -> None:
+        self._text = text
+        self.icon.setPixmap(_pixmap('link', accent))
+        if self.url:
+            self._fill()
+
+    def offer(self, url: str) -> None:
+        self.url = url
+        self._fill()
+        self.show()
+
+    def _fill(self) -> None:
+        text = getattr(self, '_text', '#E6ECF2')
+        link = short_link(self.url).replace('&', '&amp;').replace('<', '&lt;').replace('>', '&gt;')
+        self.text.setText(f'Link a vágólapon: <span style="color:{text}; font-weight:600">{link}</span>')
+        self.text.setToolTip(self.url)
