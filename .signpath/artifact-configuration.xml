@@ -1,9 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- SignPath artifact configuration: the GitHub artifact is a ZIP holding BlokiMusic-Setup.exe.
-     Paste this into the SignPath project's artifact configuration. -->
+<!-- SignPath artifact configuration. Paste it into the SignPath project as its default configuration.
+     Each release sends two signing requests from .github/workflows/release.yml, each a ZIP with one file:
+       1. BlokiMusic.exe        the program, signed before it goes into the installer
+       2. BlokiMusic-Setup.exe  the installer
+     "*.exe" must match exactly one file (SignPath's default for wildcards). The product name and
+     version restrictions follow the SignPath Foundation terms; the workflow passes the version
+     (blokimusic/__init__.py), and both files carry it (packaging/version_info.py, blokimusic.iss). -->
 <artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
+  <parameters>
+    <parameter name="version" required="true" />
+  </parameters>
   <zip-file>
-    <pe-file path="BlokiMusic-Setup.exe">
+    <pe-file path="*.exe" product-name="BlokiMusic" product-version="${version}">
       <authenticode-sign />
     </pe-file>
   </zip-file>

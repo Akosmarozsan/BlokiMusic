@@ -18,6 +18,11 @@ AppPublisher=BlokiMusic
 AppCopyright=Copyright (C) 2026 Akosmarozsan, MIT-licenc
 AppPublisherURL=https://github.com/Akosmarozsan/BlokiMusic
 AppSupportURL=https://github.com/Akosmarozsan/BlokiMusic/issues
+; file properties of BlokiMusic-Setup.exe; SignPath checks the product name and version
+; (.signpath/artifact-configuration.xml), BlokiMusic.exe gets the same (packaging/version_info.py)
+VersionInfoVersion={#AppVersion}
+VersionInfoProductName={#AppName}
+VersionInfoProductTextVersion={#AppVersion}
 DefaultDirName={autopf}\{#AppName}
 ; same AppId as the old MediaGrab installer: an update replaces it, but into the new folder
 UsePreviousAppDir=no

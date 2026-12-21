@@ -5,8 +5,10 @@ cd /d "%~dp0.."
 if not exist .venv py -3 -m venv .venv
 call .venv\Scripts\activate.bat
 python -m pip install -r requirements.txt pyinstaller
+python packaging\version_info.py build\version_info.txt
 pyinstaller --noconfirm --windowed --name BlokiMusic --paths . ^
   --icon blokimusic\assets\icon.ico --add-data "blokimusic\assets;blokimusic\assets" ^
+  --version-file build\version_info.txt ^
   --collect-submodules yt_dlp --collect-data yt_dlp ^
   packaging\run_blokimusic.py
 for /f %%v in ('python -c "import blokimusic; print(blokimusic.__version__)"') do set VER=%%v

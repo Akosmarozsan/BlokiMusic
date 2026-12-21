@@ -14,14 +14,40 @@ Free code signing provided by [SignPath.io](https://about.signpath.io), certific
 | Szerző, karbantartó, jóváhagyó | [Akosmarozsan](https://github.com/Akosmarozsan) |
 | Közreműködő | Bárki, pull requesten keresztül; a `main` ágra csak a karbantartó tölthet fel |
 
+## Mit írunk alá
+
+| Fájl | Mi ez |
+| --- | --- |
+| `BlokiMusic.exe` | a program; aláírva kerül a telepítőbe |
+| `BlokiMusic-Setup.exe` | a telepítő, ezt töltik le a felhasználók |
+
+Mindkettő tulajdonságaiban a terméknév `BlokiMusic`, a termékverzió a kiadás verziója
+(`blokimusic/__init__.py`); a SignPath aláírás előtt ezt ellenőrzi (`.signpath/artifact-configuration.xml`).
+A tanúsítvány a SignPath Foundation nevére szól, ezért a Windows kiadóként „SignPath Foundation”-t ír.
+
 ## Szabályok
 
 - Csak a fenti munkafolyamat által, ebből a repóból épített fájl kerül aláírásra.
-- Minden aláírási kérést a karbantartó hagy jóvá a SignPath felületén.
+- Minden aláírási kérést a karbantartó hagy jóvá a SignPath felületén (kiadásonként kettőt: a programot és a telepítőt).
 - A karbantartó GitHub- és SignPath-fiókján kétlépcsős azonosítás (MFA) van bekapcsolva.
-- Harmadik féltől származó fájlokat (pl. az első indításkor letöltött FFmpeg) nem írunk alá a projekt nevében.
+- Harmadik féltől származó fájlokat (a programmappában lévő Python- és Qt-könyvtárakat, az első
+  indításkor letöltött FFmpeg-et) nem írunk alá a projekt nevében.
 
 ## Adatvédelem
 
 A program nem küld adatot a fejlesztőnek. Hálózatot csak a felhasználó által megadott linkek
 letöltéséhez, illetve az FFmpeg letöltéséhez és ellenőrzéséhez (GitHub) használ.
+
+## Bekapcsolás (a karbantartó teendői, a SignPath elfogadása után)
+
+1. A SignPath-projekt adatai ennek a repónak a címére mutassanak: `https://github.com/Akosmarozsan/BlokiMusic`.
+2. A SignPath GitHub App legyen telepítve erre a repóra.
+3. A SignPath-projekt alapértelmezett artifact configurationje: a `.signpath/artifact-configuration.xml` tartalma.
+4. GitHub → Settings → Secrets and variables → Actions:
+   - **Variables:** `SIGNPATH_ORGANIZATION_ID` (a SignPath-szervezet azonosítója); ha a SignPath-projekt
+     vagy a signing policy slugja más, `SIGNPATH_PROJECT_SLUG`, illetve `SIGNPATH_POLICY_SLUG`.
+   - **Secrets:** `SIGNPATH_API_TOKEN` (a SignPath CI-felhasználójának API-tokenje).
+5. Új kiadás (verzióemelés a `main`-en): a CI két aláírási kérést küld, mindkettőt jóvá kell hagyni a
+   SignPath felületén. Kérésenként legfeljebb 60 percet vár; ha lejár, a futás a GitHub Actions
+   oldalán újraindítható (Re-run jobs). A már meglévő kiadásokat a CI nem írja felül, ezért az első
+   aláírt telepítő a következő verzióval jön.
