@@ -58,6 +58,7 @@ OLD_NAME_ALLOWED = {
     os.path.join('blokimusic', 'core', 'settings.py'),   # OLD_APP_DIRS: moves %APPDATA%\BlokiToki / MediaGrab
     os.path.join('packaging', 'blokimusic.iss'),          # deletes old shortcuts and program folders
     '.github/workflows/release.yml'.replace('/', os.sep), # SignPath project slug stays 'mediagrab'
+    os.path.join('packaging', 'test_upgrade.ps1'),        # US-28: installs MediaGrab 1.2.1, then updates it
     'CLAUDE.md',                                          # says where the old names may stay
 }
 
@@ -87,9 +88,9 @@ def test_package_files_and_links_use_the_new_name():
 
 
 def test_version_is_two_and_matches_the_page():
-    assert blokimusic.__version__ == '2.0.0'
-    assert '"softwareVersion": "2.0.0"' in read('docs', 'index.html')
-    assert '2.0.0' in read('packaging', 'release-notes.md')
+    assert blokimusic.__version__.startswith('2.')          # 2.0.0 = the first BlokiMusic release
+    assert f'"softwareVersion": "{blokimusic.__version__}"' in read('docs', 'index.html')
+    assert blokimusic.__version__ in read('packaging', 'release-notes.md')
 
 
 def test_windows_identity_and_installer_names():

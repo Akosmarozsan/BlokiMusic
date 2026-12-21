@@ -119,7 +119,8 @@ Egy `v*` címke (pl. `v2.0.0`) vagy egy main-ágra érkező push után a GitHub 
 2. megépíti a `BlokiMusic.exe`-t (PyInstaller, terméknévvel és verzióval a fájl tulajdonságaiban), és lefuttatja az önellenőrzését;
 3. megépíti a `BlokiMusic-Setup.exe`-t (Inno Setup);
 4. **teszteli a telepítőt**: csendes telepítés, eltávolítási bejegyzés, asztali és Start menü parancsikon a helyes céllal, a telepített program önellenőrzése, eltávolítás, majd ugyanez asztali ikon nélkül;
-5. csak ha minden sikeres, létrehozza a GitHub-kiadást a telepítővel.
+5. **teszteli a frissítést** a program korábbi nevén kiadott 1.2.1-es verziójáról (`packaging/test_upgrade.ps1`): a régi parancsikonok és programmappa eltűnnek, az újak BlokiMusic néven jönnek létre, a beállítások, az előzmények és a letöltött FFmpeg az első indításkor egyszer átkerülnek, eltávolítás után a beállítások megmaradnak;
+6. csak ha minden sikeres, létrehozza a GitHub-kiadást a telepítővel.
 
 Ha a SignPath-aláírás be van kapcsolva ([CODE_SIGNING.md](CODE_SIGNING.md)), a program és a telepítő is aláírva kerül a kiadásba: a 2. lépés után a `BlokiMusic.exe`, a 4. után a telepítő megy aláírásra, mindkettőt a karbantartó hagyja jóvá a SignPath felületén.
 
