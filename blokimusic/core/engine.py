@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import tempfile
 import threading
@@ -13,6 +14,7 @@ from yt_dlp.utils import DownloadCancelled, DownloadError
 
 from .files import move_into_place
 from .info import parse_info
+from . import movpp  # noqa: F401  (registers the MOV step with yt-dlp before any download)
 from .models import DownloadRequest, DownloadResult, MediaInfo, Mode, Progress, Status
 from .options import build_ydl_opts
 from .postprocess import finish_file
@@ -21,6 +23,10 @@ from .system import find_ffmpeg
 
 ProgressCb = Callable[[Progress], None]
 FileCb = Callable[[str, dict[str, Any], DownloadRequest], None]
+
+
+_MEDIA_EXTS = ('.mp4', '.mkv', '.webm', '.mov', '.avi', '.m4a', '.mp3', '.opus', '.ogg', '.flac', '.wav')
+_FORMAT_PART = re.compile(r'\.f[\w-]+\.\w+$')     # 'Cím.f137.mp4': one stream before the merge
 
 
 class BlokiMusicError(Exception):
@@ -41,6 +47,7 @@ _FRIENDLY = [
     ('ffprobe and ffmpeg not found', 'Az FFmpeg nem található. Telepítsd: winget install ffmpeg'),
     ('Requested format is not available', 'A kért formátum nem érhető el ennél a tartalomnál.'),
     ('timed out', 'A kapcsolat időtúllépés miatt megszakadt.'),
+    ('Conversion failed', 'Az átalakítás nem sikerült.'),
     ('Unable to download', 'A letöltés nem sikerült (hálózati hiba).'),
 ]
 
@@ -221,9 +228,34 @@ class Engine:
         except BlokiMusicError:
             raise
         except (DownloadError, Exception) as e:
+            kept = self._keep_original(temp_dir, req.output_dir) if 'postprocessing' in str(e).lower() else None
+            if kept:
+                # US-45: a failed conversion must not throw away a finished download
+                raise BlokiMusicError('Az átalakítás nem sikerült, de a letöltött eredeti fájl megmaradt a '
+                                      f'mappában: {os.path.basename(kept)}') from e
             raise BlokiMusicError(friendly_error(e)) from e
         finally:
             shutil.rmtree(temp_dir, ignore_errors=True)
+
+    @staticmethod
+    def _keep_original(temp_dir: str, output_dir: str) -> str | None:
+        """After a failed conversion: moves the downloaded media (the largest finished file in the temp
+        folder, merged files before single-format parts) into the download folder under a free name."""
+        found = []
+        for folder, _, names in os.walk(temp_dir):
+            for n in names:
+                low = n.lower()
+                if not low.endswith(_MEDIA_EXTS) or any(x in low for x in ('.part', '.ytdl', '.temp.')):
+                    continue
+                p = os.path.join(folder, n)
+                found.append((not _FORMAT_PART.search(low), os.path.getsize(p), p))
+        if not found:
+            return None
+        best = max(found)[2]
+        try:
+            return move_into_place(best, [], os.path.join(os.path.abspath(output_dir), os.path.basename(best)))[0]
+        except OSError:
+            return None
 
     @staticmethod
     def _remove(paths: list[str]) -> None:

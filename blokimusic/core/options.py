@@ -5,7 +5,7 @@ import os
 from typing import Any, Callable
 
 from .models import DownloadRequest, Mode
-from .presets import AUDIO_FORMATS, VIDEO_FORMATS
+from .presets import AUDIO_FORMATS, MOV_PP_KEY, MOV_VCODEC_RE, VIDEO_FORMATS
 
 SUB_LANGS = ['hu', 'hu-HU', 'en', 'en-US', 'en-GB']   # when no language was picked on the info card
 
@@ -39,9 +39,13 @@ def format_selector(req: DownloadRequest) -> str:
         flt += f'[height<=?{int(req.max_height)}]'
     if req.max_fps:
         flt += f'[fps<=?{int(req.max_fps)}]'
-    if not flt:
-        return 'bv*+ba/b'
-    return f'bv*{flt}+ba/b{flt}/bv*+ba/b'
+    tiers = [flt, ''] if flt else ['']
+    if req.video_format == 'mov':
+        # US-45: MOV holds H.264/HEVC only (no VP9/AV1): within each quality tier those come first;
+        # anything else only when the site has nothing else at that quality, and movpp re-encodes it
+        cf = f"[vcodec~='{MOV_VCODEC_RE}']"
+        tiers = [x for t in tiers for x in (cf + t, t)]
+    return '/'.join(f'bv*{t}+ba/b{t}' for t in tiers)
 
 
 def format_sort(req: DownloadRequest) -> list[str]:
@@ -81,8 +85,11 @@ def postprocessors(req: DownloadRequest) -> list[dict[str, Any]]:
         pps.append({'key': 'FFmpegSubtitlesConvertor', 'format': subtitle_format(req), 'when': 'before_dl'})
     if req.embed_thumbnail and vf.embeds_thumbnail:
         pps.append({'key': 'FFmpegThumbnailsConvertor', 'format': 'jpg', 'when': 'before_dl'})
-    key = 'FFmpegVideoRemuxer' if vf.final_pp == 'remux' else 'FFmpegVideoConvertor'
-    pps.append({'key': key, 'preferedformat': vf.key})
+    if vf.final_pp == 'mov':
+        pps.append({'key': MOV_PP_KEY})
+    else:
+        key = 'FFmpegVideoRemuxer' if vf.final_pp == 'remux' else 'FFmpegVideoConvertor'
+        pps.append({'key': key, 'preferedformat': vf.key})
     if embed_subs:
         # already_have_subtitle=True keeps the subtitle files after embedding (when a file was asked for too)
         pps.append({'key': 'FFmpegEmbedSubtitle', 'already_have_subtitle': keep_subs})

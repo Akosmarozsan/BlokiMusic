@@ -31,9 +31,10 @@ def test_video_postprocessors_per_container():
     for key, vf in VIDEO_FORMATS.items():
         o = build_ydl_opts(req(video_format=key, embed_subtitles=True), '/tmp/t')
         keys = [p['key'] for p in o['postprocessors']]
-        final = 'FFmpegVideoRemuxer' if vf.final_pp == 'remux' else 'FFmpegVideoConvertor'
+        final = {'remux': 'FFmpegVideoRemuxer', 'convert': 'FFmpegVideoConvertor', 'mov': 'BlokiMov'}[vf.final_pp]
         assert final in keys
-        assert next(p for p in o['postprocessors'] if p['key'] == final)['preferedformat'] == key
+        if vf.final_pp != 'mov':      # MOV has its own step (US-45), it always writes .mov
+            assert next(p for p in o['postprocessors'] if p['key'] == final)['preferedformat'] == key
         assert ('EmbedThumbnail' in keys) == vf.embeds_thumbnail
         assert ('FFmpegEmbedSubtitle' in keys) == vf.embeds_subtitles
         assert o['merge_output_format'] == vf.merge

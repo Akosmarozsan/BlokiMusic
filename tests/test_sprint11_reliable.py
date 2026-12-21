@@ -122,3 +122,112 @@ def test_playlist_twice_keeps_both_and_leaves_no_list_cover(media_root, server, 
     every = [os.path.join(d, n) for d, _, ns in os.walk(tmp_path) for n in ns]
     assert not [p for p in every if p.lower().endswith('.jpg')], every
     assert _no_staging_left(tmp_path)
+
+
+# ---------------------------------------------------------------- US-45 (B6): MOV never fails on the codec
+
+from conftest import ffprobe, run  # noqa: E402
+from yt_dlp.postprocessor import get_postprocessor  # noqa: E402
+from yt_dlp.utils import PostProcessingError  # noqa: E402
+
+from blokimusic.core import movpp  # noqa: E402
+from blokimusic.core.engine import BlokiMusicError  # noqa: E402
+from blokimusic.core.options import build_ydl_opts, format_selector  # noqa: E402
+
+
+def test_mov_options_reencode_only_what_mov_cannot_hold():
+    streams = [
+        {'index': 0, 'codec_type': 'video', 'codec_name': 'vp9'},
+        {'index': 1, 'codec_type': 'audio', 'codec_name': 'opus'},
+        {'index': 2, 'codec_type': 'data', 'codec_name': 'bin_data'},
+        {'index': 3, 'codec_type': 'subtitle', 'codec_name': 'subrip'},
+        {'index': 4, 'codec_type': 'video', 'codec_name': 'mjpeg', 'disposition': {'attached_pic': 1}},
+    ]
+    opts, recoded = movpp.mov_codec_options(streams)
+    assert recoded is True
+    assert opts == ['-map', '0:0', '-c:0', 'libx264', '-preset:0', 'veryfast', '-crf:0', '20', '-pix_fmt:0', 'yuv420p',
+                    '-map', '0:1', '-c:1', 'aac', '-b:1', '192k',
+                    '-map', '0:3', '-c:2', 'mov_text',
+                    '-map', '0:4', '-c:3', 'copy']
+
+
+def test_mov_options_copy_h264_aac():
+    opts, recoded = movpp.mov_codec_options([{'index': 0, 'codec_type': 'video', 'codec_name': 'h264'},
+                                             {'index': 1, 'codec_type': 'audio', 'codec_name': 'aac'}])
+    assert not recoded and opts == ['-map', '0:0', '-c:0', 'copy', '-map', '0:1', '-c:1', 'copy']
+
+
+def test_mov_uses_its_own_step_and_yt_dlp_knows_it():
+    req = DownloadRequest(url='u', output_dir='/tmp/o', video_format='mov')
+    keys = [p['key'] for p in build_ydl_opts(req, '/tmp/t')['postprocessors']]
+    assert 'BlokiMov' in keys and 'FFmpegVideoRemuxer' not in keys
+    assert get_postprocessor('BlokiMov') is movpp.BlokiMovPP
+
+
+def test_other_formats_keep_their_selector():
+    assert format_selector(DownloadRequest(url='u', output_dir='/o')) == 'bv*+ba/b'
+    assert format_selector(DownloadRequest(url='u', output_dir='/o', max_height=720)) == \
+        'bv*[height<=?720]+ba/b[height<=?720]/bv*+ba/b'
+
+
+def test_mov_selector_prefers_h264_within_the_chosen_quality():
+    import yt_dlp
+    fmts = [{'format_id': 'vp9-2160', 'ext': 'webm', 'vcodec': 'vp9', 'acodec': 'none', 'height': 2160},
+            {'format_id': 'vp9-720', 'ext': 'webm', 'vcodec': 'vp9', 'acodec': 'none', 'height': 720},
+            {'format_id': 'avc-1080', 'ext': 'mp4', 'vcodec': 'avc1.640028', 'acodec': 'none', 'height': 1080},
+            {'format_id': 'aud', 'ext': 'm4a', 'vcodec': 'none', 'acodec': 'mp4a.40.2', 'abr': 128}]
+
+    def pick(fs, **kw):
+        req = DownloadRequest(url='u', output_dir='/o', video_format='mov', **kw)
+        with yt_dlp.YoutubeDL({'quiet': True, 'simulate': True, 'format': format_selector(req)}) as y:
+            info = y.process_ie_result({'id': 't', 'title': 't', 'extractor': 'generic', 'extractor_key': 'Generic',
+                                        'webpage_url': 'https://x',
+                                        'formats': [dict(f, url=f'https://x/{f["format_id"]}', protocol='https')
+                                                    for f in fs]}, download=False)
+        return info['format_id']
+
+    assert pick(fmts) == 'avc-1080+aud'                       # best H.264 beats 4K VP9
+    assert pick(fmts, max_height=720) == 'vp9-720+aud'        # the chosen quality wins (then re-encoded)
+    assert pick([fmts[0], fmts[3]]) == 'vp9-2160+aud'         # nothing else: last resort
+
+
+@pytest.fixture(scope='module')
+def vp9_url(media_root, server):
+    path = os.path.join(media_root, 'vp9.webm')
+    if not os.path.exists(path):
+        run([FF, '-y', '-f', 'lavfi', '-i', 'testsrc2=size=640x360:rate=25:duration=2', '-f', 'lavfi',
+             '-i', 'sine=frequency=440:duration=2', '-c:v', 'libvpx-vp9', '-deadline', 'realtime',
+             '-c:a', 'libopus', '-shortest', path])
+    return f'{server}/vp9.webm'
+
+
+@needs_ffmpeg
+def test_vp9_source_becomes_a_playable_mov(vp9_url, tmp_path):
+    path = Engine().download(_req(vp9_url, tmp_path, video_format='mov')).files[0]
+    assert path.endswith('.mov')
+    probe = ffprobe(path)
+    codecs = {s['codec_type']: s['codec_name'] for s in probe['streams']}
+    assert 'mov' in probe['format']['format_name']
+    assert codecs['video'] == 'h264' and codecs['audio'] == 'aac'
+    assert _no_staging_left(tmp_path)
+
+
+@needs_ffmpeg
+def test_mov_with_embedded_subtitles(sub_page, tmp_path):
+    path = Engine().download(_req(sub_page, tmp_path, video_format='mov', embed_subtitles=True,
+                                  subtitle_langs=['hu'])).files[0]
+    subs = [s['codec_name'] for s in ffprobe(path)['streams'] if s['codec_type'] == 'subtitle']
+    assert path.endswith('.mov') and subs == ['mov_text']
+
+
+@needs_ffmpeg
+def test_failed_conversion_keeps_the_download(vp9_url, tmp_path, monkeypatch):
+    def broken(self, info):
+        raise PostProcessingError('Conversion failed!')
+    monkeypatch.setattr(movpp.BlokiMovPP, 'run', broken)
+    with pytest.raises(BlokiMusicError) as e:
+        Engine().download(_req(vp9_url, tmp_path, video_format='mov'))
+    left = os.listdir(tmp_path)
+    assert 'megmaradt' in str(e.value) and left == ['vp9.webm'] and left[0] in str(e.value)
+    probe = ffprobe(str(tmp_path / 'vp9.webm'))
+    assert {s['codec_type'] for s in probe['streams']} == {'video', 'audio'}

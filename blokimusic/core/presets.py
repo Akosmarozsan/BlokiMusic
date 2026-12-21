@@ -10,7 +10,7 @@ class VideoFormat:
     label: str
     merge: str               # container yt-dlp merges video+audio into
     sort: tuple[str, ...]    # yt-dlp format_sort preference (tie-breakers after resolution)
-    final_pp: str            # 'remux' (stream copy) or 'convert' (re-encode)
+    final_pp: str            # 'remux' (stream copy), 'convert' (re-encode) or 'mov' (copy what MOV holds, US-45)
     embeds_thumbnail: bool
     embeds_subtitles: bool
 
@@ -23,11 +23,15 @@ class AudioFormat:
     lossless: bool
 
 
+# US-45: MOV holds H.264/HEVC video (FFmpeg: "vp9 only supported in MP4", AV1 the same)
+MOV_VCODEC_RE = '^(avc|h264|h265|hev|hvc)'
+MOV_PP_KEY = 'BlokiMov'      # our yt-dlp postprocessor for MOV (core/movpp.py)
+
 VIDEO_FORMATS: dict[str, VideoFormat] = {
     'mp4': VideoFormat('mp4', 'MP4 (H.264 / AAC)', 'mp4', ('vext:mp4', 'aext:m4a'), 'remux', True, True),
     'mkv': VideoFormat('mkv', 'MKV', 'mkv', (), 'remux', True, True),
     'webm': VideoFormat('webm', 'WEBM (VP9 / Opus)', 'webm', ('vext:webm', 'aext:webm'), 'convert', False, True),
-    'mov': VideoFormat('mov', 'MOV', 'mp4', ('vcodec:h264', 'acodec:aac'), 'remux', True, True),
+    'mov': VideoFormat('mov', 'MOV', 'mp4', ('vcodec:h264', 'acodec:aac'), 'mov', True, True),
     'avi': VideoFormat('avi', 'AVI (Xvid, újrakódolva)', 'mkv', (), 'convert', False, False),
 }
 
