@@ -2,7 +2,12 @@
 
 Ha a Windows azt írja, hogy „A Windows megvédte a számítógépet”, kattints a „További információ”, majd a „Futtatás mindenképp” gombra. A program még nem rendelkezik fizetős digitális aláírással.
 
-Újdonságok a 2.0.1 verzióban:
+Újdonságok a 2.0.2 verzióban:
+- **Új logó:** a BlokiMusic új arca egy acélkék pixelmozaik. Ezt látod a tálcán, a Start menüben, az asztali parancsikonon, a program oldalsávjában, a telepítőben és a letöltőoldalon is.
+- Az ikon minden méretben éles: kicsiben a mozaik kockái tiszta képpontok, nagyban az eredeti mozaik látszik.
+- A telepítő képei 100 és 250% közötti kijelzőskálázáson is élesek, nem nyúlnak el.
+
+A 2.0.1 verzió újdonságai:
 - Ha a program korábbi, 1.2.1-es verziójáról frissítesz, és nem állítottál be saját letöltési mappát, az új letöltések mostantól a `Letöltések\BlokiMusic` mappába kerülnek. A korábban letöltött fájlok a helyükön maradnak, a saját mappád pedig nem változik.
 - A frissítést a régi 1.2.1-es verzióról minden kiadás előtt automatikus teszt ellenőrzi Windowson: parancsikonok, programmappa, beállítások, előzmények és eltávolítás.
 

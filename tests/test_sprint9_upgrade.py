@@ -201,7 +201,7 @@ def test_release_workflow_runs_the_upgrade_test_before_the_release():
 
 def test_version_release_notes_and_page_agree():
     v = blokimusic.__version__
-    assert v == '2.0.1'
+    assert tuple(map(int, v.split('.'))) >= (2, 0, 1)                    # 2.0.1 brought this fix
     assert f'"softwareVersion": "{v}"' in read('docs', 'index.html')
     notes = read('packaging', 'release-notes.md')
     assert f'Újdonságok a {v} verzióban' in notes and 'Letöltések\\BlokiMusic' in notes
