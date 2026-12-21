@@ -131,9 +131,12 @@ jobs:
       - name: Telepítő verzióadatai
         shell: pwsh
         run: |
+          # Inno Setup pads these strings with spaces in Setup.exe, so compare the trimmed values.
           $vi = (Get-Item dist\installer\BlokiMusic-Setup.exe).VersionInfo
-          Write-Host "BlokiMusic-Setup.exe: $($vi.ProductName) $($vi.ProductVersion)"
-          if ($vi.ProductName -ne 'BlokiMusic' -or $vi.ProductVersion -ne '${{ steps.ver.outputs.version }}') {
+          $name = "$($vi.ProductName)".Trim()
+          $ver = "$($vi.ProductVersion)".Trim()
+          Write-Host "BlokiMusic-Setup.exe: '$name' '$ver'"
+          if ($name -ne 'BlokiMusic' -or $ver -ne '${{ steps.ver.outputs.version }}') {
             throw 'BlokiMusic-Setup.exe: hibás termékadatok (packaging/blokimusic.iss)'
           }
 

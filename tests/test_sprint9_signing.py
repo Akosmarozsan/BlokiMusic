@@ -127,8 +127,17 @@ def test_ci_checks_the_file_properties_of_both_exes(steps):
                       ('Telepítő verzióadatai', r'dist\installer\BlokiMusic-Setup.exe')):
         run = step(steps, name)['run']
         assert exe in run and 'VersionInfo' in run and 'throw' in run
-        assert "$vi.ProductName -ne 'BlokiMusic'" in run
-        assert "$vi.ProductVersion -ne '${{ steps.ver.outputs.version }}'" in run
+    # PyInstaller writes the program's strings exactly: compare them as they are.
+    run = step(steps, 'Program verzióadatai')['run']
+    assert "$vi.ProductName -ne 'BlokiMusic'" in run
+    assert "$vi.ProductVersion -ne '${{ steps.ver.outputs.version }}'" in run
+    # Inno Setup pads the installer's version strings with spaces ('BlokiMusic      ...'),
+    # so the installer check compares the trimmed values (failed on Windows CI otherwise).
+    run = step(steps, 'Telepítő verzióadatai')['run']
+    assert '$name = "$($vi.ProductName)".Trim()' in run
+    assert '$ver = "$($vi.ProductVersion)".Trim()' in run
+    assert "$name -ne 'BlokiMusic'" in run
+    assert "$ver -ne '${{ steps.ver.outputs.version }}'" in run
     n = names(steps)
     assert n.index('Program építése (PyInstaller)') < n.index('Program verzióadatai') \
         < n.index('Aláíratlan program feltöltése')
