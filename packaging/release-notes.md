@@ -2,7 +2,15 @@
 
 Ha a Windows azt írja, hogy „A Windows megvédte a számítógépet”, kattints a „További információ”, majd a „Futtatás mindenképp” gombra. A program még nem rendelkezik fizetős digitális aláírással.
 
-Újdonságok a 2.1.1 verzióban (javítások a windowsos próba után):
+Újdonságok a 2.2.0 verzióban:
+- **Gyorsabb lejátszási listák:** egy listából több szám töltődik egyszerre, annyi, ahány szabad hely van a sorban. A sorszámok, az album és a mappa ugyanolyan, mint eddig. Ha egy szám nem érhető el, a többi attól még megérkezik, és a sor megmutatja, mi maradt ki.
+- **Gyorsabb egyedi letöltések:** a program nem elemzi kétszer ugyanazt a linket, a YouTube-fájlok pedig több kapcsolaton, darabokban jönnek (Beállítások → Párhuzamos darabok; ha egy oldal emiatt hibát ad, állítsd 1-re).
+- **Szünet és folytatás:** minden letöltés mellett „Szünet” gomb van, a sor tetején pedig „Összes szüneteltetése”. A folytatás onnan indul, ahol a letöltés abbamaradt. A program bezárásáig működik; kilépéskor a félkész letöltések törlődnek.
+- **Állítható sorrend:** a várakozó letöltéseket a sor elején lévő pontoknál fogva húzhatod a helyükre. Jobb gombbal és a nyílbillentyűkkel is megy.
+- Egyszerre legfeljebb 8 letöltés futhat (eddig 5), az alapérték 3 maradt.
+- Átmeneti hiba után az automatikus újrapróbálás nem kezdi elölről a fájlt, hanem folytatja.
+
+A 2.1.1 verzió újdonságai (javítások a windowsos próba után):
 - **Nem marad ki semmi csendben:** ha a mappában már van ugyanilyen nevű fájl, az új mellé kerül „Cím (2)” néven, a régi megmarad. Ugyanez igaz a feliratfájlokra és a borítóképre.
 - **Bandcamp:** a letöltőmotor most böngészőként is tud kapcsolódni, ezért a Bandcamp számai és albumai is letölthetők.
 - **YouTube:** a telepítő hozza a deno nevű JavaScript-futtatót, amire a yt-dlp-nek a YouTube-hoz szüksége van. Vele több formátum érhető el, és ritkább a hiba. A deno nem csatlakozik az internetre, és nem fér hozzá a fájljaidhoz.
