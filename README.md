@@ -116,10 +116,12 @@ Első indításkor magától megnyílik. Később a **Beállítások → Rendsze
 Egy `v*` címke (pl. `v2.0.0`) vagy egy main-ágra érkező push után a GitHub Actions előbb Linuxon lefuttatja a **teljes tesztcsomagot** (`tests.yml`, a GUI-teszteket offscreen Qt-vel). Csak ha ez zöld, egy Windows-gépen:
 
 1. lefuttatja a gyors teszteket;
-2. megépíti a `BlokiMusic.exe`-t (PyInstaller), és lefuttatja az önellenőrzését;
+2. megépíti a `BlokiMusic.exe`-t (PyInstaller, terméknévvel és verzióval a fájl tulajdonságaiban), és lefuttatja az önellenőrzését;
 3. megépíti a `BlokiMusic-Setup.exe`-t (Inno Setup);
 4. **teszteli a telepítőt**: csendes telepítés, eltávolítási bejegyzés, asztali és Start menü parancsikon a helyes céllal, a telepített program önellenőrzése, eltávolítás, majd ugyanez asztali ikon nélkül;
 5. csak ha minden sikeres, létrehozza a GitHub-kiadást a telepítővel.
+
+Ha a SignPath-aláírás be van kapcsolva ([CODE_SIGNING.md](CODE_SIGNING.md)), a program és a telepítő is aláírva kerül a kiadásba: a 2. lépés után a `BlokiMusic.exe`, a 4. után a telepítő megy aláírásra, mindkettőt a karbantartó hagyja jóvá a SignPath felületén.
 
 Helyben: `packaging\build_windows.bat` (a telepítőhöz Inno Setup 6.6+ kell).
 
@@ -155,6 +157,7 @@ Az ikonok és képek egyetlen vektoros forrásból készülnek: `python packagin
 Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).
 
 - Szerepek: szerző, ellenőrző és jóváhagyó: [Akosmarozsan](https://github.com/Akosmarozsan). Minden kiadás aláírását a jóváhagyó kézzel engedélyezi.
+- Aláírt fájlok: `BlokiMusic.exe` (a program) és `BlokiMusic-Setup.exe` (a telepítő). A tanúsítvány a SignPath Foundation nevére szól, ezért a Windows kiadóként őket mutatja.
 - Adatvédelem: a program nem küld adatot más hálózati rendszereknek, csak ha a felhasználó kifejezetten kéri (a megadott linkek letöltése, az FFmpeg letöltése, motorfrissítés).
 - Teljes szabályzat: [CODE_SIGNING.md](CODE_SIGNING.md).
 

@@ -10,7 +10,8 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: write   # GitHub-kiadás
+  actions: read     # a SignPath-akció ezzel olvassa a feltöltött fájlt és a futás adatait
 
 jobs:
   # A teljes tesztcsomag (tests.yml) – a Windows-build és a kiadás csak akkor indul, ha zöld.
@@ -20,7 +21,8 @@ jobs:
   windows:
     needs: tests
     runs-on: windows-latest
-    timeout-minutes: 40
+    # Aláírásnál a két SignPath-jóváhagyásra is vár (kérésenként legfeljebb 60 perc).
+    timeout-minutes: 160
     steps:
       - uses: actions/checkout@v4
 
@@ -32,7 +34,7 @@ jobs:
         run: python -m pip install -r requirements.txt pyinstaller pytest pyyaml
 
       - name: Gyors tesztek Windowson (hálózat nélkül)
-        run: python -m pytest tests/test_sprint1_units.py tests/test_sprint4_settings.py tests/test_sprint6_release.py -q
+        run: python -m pytest tests/test_sprint1_units.py tests/test_sprint4_settings.py tests/test_sprint6_release.py tests/test_sprint9_signing.py -q
 
       - name: Verzió
         id: ver
@@ -44,10 +46,15 @@ jobs:
           }
           "version=$v" >> $env:GITHUB_OUTPUT
 
+      # Terméknév és verzió az exe tulajdonságaiban (a SignPath ezt ellenőrzi aláírás előtt)
+      - name: Verzióadatok az exe-hez
+        run: python packaging\version_info.py build\version_info.txt
+
       - name: Program építése (PyInstaller)
         run: >
           pyinstaller --noconfirm --windowed --name BlokiMusic --paths .
           --icon blokimusic\assets\icon.ico --add-data "blokimusic\assets;blokimusic\assets"
+          --version-file build\version_info.txt
           --collect-submodules yt_dlp --collect-data yt_dlp
           packaging\run_blokimusic.py
 
@@ -58,6 +65,56 @@ jobs:
           $p = Start-Process dist\BlokiMusic\BlokiMusic.exe -ArgumentList '--self-test' -Wait -PassThru
           Get-Content $env:BLOKIMUSIC_SELFTEST_OUT
           if ($p.ExitCode -ne 0) { throw "self-test: $($p.ExitCode)" }
+
+      - name: Program verzióadatai
+        shell: pwsh
+        run: |
+          $vi = (Get-Item dist\BlokiMusic\BlokiMusic.exe).VersionInfo
+          Write-Host "BlokiMusic.exe: $($vi.ProductName) $($vi.ProductVersion)"
+          if ($vi.ProductName -ne 'BlokiMusic' -or $vi.ProductVersion -ne '${{ steps.ver.outputs.version }}') {
+            throw 'BlokiMusic.exe: hibás termékadatok (packaging/version_info.py)'
+          }
+
+      # Kódaláírás a SignPath Foundationnel (CODE_SIGNING.md). Magától bekapcsol, amint a repó
+      # Settings > Secrets and variables > Actions alatt beállítod: SIGNPATH_ORGANIZATION_ID (változó)
+      # és SIGNPATH_API_TOKEN (titok). Addig a kiadás aláíratlan. Kiadásonként két kérés megy
+      # (előbb a program, aztán a telepítő), mindkettőt a SignPath felületén kell jóváhagyni.
+      - name: Aláíratlan program feltöltése
+        id: unsigned-program
+        if: vars.SIGNPATH_ORGANIZATION_ID != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: BlokiMusic-program
+          path: dist/BlokiMusic/BlokiMusic.exe
+
+      - name: Program aláírása (SignPath)
+        if: vars.SIGNPATH_ORGANIZATION_ID != ''
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG || 'mediagrab' }}
+          signing-policy-slug: ${{ vars.SIGNPATH_POLICY_SLUG || 'release-signing' }}
+          github-artifact-id: ${{ steps.unsigned-program.outputs.artifact-id }}
+          parameters: |
+            version: "${{ steps.ver.outputs.version }}"
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 3600
+          output-artifact-directory: dist/signed-program
+
+      # Az aláírt exe kerül a telepítőbe; előtte újra lefut az önellenőrzése.
+      - name: Aláírt program ellenőrzése
+        if: vars.SIGNPATH_ORGANIZATION_ID != ''
+        shell: pwsh
+        run: |
+          $sig = Get-AuthenticodeSignature dist\signed-program\BlokiMusic.exe
+          Write-Host "Aláírás: $($sig.Status) – $($sig.SignerCertificate.Subject)"
+          if ($sig.Status -ne 'Valid') { throw 'Az aláírt program aláírása nem érvényes' }
+          Copy-Item dist\signed-program\BlokiMusic.exe dist\BlokiMusic\BlokiMusic.exe -Force
+          $env:BLOKIMUSIC_SELFTEST_OUT = "$env:RUNNER_TEMP\signed-selftest.txt"
+          $p = Start-Process dist\BlokiMusic\BlokiMusic.exe -ArgumentList '--self-test' -Wait -PassThru
+          Get-Content $env:BLOKIMUSIC_SELFTEST_OUT
+          if ($p.ExitCode -ne 0) { throw "self-test az aláírt programmal: $($p.ExitCode)" }
 
       - name: Inno Setup telepítése
         shell: pwsh
@@ -71,6 +128,15 @@ jobs:
           & $iscc.FullName "/DAppVersion=${{ steps.ver.outputs.version }}" packaging\blokimusic.iss
           if ($LASTEXITCODE) { throw "iscc: $LASTEXITCODE" }
 
+      - name: Telepítő verzióadatai
+        shell: pwsh
+        run: |
+          $vi = (Get-Item dist\installer\BlokiMusic-Setup.exe).VersionInfo
+          Write-Host "BlokiMusic-Setup.exe: $($vi.ProductName) $($vi.ProductVersion)"
+          if ($vi.ProductName -ne 'BlokiMusic' -or $vi.ProductVersion -ne '${{ steps.ver.outputs.version }}') {
+            throw 'BlokiMusic-Setup.exe: hibás termékadatok (packaging/blokimusic.iss)'
+          }
+
       - name: Telepítő tesztje (csendes telepítés, parancsikonok, indítás, eltávolítás)
         shell: pwsh
         run: packaging\test_installer.ps1 -Setup dist\installer\BlokiMusic-Setup.exe
@@ -82,19 +148,20 @@ jobs:
           name: BlokiMusic-Setup
           path: dist/installer/BlokiMusic-Setup.exe
 
-      # Kódaláírás a SignPath Foundationnel (CODE_SIGNING.md). Magától bekapcsol, amint a repó
-      # Settings > Secrets and variables > Actions alatt beállítod: SIGNPATH_ORGANIZATION_ID (változó)
-      # és SIGNPATH_API_TOKEN (titok). Addig a kiadás aláíratlan.
+      # A telepítő aláírása (ugyanaz a SignPath-projekt és -beállítás, mint a programnál)
       - name: Kódaláírás (SignPath)
         if: vars.SIGNPATH_ORGANIZATION_ID != ''
-        uses: signpath/github-action-submit-signing-request@v1
+        uses: signpath/github-action-submit-signing-request@v3
         with:
           api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
           organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
           project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG || 'mediagrab' }}
           signing-policy-slug: ${{ vars.SIGNPATH_POLICY_SLUG || 'release-signing' }}
           github-artifact-id: ${{ steps.unsigned.outputs.artifact-id }}
+          parameters: |
+            version: "${{ steps.ver.outputs.version }}"
           wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 3600
           output-artifact-directory: dist/signed
 
       - name: Aláírás ellenőrzése
