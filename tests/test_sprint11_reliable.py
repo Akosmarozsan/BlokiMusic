@@ -231,3 +231,117 @@ def test_failed_conversion_keeps_the_download(vp9_url, tmp_path, monkeypatch):
     assert 'megmaradt' in str(e.value) and left == ['vp9.webm'] and left[0] in str(e.value)
     probe = ffprobe(str(tmp_path / 'vp9.webm'))
     assert {s['codec_type'] for s in probe['streams']} == {'video', 'audio'}
+
+
+# ---------------------------------------------------------------- US-43 (B4): one automatic retry, "Újra"
+
+import functools  # noqa: E402
+import http.server  # noqa: E402
+import threading  # noqa: E402
+
+from yt_dlp.utils import DownloadError  # noqa: E402
+
+from blokimusic.core.engine import AUTO_RETRIES, friendly_error, is_transient  # noqa: E402
+from blokimusic.core.models import DownloadResult, Status  # noqa: E402
+from blokimusic.core.queue import DownloadQueue  # noqa: E402
+
+
+def _err(text):
+    try:
+        raise DownloadError(text)
+    except DownloadError as e:
+        try:
+            raise BlokiMusicError(friendly_error(e)) from e
+        except BlokiMusicError as wrapped:
+            return wrapped
+
+
+@pytest.mark.parametrize('text, transient', [
+    ('ERROR: unable to download video data: HTTP Error 403: Forbidden', True),
+    ('ERROR: [download] Got error: Connection reset by peer', True),
+    ('ERROR: The read operation timed out', True),
+    ('ERROR: HTTP Error 404: Not Found', False),
+    ('ERROR: [youtube] abc: Private video', False),
+    ('ERROR: Postprocessing: Conversion failed!', False),
+])
+def test_which_errors_get_a_retry(text, transient):
+    assert is_transient(_err(text)) is transient
+
+
+def test_the_403_message_gives_no_impossible_advice():
+    msg = str(_err('ERROR: unable to download video data: HTTP Error 403: Forbidden'))
+    assert '403' in msg and 'motor' not in msg.lower()
+
+
+class _Flaky(http.server.SimpleHTTPRequestHandler):
+    """Answers 403 to the first `fail` requests, like a stream URL that went stale for a moment."""
+    fail = 0
+    seen = 0
+    lock = threading.Lock()
+
+    def log_message(self, *a):
+        pass
+
+    def do_GET(self):
+        with _Flaky.lock:
+            _Flaky.seen += 1
+            bad = _Flaky.seen <= _Flaky.fail
+        if bad:
+            self.send_error(403, 'Forbidden')
+        else:
+            super().do_GET()
+
+    do_HEAD = do_GET
+
+
+@pytest.fixture
+def flaky(media_root):
+    httpd = http.server.ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(_Flaky, directory=media_root))
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    yield f'http://127.0.0.1:{httpd.server_address[1]}'
+    httpd.shutdown()
+
+
+@needs_ffmpeg
+def test_a_passing_403_is_retried_once(flaky, tmp_path):
+    _Flaky.fail, _Flaky.seen = 1, 0
+    seen = []
+    res = Engine().download(_req(f'{flaky}/clip.mp4', tmp_path), seen.append)
+    assert os.path.isfile(res.files[0])
+    assert any(p.retry == 1 and p.message == 'Újrapróbálás…' for p in seen)
+    assert seen[-1].status is Status.DONE and _no_staging_left(tmp_path)
+
+
+@needs_ffmpeg
+def test_a_lasting_403_stops_after_the_retry(flaky, tmp_path):
+    _Flaky.fail, _Flaky.seen = 10_000, 0
+    seen = []
+    with pytest.raises(BlokiMusicError) as e:
+        Engine().download(_req(f'{flaky}/clip.mp4', tmp_path), seen.append)
+    assert '403' in str(e.value)
+    assert max(p.retry for p in seen) == AUTO_RETRIES == 1
+    assert os.listdir(tmp_path) == []
+
+
+class _FailsOnce(Engine):
+    def __init__(self):
+        super().__init__()
+        self.calls = 0
+
+    def download(self, req, on_progress=None, cancel=None, on_file=None):
+        self.calls += 1
+        if self.calls == 1:
+            raise BlokiMusicError('A szerver megtagadta a hozzáférést (403).')
+        return DownloadResult([os.path.join(req.output_dir, 'kesz.mp4')], 'Kész')
+
+
+def test_queue_retry_runs_a_failed_task_again(tmp_path):
+    eng = _FailsOnce()
+    q = DownloadQueue(eng, max_parallel=1)
+    task = q.add(_req('https://example.com/v', tmp_path), 'Videó')
+    assert q.wait(10) and task.status is Status.ERROR and '403' in task.error
+    assert q.retry(task.id) is True
+    assert q.wait(10) and task.status is Status.DONE and task.error == ''
+    assert task.files and eng.calls == 2
+    assert q.retry(task.id) is False             # only failed or cancelled tasks
+    assert q.retry(12345) is False

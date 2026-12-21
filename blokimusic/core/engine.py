@@ -42,7 +42,8 @@ _FRIENDLY = [
     ('Sign in to confirm your age', 'Korhatáros tartalom: a Beállításokban válassz böngészőt a sütikhez.'),
     ('Sign in', 'Bejelentkezés szükséges: a Beállításokban válassz böngészőt a sütikhez.'),
     ('HTTP Error 404', 'A tartalom nem található (404).'),
-    ('HTTP Error 403', 'A szerver megtagadta a hozzáférést (403). Próbáld frissíteni a motort.'),
+    # no 'update the engine' advice: the installed .exe cannot do that yet (B5, US-42)
+    ('HTTP Error 403', 'A szerver megtagadta a hozzáférést (403), újrapróbálás után is. Próbáld újra kicsit később.'),
     ('ffmpeg not found', 'Az FFmpeg nem található. Telepítsd: winget install ffmpeg'),
     ('ffprobe and ffmpeg not found', 'Az FFmpeg nem található. Telepítsd: winget install ffmpeg'),
     ('Requested format is not available', 'A kért formátum nem érhető el ennél a tartalomnál.'),
@@ -50,6 +51,24 @@ _FRIENDLY = [
     ('Conversion failed', 'Az átalakítás nem sikerült.'),
     ('Unable to download', 'A letöltés nem sikerült (hálózati hiba).'),
 ]
+
+
+# US-43 (B4): errors that are often gone a moment later (YouTube's 403 on a stream URL that went stale,
+# a dropped connection). One automatic retry runs the whole download again, with a fresh analysis.
+AUTO_RETRIES = 1
+_TRANSIENT = ('http error 403', 'http error 429', 'http error 500', 'http error 502', 'http error 503',
+              'http error 504', 'timed out', 'connection reset', 'connection aborted', 'remote end closed',
+              'incompleteread', 'unable to download', 'got error')
+
+
+def is_transient(exc: BaseException) -> bool:
+    """True for download errors worth one more try (never for a failed conversion)."""
+    chain, e = [], exc
+    while e is not None and len(chain) < 5:
+        chain.append(str(e).lower())
+        e = e.__cause__ or e.__context__
+    text = ' | '.join(chain)
+    return 'postprocessing' not in text and any(t in text for t in _TRANSIENT)
 
 
 def friendly_error(exc: BaseException) -> str:
@@ -169,6 +188,18 @@ class Engine:
                  cancel: threading.Event | None = None, on_file: FileCb | None = None) -> DownloadResult:
         cancel = cancel or threading.Event()
         emit = on_progress or (lambda p: None)
+        attempt = 0
+        while True:
+            try:
+                return self._download_once(req, emit, cancel, on_file, attempt)
+            except BlokiMusicError as e:
+                if attempt >= AUTO_RETRIES or cancel.is_set() or not is_transient(e):
+                    raise
+                attempt += 1
+                emit(Progress(Status.DOWNLOADING, 0.0, message='Újrapróbálás…', retry=attempt))
+
+    def _download_once(self, req: DownloadRequest, emit: ProgressCb, cancel: threading.Event,
+                       on_file: FileCb | None, attempt: int) -> DownloadResult:
         os.makedirs(req.output_dir, exist_ok=True)
         temp_dir = tempfile.mkdtemp(prefix='.blokimusic-', dir=req.output_dir)
         staging = os.path.join(temp_dir, 'kesz')
@@ -193,17 +224,17 @@ class Engine:
                 else:
                     pct = 0.0
                 emit(Progress(Status.DOWNLOADING, min(pct, 100.0), d.get('speed'), d.get('eta'),
-                              playlist_index=state['index'], playlist_count=state['count']))
+                              playlist_index=state['index'], playlist_count=state['count'], retry=attempt))
             elif d['status'] == 'finished':
                 emit(Progress(Status.PROCESSING, 100.0, playlist_index=state['index'],
-                              playlist_count=state['count']))
+                              playlist_count=state['count'], retry=attempt))
 
         def pp_hook(d: dict[str, Any]) -> None:
             if cancel.is_set():
                 raise DownloadCancelled('cancelled')
             if d.get('status') == 'started':
                 emit(Progress(Status.PROCESSING, 100.0, message=d.get('postprocessor', ''),
-                              playlist_index=state['index'], playlist_count=state['count']))
+                              playlist_index=state['index'], playlist_count=state['count'], retry=attempt))
 
         logger = _QuietLogger()
         opts = self._base() | build_ydl_opts(req, temp_dir, hook, pp_hook, logger)

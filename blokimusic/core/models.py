@@ -108,6 +108,7 @@ class Progress:
     message: str = ''
     playlist_index: int | None = None
     playlist_count: int | None = None
+    retry: int = 0                  # US-43: which automatic retry this is (0 = the first try)
 
 
 @dataclass

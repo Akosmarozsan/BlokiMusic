@@ -28,6 +28,7 @@ class Task:
     files: list[str] = field(default_factory=list)
     playlist_index: int | None = None
     playlist_count: int | None = None
+    retry: int = 0                  # automatic retries so far (US-43)
     created: float = field(default_factory=time.time)
     cancel_event: threading.Event = field(default_factory=threading.Event, repr=False)
 
@@ -84,6 +85,20 @@ class DownloadQueue:
                 self._on_update(task)
                 self._idle.notify_all()
 
+    def retry(self, task_id: int) -> bool:
+        """US-43: puts a failed or cancelled task back in the queue, same settings, same row."""
+        with self._lock:
+            task = self._find(task_id)
+            if not task or task.status not in (Status.ERROR, Status.CANCELLED):
+                return False
+            task.status, task.error, task.files = Status.QUEUED, '', []
+            task.percent, task.speed, task.eta, task.retry = 0.0, None, None, 0
+            task.playlist_index = task.playlist_count = None
+            task.cancel_event = threading.Event()
+        self._on_update(task)
+        self._pump()
+        return True
+
     def cancel_all(self) -> None:
         for t in self.tasks:
             self.cancel(t.id)
@@ -123,6 +138,7 @@ class DownloadQueue:
             return
         task.status = p.status if p.status is not Status.DONE else task.status
         task.percent, task.speed, task.eta = p.percent, p.speed, p.eta
+        task.retry = p.retry
         if p.playlist_index:
             task.playlist_index, task.playlist_count = p.playlist_index, p.playlist_count
         self._on_update(task)
