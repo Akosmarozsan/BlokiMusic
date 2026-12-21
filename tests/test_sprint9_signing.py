@@ -90,12 +90,13 @@ def test_pyinstaller_reads_the_version_file(tmp_path, monkeypatch):
 
 def test_version_file_command_line(tmp_path):
     out = tmp_path / 'a' / 'b' / 'version_info.txt'
-    r = subprocess.run([sys.executable, os.path.join(ROOT, 'packaging', 'version_info.py'), str(out)],
-                       capture_output=True, text=True, encoding='utf-8')
+    script = os.path.join(ROOT, 'packaging', 'version_info.py')
+    # Windows writes a pipe in the ANSI code page (cp1252) unless told otherwise
+    env = {**os.environ, 'PYTHONIOENCODING': 'utf-8'}
+    r = subprocess.run([sys.executable, script, str(out)], capture_output=True, encoding='utf-8', env=env)
     assert r.returncode == 0, r.stderr
     assert out.read_text(encoding='utf-8') == version_info.render()
-    r = subprocess.run([sys.executable, os.path.join(ROOT, 'packaging', 'version_info.py')],
-                       capture_output=True, text=True, encoding='utf-8')
+    r = subprocess.run([sys.executable, script], capture_output=True, encoding='utf-8', env=env)
     assert r.returncode == 2 and 'Használat' in r.stderr
 
 
