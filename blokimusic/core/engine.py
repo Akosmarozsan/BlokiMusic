@@ -11,8 +11,9 @@ import yt_dlp
 from yt_dlp.postprocessor.common import PostProcessor
 from yt_dlp.utils import DownloadCancelled, DownloadError
 
+from .files import move_into_place
 from .info import parse_info
-from .models import DownloadRequest, DownloadResult, MediaInfo, Progress, Status
+from .models import DownloadRequest, DownloadResult, MediaInfo, Mode, Progress, Status
 from .options import build_ydl_opts
 from .postprocess import finish_file
 from .subtitles import SUB_EXTS
@@ -71,23 +72,44 @@ class _QuietLogger:
 
 
 class _FinalFilePP(PostProcessor):
-    """Runs after yt-dlp moved the finished file into the output folder."""
+    """Runs after yt-dlp moved the finished file into the staging folder.
+
+    yt-dlp writes into a staging folder inside the temp folder, never straight into the download folder:
+    there it would take a file with the same name for this download and skip it (US-44, B1). Here the music
+    gets its tags and cover first, then the file (with its subtitle files and cover JPG) moves into the
+    download folder, under a free name ('Cím (2).mp4' when 'Cím.mp4' is taken).
+    """
 
     def __init__(self, downloader, req: DownloadRequest, collected: list[str],
-                 on_file: FileCb | None, cancel: threading.Event):
+                 on_file: FileCb | None, cancel: threading.Event, staging: str, output_dir: str):
         super().__init__(downloader)
         self._req, self._collected, self._on_file, self._cancel = req, collected, on_file, cancel
+        self._staging, self._output_dir = staging, output_dir
 
     def run(self, info):
         if self._cancel.is_set():
             raise DownloadCancelled('cancelled')
         path = info.get('filepath')
-        if path and os.path.exists(path):
-            if self._on_file:
-                self._on_file(path, info, self._req)
-            self._collected.append(path)
-            if self._req.subtitle_file:
-                self._collected.extend(p for p in subtitle_files(info, path) if p not in self._collected)
+        if not (path and os.path.exists(path)):
+            return [], info
+        if self._on_file:
+            self._on_file(path, info, self._req)
+        subs = subtitle_files(info, path) if self._req.subtitle_file else []
+        cover_jpg = os.path.splitext(path)[0] + '.jpg'
+        covers = [cover_jpg] if (self._req.mode is Mode.AUDIO and self._req.save_cover_jpg
+                                 and os.path.isfile(cover_jpg)) else []
+        try:
+            rel = os.path.relpath(path, self._staging)
+        except ValueError:                      # another drive on Windows: not ours to move
+            rel = os.pardir
+        if rel.startswith(os.pardir):
+            final, moved = path, subs + covers
+        else:
+            final, moved = move_into_place(path, subs + covers, os.path.join(self._output_dir, rel))
+        info['filepath'] = final
+        self._collected.append(final)
+        # the result lists the media and its subtitle files (the cover JPG stays out, as before)
+        self._collected.extend(p for p in moved[:len(subs)] if p not in self._collected)
         return [], info
 
 
@@ -142,6 +164,7 @@ class Engine:
         emit = on_progress or (lambda p: None)
         os.makedirs(req.output_dir, exist_ok=True)
         temp_dir = tempfile.mkdtemp(prefix='.blokimusic-', dir=req.output_dir)
+        staging = os.path.join(temp_dir, 'kesz')
         collected: list[str] = []
         state = {'index': None, 'count': None}
 
@@ -177,9 +200,11 @@ class Engine:
 
         logger = _QuietLogger()
         opts = self._base() | build_ydl_opts(req, temp_dir, hook, pp_hook, logger)
+        opts['paths'] = {**opts['paths'], 'home': staging}
         try:
             with yt_dlp.YoutubeDL(opts) as ydl:
-                ydl.add_post_processor(_FinalFilePP(ydl, req, collected, on_file or finish_file, cancel),
+                ydl.add_post_processor(_FinalFilePP(ydl, req, collected, on_file or finish_file, cancel,
+                                                    staging, os.path.abspath(req.output_dir)),
                                        when='after_move')
                 info = ydl.extract_info(req.url, download=True)
             if cancel.is_set():
