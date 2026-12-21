@@ -58,6 +58,11 @@ jobs:
           --collect-submodules yt_dlp --collect-data yt_dlp
           packaging\run_blokimusic.py
 
+      # US-41: deno (JavaScript-futtató a YouTube-hoz) a program mellé: rögzített verzió, SHA-256, MIT-licenc.
+      # Harmadik féltől származik, ezért nem kerül az aláírási kérésbe (az csak BlokiMusic.exe).
+      - name: Deno a program mellé
+        run: python packaging\get_deno.py dist\BlokiMusic\deno
+
       - name: Program önellenőrzése
         shell: pwsh
         run: |

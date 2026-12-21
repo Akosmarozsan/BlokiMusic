@@ -29,6 +29,7 @@ function Uninstall($exe) {
     # the uninstaller hands over to a temp copy, so wait until the files are really gone
     for ($i = 0; $i -lt 60 -and ((Test-Path $exe) -or (Test-Path $RegKey)); $i++) { Start-Sleep 1 }
     if (Test-Path $exe) { Fail 'az exe az eltavolitas utan is megmaradt' }
+    if (Test-Path (Join-Path (Split-Path $exe) 'deno\deno.exe')) { Fail 'a deno az eltavolitas utan is megmaradt' }
     if (Test-Path $RegKey) { Fail 'az eltavolitasi bejegyzes megmaradt' }
     if (Test-Path $StartMenu) { Fail 'a Start menu parancsikon megmaradt' }
     if (Test-Path $Desktop) { Fail 'az asztali parancsikon megmaradt' }
@@ -49,6 +50,12 @@ $env:BLOKIMUSIC_SELFTEST_OUT = $out
 $p = Start-Process $exe -ArgumentList '--self-test' -Wait -PassThru
 if (Test-Path $out) { Get-Content $out }
 if ($p.ExitCode -ne 0) { Fail "self-test kilepesi kod: $($p.ExitCode)" }
+# US-41: deno (JavaScript-futtato a YouTube-hoz) a program mellett, a licencevel
+$denoDir = Join-Path (Split-Path $exe) 'deno'
+foreach ($f in 'deno.exe', 'LICENSE.md') {
+    if (-not (Test-Path (Join-Path $denoDir $f))) { Fail "hianyzik: deno\$f" }
+}
+if ((Get-Content $out -Raw) -notmatch 'js deno \d') { Fail 'a program nem latja a denot' }
 
 Step '3. eltavolitas'
 Uninstall $exe

@@ -29,7 +29,8 @@ def self_test() -> int:
     ok = not app_icon().isNull() and win.stack.count() == 4
     # US-41: the engine must be complete in the .exe too (Bandcamp needs curl_cffi, YouTube yt-dlp-ejs)
     feats = engine_features()
-    engine_ok = feats['impersonate'] > 0 and feats['ejs']
+    # ...and the installed program carries deno, the JavaScript runtime YouTube needs (US-41)
+    engine_ok = feats['impersonate'] > 0 and feats['ejs'] and (feats['deno'] or not getattr(sys, 'frozen', False))
     # the user's real settings, read the way a normal start reads them (an update from an older name
     # moves its folder here once); the update test of the installer checks this line
     settings, history = Settings.load(), History()
