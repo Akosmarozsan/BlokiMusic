@@ -1,4 +1,6 @@
-"""Download queue: runs up to N downloads in parallel threads, reports every change."""
+"""Download queue: runs up to N downloads in parallel threads, in the order of the list, reports every
+change. A download can be paused and continued (US-53), a waiting one can be moved (US-54); a playlist may
+use the free places for more of its items at once (US-51)."""
 from __future__ import annotations
 
 import itertools
@@ -10,9 +12,13 @@ from typing import Callable
 from yt_dlp.utils import DownloadCancelled
 
 from .engine import Engine, BlokiMusicError, friendly_error
+from .job import DownloadPaused, Job
 from .models import DownloadRequest, Progress, Status
 
 _ids = itertools.count(1)
+
+MAX_PARALLEL = 8
+UPDATE_EVERY = 0.1      # s: a running row is redrawn at most this often
 
 
 @dataclass
@@ -28,13 +34,27 @@ class Task:
     files: list[str] = field(default_factory=list)
     playlist_index: int | None = None
     playlist_count: int | None = None
+    playlist_done: int = 0          # finished items of a playlist
+    playlist_active: int = 0        # items of a playlist downloading right now
+    skipped: list[tuple[str, str]] = field(default_factory=list)   # playlist items left out: (title, why)
     retry: int = 0                  # automatic retries so far (US-43)
     created: float = field(default_factory=time.time)
     cancel_event: threading.Event = field(default_factory=threading.Event, repr=False)
+    job: Job = field(default_factory=Job, repr=False)
+    updated: float = field(default=0.0, repr=False)
 
     @property
     def finished(self) -> bool:
         return self.status in (Status.DONE, Status.ERROR, Status.CANCELLED)
+
+    @property
+    def running(self) -> bool:
+        return self.status in (Status.DOWNLOADING, Status.PROCESSING)
+
+    @property
+    def pausing(self) -> bool:
+        """Asked to pause, but still busy with the last bit (or with a conversion, which is finished)."""
+        return self.running and self.job.pause.is_set()
 
 
 UpdateCb = Callable[[Task], None]
@@ -63,7 +83,7 @@ class DownloadQueue:
 
     def set_max_parallel(self, n: int) -> None:
         with self._lock:
-            self._max = max(1, min(10, int(n)))
+            self._max = max(1, min(MAX_PARALLEL, int(n)))
         self._pump()
 
     def add(self, request: DownloadRequest, title: str = '') -> Task:
@@ -80,10 +100,60 @@ class DownloadQueue:
             if not task or task.finished:
                 return
             task.cancel_event.set()
+            if task.running:
+                return                          # its thread stops at the next progress report
+            task.status = Status.CANCELLED
+            task.percent, task.speed, task.eta = 0.0, None, None
+            self._idle.notify_all()
+        task.job.discard()                      # a paused download has files already
+        task.job.remove_files()
+        self._on_update(task)
+
+    # ---- pause and order
+    def pause(self, task_id: int) -> bool:
+        """US-53: stops a waiting or running download; what it has so far stays."""
+        with self._lock:
+            task = self._find(task_id)
+            if not task or task.finished or task.status is Status.PAUSED or task.job.pause.is_set():
+                return False
+            task.job.pause.set()
             if task.status is Status.QUEUED:
-                task.status = Status.CANCELLED
-                self._on_update(task)
+                task.status = Status.PAUSED
                 self._idle.notify_all()
+        self._on_update(task)
+        return True
+
+    def resume(self, task_id: int) -> bool:
+        """Continues a paused download when its turn comes (its place in the list did not change)."""
+        with self._lock:
+            task = self._find(task_id)
+            if not task or task.finished or not task.job.pause.is_set():
+                return False
+            task.job.pause.clear()
+            if task.status is Status.PAUSED:    # else it has not stopped yet and simply goes on
+                task.status = Status.QUEUED
+        self._on_update(task)
+        self._pump()
+        return True
+
+    def pause_all(self) -> None:
+        for t in reversed(self.tasks):          # the waiting ones first, so none of them starts meanwhile
+            self.pause(t.id)
+
+    def resume_all(self) -> None:
+        for t in self.tasks:
+            self.resume(t.id)
+
+    def move(self, task_id: int, before_id: int | None) -> bool:
+        """US-54: puts a task in front of another one, or to the end (None)."""
+        with self._lock:
+            task, before = self._find(task_id), self._find(before_id) if before_id is not None else None
+            if not task or task is before or (before_id is not None and not before):
+                return False
+            old = list(self._tasks)
+            self._tasks.remove(task)
+            self._tasks.insert(self._tasks.index(before) if before else len(self._tasks), task)
+            return self._tasks != old
 
     def retry(self, task_id: int) -> bool:
         """US-43: puts a failed or cancelled task back in the queue, same settings, same row."""
@@ -94,7 +164,9 @@ class DownloadQueue:
             task.status, task.error, task.files = Status.QUEUED, '', []
             task.percent, task.speed, task.eta, task.retry = 0.0, None, None, 0
             task.playlist_index = task.playlist_count = None
-            task.cancel_event = threading.Event()
+            task.playlist_done = task.playlist_active = 0
+            task.skipped = []
+            task.cancel_event, task.job = threading.Event(), Job()
         self._on_update(task)
         self._pump()
         return True
@@ -108,24 +180,44 @@ class DownloadQueue:
             self._tasks = [t for t in self._tasks if not t.finished]
 
     def wait(self, timeout: float | None = None) -> bool:
-        """Block until every task finished (used by tests and on app exit)."""
+        """Block until every task finished or is paused (used by tests and on app exit)."""
         end = None if timeout is None else time.time() + timeout
         with self._lock:
-            while any(not t.finished for t in self._tasks):
+            while any(not t.finished and t.status is not Status.PAUSED for t in self._tasks):
                 left = None if end is None else end - time.time()
                 if left is not None and left <= 0:
                     return False
                 self._idle.wait(left if left is not None else 0.5)
         return True
 
+    # ---- free places for the items of a playlist (job.Slots) --------------------------
+    def borrow(self) -> bool:
+        with self._lock:
+            if self._running >= self._max or self._waiting():
+                return False
+            self._running += 1
+            return True
+
+    def give_back(self) -> None:
+        with self._lock:
+            self._running -= 1
+        self._pump()
+
+    def wanted(self) -> bool:
+        with self._lock:
+            return self._running > self._max or self._waiting() is not None
+
     # ---- internals --------------------------------------------------------------
+    def _waiting(self) -> Task | None:
+        return next((t for t in self._tasks if t.status is Status.QUEUED), None)
+
     def _find(self, task_id: int) -> Task | None:
         return next((t for t in self._tasks if t.id == task_id), None)
 
     def _pump(self) -> None:
         with self._lock:
             while self._running < self._max:
-                task = next((t for t in self._tasks if t.status is Status.QUEUED), None)
+                task = self._waiting()
                 if task is None:
                     return
                 task.status = Status.DOWNLOADING
@@ -134,30 +226,55 @@ class DownloadQueue:
                                  name=f'blokimusic-{task.id}').start()
 
     def _progress(self, task: Task, p: Progress) -> None:
-        if task.cancel_event.is_set() and p.status is not Status.CANCELLED:
-            return
-        task.status = p.status if p.status is not Status.DONE else task.status
+        if task.cancel_event.is_set() or p.status in (Status.DONE, Status.CANCELLED, Status.PAUSED):
+            return                              # _run sets the end of a task
+        now = time.monotonic()
+        same = (task.status, task.retry, task.playlist_done, task.playlist_active) == (
+            p.status, p.retry, p.playlist_done, p.playlist_active)
+        task.status = p.status
         task.percent, task.speed, task.eta = p.percent, p.speed, p.eta
         task.retry = p.retry
         if p.playlist_index:
             task.playlist_index, task.playlist_count = p.playlist_index, p.playlist_count
+        task.playlist_done, task.playlist_active = p.playlist_done, p.playlist_active
+        if same and now - task.updated < UPDATE_EVERY:
+            return
+        task.updated = now
         self._on_update(task)
 
     def _run(self, task: Task) -> None:
         self._on_update(task)
+        task.job.slots = self
+        status, percent = Status.ERROR, None
         try:
-            res = self.engine.download(task.request, lambda p: self._progress(task, p), task.cancel_event)
-            task.files = res.files
-            task.status, task.percent, task.speed, task.eta = Status.DONE, 100.0, None, None
+            res = self.engine.download(task.request, lambda p: self._progress(task, p), task.cancel_event,
+                                       job=task.job)
+            task.files, task.skipped = res.files, res.failed
+            status, percent = Status.DONE, 100.0
+        except DownloadPaused:
+            status = Status.PAUSED
         except DownloadCancelled:
-            task.status, task.speed, task.eta = Status.CANCELLED, None, None
+            status = Status.CANCELLED
         except BlokiMusicError as e:
-            task.status, task.error = Status.ERROR, str(e)
+            task.error = str(e)
         except Exception as e:  # never let a worker thread die silently
-            task.status, task.error = Status.ERROR, friendly_error(e)
-        finally:
-            with self._lock:
-                self._running -= 1
-                self._idle.notify_all()
-            self._on_update(task)
-            self._pump()
+            task.error = friendly_error(e)
+        with self._lock:
+            if status is Status.PAUSED:
+                if task.cancel_event.is_set():
+                    status = Status.CANCELLED   # cancelled while it was stopping
+                elif not task.job.pause.is_set():
+                    status = Status.QUEUED      # continued while it was stopping
+            task.speed = task.eta = None
+            task.playlist_active = 0
+            if percent is not None:
+                task.percent = percent
+        if status is Status.CANCELLED:
+            task.job.discard()
+            task.job.remove_files()
+        with self._lock:
+            task.status = status
+            self._running -= 1
+            self._idle.notify_all()
+        self._on_update(task)
+        self._pump()

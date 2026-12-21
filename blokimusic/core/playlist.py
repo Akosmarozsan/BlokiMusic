@@ -1,0 +1,152 @@
+"""Parallel download of a playlist's items (US-51). The Engine gives the pieces, this module the order."""
+from __future__ import annotations
+
+import threading
+import time
+from collections import deque
+from collections.abc import Callable
+from dataclasses import dataclass
+from typing import Any
+
+from .models import Progress, Status
+
+ProgressCb = Callable[[Progress], None]
+
+
+@dataclass
+class Item:
+    index: int              # 1-based position in the whole list (the number in the file name)
+    order: int              # 1-based position among the chosen items
+    entry: dict[str, Any]
+
+    @property
+    def title(self) -> str:
+        return str(self.entry.get('title') or self.entry.get('id') or f'{self.index}. elem')
+
+
+def is_playlist(info: dict[str, Any] | None) -> bool:
+    return bool(info) and info.get('_type') in ('playlist', 'multi_video')
+
+
+def playlist_items(info: dict[str, Any], wanted: list[int] | None = None) -> list[Item]:
+    """The items of an analysed playlist, only the `wanted` positions when given."""
+    entries = list(info.get('entries') or [])
+    positions = info.get('requested_entries') or range(1, len(entries) + 1)
+    pairs = [(i, e) for i, e in zip(positions, entries) if e and (not wanted or i in set(wanted))]
+    return [Item(i, n, e) for n, (i, e) in enumerate(pairs, start=1)]
+
+
+def playlist_fields(info: dict[str, Any], item: Item, total: int) -> dict[str, Any]:
+    """What yt-dlp tells an item about its playlist: file name, album tag and track number use it."""
+    return {
+        'playlist': info.get('title') or info.get('id'),
+        'playlist_id': info.get('id'),
+        'playlist_title': info.get('title'),
+        'playlist_uploader': info.get('uploader'),
+        'playlist_uploader_id': info.get('uploader_id'),
+        'playlist_channel': info.get('channel'),
+        'playlist_channel_id': info.get('channel_id'),
+        'playlist_webpage_url': info.get('webpage_url'),
+        'playlist_count': info.get('playlist_count'),
+        'playlist_index': item.index,
+        'playlist_autonumber': item.order,
+        'n_entries': total,
+    }
+
+
+class ListProgress:
+    """Adds up the progress of the items that download side by side into one row."""
+
+    def __init__(self, total: int, done: int, retry: int, emit: ProgressCb):
+        self.total, self.retry, self._emit = max(1, total), retry, emit
+        self._lock = threading.Lock()
+        self._active: dict[int, Progress] = {}
+        self._done = done
+        self._order = done                       # the furthest item started, "4/12"
+        self._start = (time.monotonic(), 100.0 * done / self.total)
+
+    def item(self, order: int, p: Progress) -> None:
+        with self._lock:
+            old = self._active.get(order)
+            if old:                              # a video's sound starts from 0% again: do not step back
+                p.percent = max(p.percent, old.percent)
+            self._active[order] = p
+            self._order = max(self._order, order)
+            out = self._sum()
+        self._emit(out)
+
+    def finished(self, order: int) -> None:
+        with self._lock:
+            self._active.pop(order, None)
+            self._done += 1
+            out = self._sum()
+        self._emit(out)
+
+    def dropped(self, order: int) -> None:
+        with self._lock:
+            self._active.pop(order, None)
+
+    def _sum(self) -> Progress:
+        parts = list(self._active.values())
+        percent = min(100.0, (100.0 * self._done + sum(p.percent for p in parts)) / self.total)
+        loading = [p for p in parts if p.status is Status.DOWNLOADING]
+        t0, p0 = self._start
+        spent, gained = time.monotonic() - t0, percent - p0
+        eta = int(spent * (100.0 - percent) / gained) if gained >= 1 and spent > 1 else None
+        return Progress(Status.DOWNLOADING if loading or not parts else Status.PROCESSING, percent,
+                        sum(p.speed or 0 for p in loading) or None, eta,
+                        playlist_index=self._order, playlist_count=self.total, playlist_done=self._done,
+                        playlist_active=len(parts), retry=self.retry)
+
+
+def run_items(items: list[Item], worker: Callable[[Callable[[], Item | None]], None], slots=None,
+              stop: Callable[[], bool] = lambda: False) -> None:
+    """Runs `worker(next_item)` in one thread, and in more while `slots` lends free places.
+
+    A worker calls next_item() until it gives None. Every worker but the last one gives a place back
+    when it ends (the first place is the playlist's own). Returns when all workers ended; the first
+    unexpected error of a worker is raised here.
+    """
+    todo = deque(items)
+    changed = threading.Condition()
+    running = leaving = 0
+    errors: list[BaseException] = []
+
+    def next_item() -> Item | None:
+        nonlocal leaving
+        with changed:
+            if not todo or stop() or errors:
+                return None
+            if slots and running - leaving > 1 and slots.wanted():
+                leaving += 1                     # somebody waits in the queue: one worker makes room
+                return None
+            return todo.popleft()
+
+    def work() -> None:
+        nonlocal running, leaving
+        try:
+            worker(next_item)
+        except BaseException as e:
+            errors.append(e)
+        with changed:
+            running -= 1
+            leaving = max(0, leaving - 1)
+            others = running > 0
+            changed.notify_all()
+        if others:
+            slots.give_back()
+
+    def start() -> None:
+        nonlocal running
+        running += 1
+        threading.Thread(target=work, daemon=True, name='blokimusic-item').start()
+
+    with changed:
+        start()
+        while running:
+            while slots and running and todo and not stop() and not errors and slots.borrow():
+                start()
+                changed.wait(0.05)               # let it take its item before asking for more
+            changed.wait(0.3)
+    if errors:
+        raise errors[0]

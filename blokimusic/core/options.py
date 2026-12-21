@@ -105,7 +105,10 @@ def build_ydl_opts(
     progress_hook: Callable[[dict], None] | None = None,
     pp_hook: Callable[[dict], None] | None = None,
     logger: Any = None,
+    careful: bool = False,
 ) -> dict[str, Any]:
+    """`careful`: the second try after an error, over one connection."""
+    pieces = 1 if careful else max(1, int(req.concurrent_fragments))
     want_thumb = req.mode is Mode.AUDIO or (
         req.embed_thumbnail and VIDEO_FORMATS[req.video_format].embeds_thumbnail)
     want_subs = any(subtitle_plan(req))
@@ -128,7 +131,7 @@ def build_ydl_opts(
         'extractor_retries': 3,
         'file_access_retries': 5,
         'socket_timeout': 30,
-        'concurrent_fragment_downloads': max(1, int(req.concurrent_fragments)),
+        'concurrent_fragment_downloads': pieces,
         'continuedl': True,
         'overwrites': False,
         'windowsfilenames': True,

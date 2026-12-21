@@ -1,11 +1,11 @@
-"""yt-dlp wrapper: fetch info, download one request with progress and cancel support."""
+"""yt-dlp wrapper: fetch info, download one request with progress, pause and cancel support."""
 from __future__ import annotations
 
 import os
 import re
 import shutil
-import tempfile
 import threading
+import time
 from typing import Any, Callable
 
 import yt_dlp
@@ -13,10 +13,13 @@ from yt_dlp.postprocessor.common import PostProcessor
 from yt_dlp.utils import DownloadCancelled, DownloadError
 
 from .files import move_into_place
+from .fragments import PiecesPP
 from .info import parse_info
+from .job import DownloadPaused, Job, release
 from . import movpp  # noqa: F401  (registers the MOV step with yt-dlp before any download)
 from .models import DownloadRequest, DownloadResult, MediaInfo, Mode, Progress, Status
 from .options import build_ydl_opts
+from .playlist import Item, ListProgress, is_playlist, playlist_fields, playlist_items, run_items
 from .postprocess import finish_file
 from .subtitles import SUB_EXTS
 from .system import find_deno, find_ffmpeg, js_runtimes
@@ -71,6 +74,11 @@ def is_transient(exc: BaseException) -> bool:
     return 'postprocessing' not in text and any(t in text for t in _TRANSIENT)
 
 
+def _before_processing(exc: BaseException) -> bool:
+    """False when the download itself was fine and only the conversion failed: no use downloading again."""
+    return 'postprocessing' not in str(exc.__cause__ or exc).lower()
+
+
 def friendly_error(exc: BaseException) -> str:
     msg = str(exc)
     for needle, text in _FRIENDLY:
@@ -106,11 +114,11 @@ class _FinalFilePP(PostProcessor):
     download folder, under a free name ('Cím (2).mp4' when 'Cím.mp4' is taken).
     """
 
-    def __init__(self, downloader, req: DownloadRequest, collected: list[str],
-                 on_file: FileCb | None, cancel: threading.Event, staging: str, output_dir: str):
+    def __init__(self, downloader, req: DownloadRequest, on_file: FileCb, cancel: threading.Event):
         super().__init__(downloader)
-        self._req, self._collected, self._on_file, self._cancel = req, collected, on_file, cancel
-        self._staging, self._output_dir = staging, output_dir
+        self._req, self._on_file, self._cancel = req, on_file, cancel
+        self.staging = ''                       # set for each item by _Downloader
+        self.collected: list[str] = []
 
     def run(self, info):
         if self._cancel.is_set():
@@ -118,24 +126,24 @@ class _FinalFilePP(PostProcessor):
         path = info.get('filepath')
         if not (path and os.path.exists(path)):
             return [], info
-        if self._on_file:
-            self._on_file(path, info, self._req)
+        self._on_file(path, info, self._req)
         subs = subtitle_files(info, path) if self._req.subtitle_file else []
         cover_jpg = os.path.splitext(path)[0] + '.jpg'
         covers = [cover_jpg] if (self._req.mode is Mode.AUDIO and self._req.save_cover_jpg
                                  and os.path.isfile(cover_jpg)) else []
         try:
-            rel = os.path.relpath(path, self._staging)
+            rel = os.path.relpath(path, self.staging)
         except ValueError:                      # another drive on Windows: not ours to move
             rel = os.pardir
         if rel.startswith(os.pardir):
             final, moved = path, subs + covers
         else:
-            final, moved = move_into_place(path, subs + covers, os.path.join(self._output_dir, rel))
+            final, moved = move_into_place(path, subs + covers,
+                                           os.path.join(os.path.abspath(self._req.output_dir), rel))
         info['filepath'] = final
-        self._collected.append(final)
+        self.collected.append(final)
         # the result lists the media and its subtitle files (the cover JPG stays out, as before)
-        self._collected.extend(p for p in moved[:len(subs)] if p not in self._collected)
+        self.collected.extend(p for p in moved[:len(subs)] if p not in self.collected)
         return [], info
 
 
@@ -153,10 +161,110 @@ def subtitle_files(info: dict[str, Any], media_path: str) -> list[str]:
     return sorted(found)
 
 
+def _reusable(info: dict[str, Any] | None) -> bool:
+    """A playlist only when its items are links, not analysed streams that could expire one by one."""
+    return bool(info) and (not is_playlist(info) or all(
+        e.get('_type') in ('url', 'url_transparent') for e in info.get('entries') or [] if e))
+
+
+class _Downloader:
+    """One yt-dlp instance that downloads one item after the other: a single link, or the items one
+    worker gets from a playlist (kept between them, so what yt-dlp learnt about the site is reused)."""
+
+    def __init__(self, base: dict[str, Any], req: DownloadRequest, cancel: threading.Event, job: Job,
+                 on_file: FileCb, attempt: int):
+        self._cancel, self._job, self._attempt = cancel, job, attempt
+        self._emit: ProgressCb = lambda p: None
+        self._index = self._count = None
+        self._arrived = False                   # some media of the current item is here
+        self.logger = _QuietLogger()
+        opts = base | build_ydl_opts(req, '', self._hook, self._pp_hook, self.logger, careful=attempt > 0)
+        if job.info:
+            opts.pop('playlist_items', None)     # the items are picked already
+        self.ydl = yt_dlp.YoutubeDL(opts)
+        self.ydl.add_post_processor(PiecesPP(self.ydl), when='before_dl')
+        self._final = _FinalFilePP(self.ydl, req, on_file, cancel)
+        self.ydl.add_post_processor(self._final, when='after_move')
+
+    def __enter__(self) -> '_Downloader':
+        self.ydl.__enter__()
+        return self
+
+    def __exit__(self, *exc) -> None:
+        self.ydl.__exit__(*exc)
+
+    def run(self, folder: str, start: Callable[[yt_dlp.YoutubeDL], dict | None],
+            emit: ProgressCb) -> tuple[dict | None, list[str]]:
+        """Downloads what `start(ydl)` starts, with its half-finished files in `folder`."""
+        self._final.staging = os.path.join(folder, 'kesz')
+        self._final.collected = files = []
+        self._emit, self._arrived = emit, False
+        self.logger.errors.clear()
+        self.ydl.params['paths'] = {'home': self._final.staging, 'temp': folder}
+        try:
+            info = start(self.ydl)
+        except BaseException:
+            for p in files if self._cancel.is_set() else []:
+                _remove(p)
+            raise
+        return info, files
+
+    def _stop_if_asked(self) -> None:
+        if self._cancel.is_set():
+            raise DownloadCancelled('cancelled')
+        if self._job.pause.is_set():
+            raise DownloadPaused
+
+    def _hook(self, d: dict[str, Any]) -> None:
+        self._stop_if_asked()
+        self._arrived = True
+        info = d.get('info_dict') or {}
+        # with only some items picked, playlist_index keeps the item's place in the whole list,
+        # playlist_autonumber counts the picked ones (1/N), which is what the progress shows
+        self._index = info.get('playlist_autonumber') or info.get('playlist_index') or self._index
+        self._count = info.get('n_entries') or info.get('playlist_count') or self._count
+        if d['status'] == 'downloading':
+            total = d.get('total_bytes') or d.get('total_bytes_estimate')
+            done = d.get('downloaded_bytes') or 0
+            if total:
+                pct = 100.0 * done / total
+            elif d.get('fragment_count'):
+                pct = 100.0 * (d.get('fragment_index') or 0) / d['fragment_count']
+            else:
+                pct = 0.0
+            self._send(Status.DOWNLOADING, min(pct, 100.0), speed=d.get('speed'), eta=d.get('eta'))
+        elif d['status'] == 'finished':
+            self._send(Status.PROCESSING, 100.0)
+
+    def _pp_hook(self, d: dict[str, Any]) -> None:
+        if self._cancel.is_set():       # a pause waits for a running conversion instead of losing it
+            raise DownloadCancelled('cancelled')
+        # the steps before the download (cover, subtitles) are not the end of it: no 100% for those
+        if d.get('status') == 'started' and self._arrived:
+            self._send(Status.PROCESSING, 100.0, message=d.get('postprocessor', ''))
+
+    def _send(self, status: Status, percent: float, **kw) -> None:
+        self._emit(Progress(status, percent, playlist_index=self._index, playlist_count=self._count,
+                            retry=self._attempt, **kw))
+
+
+def _remove(path: str) -> None:
+    try:
+        os.remove(path)
+    except OSError:
+        pass
+
+
 class Engine:
+    # US-52: the analysis behind the info card is used for the download too, while it is this fresh
+    INFO_TTL = 15 * 60
+    INFO_KEEP = 8
+
     def __init__(self, ffmpeg_dir: str | None = None, deno_path: str | None = None):
         self.ffmpeg_dir = ffmpeg_dir if ffmpeg_dir is not None else find_ffmpeg()
         self.deno_path = deno_path if deno_path is not None else find_deno()
+        self._infos: dict[tuple, tuple[float, dict[str, Any]]] = {}
+        self._infos_lock = threading.Lock()
 
     def _base(self) -> dict[str, Any]:
         o: dict[str, Any] = {'quiet': True, 'no_warnings': True, 'noprogress': True,
@@ -165,10 +273,17 @@ class Engine:
             o['ffmpeg_location'] = self.ffmpeg_dir
         return o
 
+    # ---- analysis ---------------------------------------------------------------
     def fetch_info(self, url: str, playlist: bool = True, cookies_browser: str | None = None) -> MediaInfo:
         url = (url or '').strip()
         if not url:
             raise BlokiMusicError('Adj meg egy linket.')
+        info = self._analyse(url, playlist, cookies_browser)
+        self._keep_info((url, bool(playlist), cookies_browser or ''), info)
+        return parse_info(info, url)
+
+    def _analyse(self, url: str, playlist: bool, cookies_browser: str | None,
+                 items: list[int] | None = None) -> dict[str, Any]:
         opts = self._base() | {
             'skip_download': True,
             'noplaylist': not playlist,
@@ -177,6 +292,8 @@ class Engine:
         }
         if cookies_browser:
             opts['cookiesfrombrowser'] = (cookies_browser.lower(),)
+        if items:
+            opts['playlist_items'] = ','.join(str(i) for i in sorted(set(items)))
         try:
             with yt_dlp.YoutubeDL(opts) as ydl:
                 info = ydl.extract_info(url, download=False)
@@ -184,91 +301,177 @@ class Engine:
             raise BlokiMusicError(friendly_error(e)) from e
         if not info:
             raise BlokiMusicError('Nem sikerült adatot olvasni a linkről.')
-        return parse_info(ydl.sanitize_info(info), url)
+        return ydl.sanitize_info(info)
 
+    def _keep_info(self, key: tuple, info: dict[str, Any]) -> None:
+        live = [info, *(e for e in info.get('entries') or [] if e)]
+        if any(i.get('is_live') or i.get('live_status') in ('is_live', 'is_upcoming', 'post_live') for i in live):
+            return
+        with self._infos_lock:
+            self._infos.pop(key, None)
+            self._infos[key] = (time.monotonic(), info)
+            while len(self._infos) > self.INFO_KEEP:
+                self._infos.pop(next(iter(self._infos)))
+
+    def _kept_info(self, req: DownloadRequest) -> dict[str, Any] | None:
+        url, cookies = req.url.strip(), req.cookies_browser or ''
+        with self._infos_lock:
+            kept = [self._infos.get((url, pl, cookies)) for pl in ((True,) if req.playlist else (False, True))]
+        for at, info in filter(None, kept):
+            # a single video is the same whether or not a list was asked for
+            if time.monotonic() - at < self.INFO_TTL and (req.playlist or not is_playlist(info)):
+                return info
+        return None
+
+    # ---- download ---------------------------------------------------------------
     def download(self, req: DownloadRequest, on_progress: ProgressCb | None = None,
-                 cancel: threading.Event | None = None, on_file: FileCb | None = None) -> DownloadResult:
-        cancel = cancel or threading.Event()
+                 cancel: threading.Event | None = None, on_file: FileCb | None = None,
+                 job: Job | None = None) -> DownloadResult:
+        """Downloads a request. With a `job`, setting job.pause stops it with DownloadPaused, and calling
+        again with the same job goes on from there."""
+        cancel, job = cancel or threading.Event(), job or Job()
         emit = on_progress or (lambda p: None)
+        if job.info is None:
+            job.info = self._kept_info(req)
+        if not _reusable(job.info):
+            job.info = None
+        # stream links expire (also during a long pause): an error may only mean that. The items of a
+        # playlist are looked up one by one when their turn comes, so those are always fresh
+        job.reused = job.info is not None and not is_playlist(job.info)
         attempt = 0
         while True:
             try:
-                return self._download_once(req, emit, cancel, on_file, attempt)
+                result = self._download_once(req, emit, cancel, on_file or finish_file, attempt, job)
+                break
+            except DownloadPaused as e:
+                release(e)
+                failure: BaseException = DownloadPaused()
+            except DownloadCancelled as e:
+                release(e)
+                failure = DownloadCancelled('cancelled')
             except BlokiMusicError as e:
-                if attempt >= AUTO_RETRIES or cancel.is_set() or not is_transient(e):
-                    raise
-                attempt += 1
-                emit(Progress(Status.DOWNLOADING, 0.0, message='Újrapróbálás…', retry=attempt))
+                stale, transient = job.reused and _before_processing(e), is_transient(e)
+                release(e)
+                failure = e
+                if not cancel.is_set() and (stale or (transient and attempt < AUTO_RETRIES)):
+                    job.info, job.reused = None, False          # once more, with a fresh analysis,
+                    job.make_continuable()                      # going on with what has arrived so far
+                    if not stale:
+                        attempt += 1
+                        emit(Progress(Status.DOWNLOADING, 0.0, message='Újrapróbálás…', retry=attempt))
+                    continue
+            if isinstance(failure, DownloadPaused):
+                job.make_continuable()
+                emit(Progress(Status.PAUSED))
+                raise failure
+            job.discard()
+            if isinstance(failure, DownloadCancelled):
+                job.remove_files()
+                emit(Progress(Status.CANCELLED, 0.0))
+            raise failure
+        job.discard()
+        emit(Progress(Status.DONE, 100.0))
+        return result
 
     def _download_once(self, req: DownloadRequest, emit: ProgressCb, cancel: threading.Event,
-                       on_file: FileCb | None, attempt: int) -> DownloadResult:
-        os.makedirs(req.output_dir, exist_ok=True)
-        temp_dir = tempfile.mkdtemp(prefix='.blokimusic-', dir=req.output_dir)
-        staging = os.path.join(temp_dir, 'kesz')
-        collected: list[str] = []
-        state = {'index': None, 'count': None}
-
-        def hook(d: dict[str, Any]) -> None:
+                       on_file: FileCb, attempt: int, job: Job) -> DownloadResult:
+        folder = job.open_folder(req.output_dir)
+        if job.info is None and req.playlist:
+            job.info = self._analyse(req.url, True, req.cookies_browser, req.playlist_items)
             if cancel.is_set():
                 raise DownloadCancelled('cancelled')
-            info = d.get('info_dict') or {}
-            # with only some items picked, playlist_index keeps the item's place in the whole list,
-            # playlist_autonumber counts the picked ones (1/N), which is what the progress shows
-            state['index'] = info.get('playlist_autonumber') or info.get('playlist_index') or state['index']
-            state['count'] = info.get('n_entries') or info.get('playlist_count') or state['count']
-            if d['status'] == 'downloading':
-                total = d.get('total_bytes') or d.get('total_bytes_estimate')
-                done = d.get('downloaded_bytes') or 0
-                if total:
-                    pct = 100.0 * done / total
-                elif d.get('fragment_count'):
-                    pct = 100.0 * (d.get('fragment_index') or 0) / d['fragment_count']
-                else:
-                    pct = 0.0
-                emit(Progress(Status.DOWNLOADING, min(pct, 100.0), d.get('speed'), d.get('eta'),
-                              playlist_index=state['index'], playlist_count=state['count'], retry=attempt))
-            elif d['status'] == 'finished':
-                emit(Progress(Status.PROCESSING, 100.0, playlist_index=state['index'],
-                              playlist_count=state['count'], retry=attempt))
+        if is_playlist(job.info):
+            return self._download_list(req, emit, cancel, on_file, attempt, job, folder)
 
-        def pp_hook(d: dict[str, Any]) -> None:
-            if cancel.is_set():
-                raise DownloadCancelled('cancelled')
-            if d.get('status') == 'started':
-                emit(Progress(Status.PROCESSING, 100.0, message=d.get('postprocessor', ''),
-                              playlist_index=state['index'], playlist_count=state['count'], retry=attempt))
+        def start(ydl: yt_dlp.YoutubeDL) -> dict | None:
+            if job.info is None:
+                return ydl.extract_info(req.url, download=True)
+            return ydl.process_ie_result(ydl.sanitize_info(job.info, True), download=True)
 
-        logger = _QuietLogger()
-        opts = self._base() | build_ydl_opts(req, temp_dir, hook, pp_hook, logger)
-        opts['paths'] = {**opts['paths'], 'home': staging}
         try:
-            with yt_dlp.YoutubeDL(opts) as ydl:
-                ydl.add_post_processor(_FinalFilePP(ydl, req, collected, on_file or finish_file, cancel,
-                                                    staging, os.path.abspath(req.output_dir)),
-                                       when='after_move')
-                info = ydl.extract_info(req.url, download=True)
-            if cancel.is_set():
-                raise DownloadCancelled('cancelled')
-            if not collected:
-                detail = logger.errors[-1] if logger.errors else 'A letöltés nem hozott létre fájlt.'
-                raise BlokiMusicError(friendly_error(Exception(detail)))
-            emit(Progress(Status.DONE, 100.0))
-            return DownloadResult(collected, (info or {}).get('title', ''))
+            with _Downloader(self._base(), req, cancel, job, on_file, attempt) as d:
+                info, files = d.run(folder, start, emit)
+                errors = d.logger.errors
         except DownloadCancelled:
-            self._remove(collected)
-            emit(Progress(Status.CANCELLED, 0.0))
             raise
-        except BlokiMusicError:
-            raise
-        except (DownloadError, Exception) as e:
-            kept = self._keep_original(temp_dir, req.output_dir) if 'postprocessing' in str(e).lower() else None
+        except Exception as e:
+            kept = self._keep_original(folder, req.output_dir) if 'postprocessing' in str(e).lower() else None
             if kept:
                 # US-45: a failed conversion must not throw away a finished download
                 raise BlokiMusicError('Az átalakítás nem sikerült, de a letöltött eredeti fájl megmaradt a '
                                       f'mappában: {os.path.basename(kept)}') from e
             raise BlokiMusicError(friendly_error(e)) from e
-        finally:
-            shutil.rmtree(temp_dir, ignore_errors=True)
+        if cancel.is_set():
+            job.finished[0] = files
+            raise DownloadCancelled('cancelled')
+        if not files:
+            detail = Exception(errors[-1] if errors else 'A letöltés nem hozott létre fájlt.')
+            raise BlokiMusicError(friendly_error(detail)) from detail
+        return DownloadResult(files, (info or {}).get('title', ''))
+
+    def _download_list(self, req: DownloadRequest, emit: ProgressCb, cancel: threading.Event,
+                       on_file: FileCb, attempt: int, job: Job, folder: str) -> DownloadResult:
+        """US-51: the items of a playlist side by side, as many as job.slots allows (without it: one)."""
+        info = job.info
+        items = playlist_items(info, req.playlist_items)
+        if not items:
+            raise BlokiMusicError('A lista üres, nincs mit letölteni.')
+        job.failed.clear()
+        progress = ListProgress(len(items), sum(1 for i in items if i.index in job.finished), attempt, emit)
+
+        def worker(next_item: Callable[[], Item | None]) -> None:
+            with _Downloader(self._base(), req, cancel, job, on_file, attempt) as d:
+                while (item := next_item()) is not None:
+                    self._download_item(d, item, playlist_fields(info, item, len(items)), req, job,
+                                        os.path.join(folder, f'{item.index:04d}'), progress)
+
+        run_items([i for i in items if i.index not in job.finished], worker, job.slots,
+                  lambda: cancel.is_set() or job.pause.is_set())
+        if cancel.is_set():
+            raise DownloadCancelled('cancelled')
+        left = [i for i in items if i.index not in job.finished and i.index not in job.failed]
+        if left:                                 # only a pause stops the workers before the end
+            raise DownloadPaused
+        if not job.files:
+            raise BlokiMusicError(job.failed[min(job.failed)][1])
+        return DownloadResult(job.files, info.get('title') or '', [job.failed[i] for i in sorted(job.failed)])
+
+    def _download_item(self, d: _Downloader, item: Item, fields: dict[str, Any], req: DownloadRequest,
+                       job: Job, folder: str, progress: ListProgress) -> None:
+        os.makedirs(folder, exist_ok=True)
+
+        def start(ydl: yt_dlp.YoutubeDL) -> dict | None:
+            entry = ydl.sanitize_info(item.entry, True)
+            if entry.get('_type') == 'video':
+                entry |= fields                  # analysed as part of the list: may hold older numbers
+            return ydl.process_ie_result(entry, download=True, extra_info=dict(fields))
+
+        progress.item(item.order, Progress(Status.DOWNLOADING))
+        for last in (False, True):
+            try:
+                _, files = d.run(folder, start, lambda p: progress.item(item.order, p))
+                error = d.logger.errors[-1] if d.logger.errors else 'A letöltés nem hozott létre fájlt.'
+            except DownloadCancelled as e:       # paused or cancelled: run_items stops the others
+                release(e)
+                progress.dropped(item.order)
+                return
+            except Exception as e:
+                files, error = [], str(e)
+                release(e)
+            if files:
+                break
+            if last or not is_transient(Exception(error)):
+                message = friendly_error(Exception(error))
+                kept = self._keep_original(folder, req.output_dir) if 'postprocessing' in error.lower() else None
+                if kept:
+                    files = [kept]
+                    message = 'Az átalakítás nem sikerült, az eredeti fájl megmaradt.'
+                job.failed[item.index] = (item.title, message)
+                break
+        if files:
+            job.finished[item.index] = files
+        shutil.rmtree(folder, ignore_errors=True)
+        progress.finished(item.order)
 
     @staticmethod
     def _keep_original(temp_dir: str, output_dir: str) -> str | None:
@@ -289,11 +492,3 @@ class Engine:
             return move_into_place(best, [], os.path.join(os.path.abspath(output_dir), os.path.basename(best)))[0]
         except OSError:
             return None
-
-    @staticmethod
-    def _remove(paths: list[str]) -> None:
-        for p in paths:
-            try:
-                os.remove(p)
-            except OSError:
-                pass
