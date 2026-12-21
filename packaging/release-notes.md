@@ -2,7 +2,11 @@
 
 Ha a Windows azt írja, hogy „A Windows megvédte a számítógépet”, kattints a „További információ”, majd a „Futtatás mindenképp” gombra. A program még nem rendelkezik fizetős digitális aláírással.
 
-Újdonságok a 2.0.0 verzióban:
+Újdonságok a 2.0.1 verzióban:
+- Ha a program korábbi, 1.2.1-es verziójáról frissítesz, és nem állítottál be saját letöltési mappát, az új letöltések mostantól a `Letöltések\BlokiMusic` mappába kerülnek. A korábban letöltött fájlok a helyükön maradnak, a saját mappád pedig nem változik.
+- A frissítést a régi 1.2.1-es verzióról minden kiadás előtt automatikus teszt ellenőrzi Windowson: parancsikonok, programmappa, beállítások, előzmények és eltávolítás.
+
+A 2.0.0 verzió újdonságai:
 - A program új neve: **BlokiMusic**, új ikonnal
 - Új szín: acélkék (#80A2BC) a programban, a telepítőben és a letöltőoldalon
 - Új téma: **OLED fekete** (valódi fekete háttér). A Beállításokban a Sötét, Világos és OLED fekete téma közül választhatsz, és azonnal átvált

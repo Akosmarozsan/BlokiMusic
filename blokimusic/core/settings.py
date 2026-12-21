@@ -50,7 +50,18 @@ def config_dir() -> str:
 
 
 def default_download_dir() -> str:
-    return os.path.join(os.path.expanduser('~'), 'Downloads', 'BlokiMusic')
+    return os.path.join(os.path.expanduser('~'), 'Downloads', APP_DIR)
+
+
+def _norm_path(path: str) -> str:
+    return os.path.normcase(os.path.normpath(os.path.expanduser(path)))
+
+
+def is_old_default_download_dir(path: str) -> bool:
+    """True for the default download folder of an earlier program name (Downloads\\MediaGrab)."""
+    home = os.path.expanduser('~')
+    return bool(path) and any(_norm_path(path) == _norm_path(os.path.join(home, 'Downloads', old))
+                              for old in OLD_APP_DIRS)
 
 
 def _atomic_write(path: str, data) -> None:
@@ -98,6 +109,10 @@ class Settings:
         s.concurrent_fragments = max(1, min(16, int(s.concurrent_fragments or 1)))
         if s.theme not in THEME_KEYS:
             s.theme = 'dark'
+        # an update from MediaGrab keeps every setting, but the default folder follows the new name;
+        # a folder the user picked stays, and files already downloaded stay where they are
+        if is_old_default_download_dir(s.output_dir):
+            s.output_dir = default_download_dir()
         return s
 
     def save(self, path: str | None = None) -> None:

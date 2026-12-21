@@ -4,7 +4,9 @@ import sys
 
 
 def self_test() -> int:
-    """Imports every dependency, builds the main window off-screen, prints versions. Exit 0 = OK."""
+    """Imports every dependency, builds the main window off-screen, reads the settings, prints versions.
+
+    Exit 0 = OK."""
     os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
     import tempfile
 
@@ -15,6 +17,7 @@ def self_test() -> int:
     from PySide6.QtWidgets import QApplication
 
     from . import __version__
+    from .core.settings import History, Settings, config_dir
     from .gui.icons import app_icon
     from .gui.main_window import MainWindow
 
@@ -23,8 +26,13 @@ def self_test() -> int:
     tmp = tempfile.mkdtemp()
     win = MainWindow(os.path.join(tmp, 's.json'), os.path.join(tmp, 'h.json'))
     ok = not app_icon().isNull() and win.stack.count() == 4
+    # the user's real settings, read the way a normal start reads them (an update from an older name
+    # moves its folder here once); the update test of the installer checks this line
+    settings, history = Settings.load(), History()
     line = (f'BlokiMusic {__version__} | yt-dlp {yt_dlp.version.__version__} | PySide6 {qt_version} | '
-            f'mutagen {mutagen.version_string} | Pillow {PIL.__version__} | icon+window {"OK" if ok else "HIBA"}')
+            f'mutagen {mutagen.version_string} | Pillow {PIL.__version__} | icon+window {"OK" if ok else "HIBA"} | '
+            f'settings {config_dir()} | output {settings.output_dir} | theme {settings.theme} | '
+            f'history {len(history.items)}')
     # a windowed .exe has no console (sys.stdout is None), so CI can ask for a file instead
     out = os.environ.get('BLOKIMUSIC_SELFTEST_OUT')
     if out:

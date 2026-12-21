@@ -1,5 +1,5 @@
 ﻿; BlokiMusic Windows installer (Inno Setup 6.6+ / 7)
-; Build:  iscc /DAppVersion=2.0.0 packaging\blokimusic.iss   (after PyInstaller made dist\BlokiMusic)
+; Build:  iscc /DAppVersion=2.0.1 packaging\blokimusic.iss   (after PyInstaller made dist\BlokiMusic)
 ; Per-user install, no administrator rights, Hungarian wizard that follows the Windows dark/light mode.
 
 #ifndef AppVersion
