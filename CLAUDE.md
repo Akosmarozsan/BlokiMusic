@@ -32,9 +32,10 @@ blokimusic/
     settings.py (%APPDATA%\BlokiMusic; a régi BlokiToki- vagy MediaGrab-mappát egyszer átköltözteti)
     checks.py  ffmpeg_setup.py (SHA-256, biztonságos kicsomagolás)  system.py
   gui/             PySide6: main_window, pages, setup_dialog, tip_dialog, track_picker, theme, icons, workers
-  assets/          app-ikon (icon.svg a vektoros forrás)
+  assets/          app-ikon (icon.svg, icon-<méret>.png, icon.ico; mind generált)
 packaging/         blokimusic.iss (Inno Setup), build_windows.bat, test_installer.ps1, release-notes.md,
-                   brand_assets.py (ikonok, telepítőképek, og.png egy vektoros forrásból), screenshots.py,
+                   brand/BlokiMusic-banner.svg (a logó mesterfájlja, a tulajdonostól, ne szerkeszd),
+                   brand_assets.py (ikonok, telepítőképek, og.png a mesterfájlból), screenshots.py,
                    version_info.py (az exe terméknév- és verzióadatai, PyInstaller --version-file)
 docs/              letöltőoldal (index.html, saját betűk, .nojekyll, robots.txt, sitemap.xml)
 tests/             test_sprint<N>_<téma>.py – sprintenként
@@ -76,5 +77,5 @@ Verzió: `blokimusic/__init__.py` (`__version__`). Kiadáshoz emeld a verziót, 
   - **OLED fekete**: háttér, oldalsáv, panel és mező mind `#000000`, a kártyákat keret választja el.
   - Siker `#3DD68C`, folyamatban `#F5A524`, hiba `#FF9B9B` (világosban sötétebb árnyalatok). Minden szövegpár legalább 4,5:1 (teszt: `test_sprint8_blokimusic.py`).
 - Weboldal: ugyanaz a három téma (`data-theme`: light / dark / oled, `localStorage` `bm-theme`), a rendszer sötét módját követi, amíg a látogató nem választ. Betűk: Schibsted Grotesk + Atkinson Hyperlegible (saját tárhely). Borostyán `#F5A524` csak a haladásjelzőn. Balra zárt elrendezés, nincsenek csupa nagybetűs címkék és sablonkártyák.
-- Ikon: két összekötött hangjegy, a fejük lekerekített „blokk” (Bloki + Music), sötét jel acélkék lapon. Módosítás csak a `packaging/brand_assets.py`-ban, utána futtasd újra.
+- Logó (a tulajdonos választása, 2026-12-21): `packaging/brand/BlokiMusic-banner.svg`, egy 48×48-as acélkék pixelmozaik sötét, lekerekített lapon, alatta fehér „BlokiMusic” felirat és rövid acélkék vonal. A mesterfájlt ne szerkeszd; minden ikon és kép a `packaging/brand_assets.py`-val készül belőle (160 px alatt a cellák tiszta képpontok, hogy ne legyen moaré; fölötte az eredeti mozaik). Logócsere: új mesterfájl, majd `brand_assets.py` és `screenshots.py` újrafuttatása. A képeken (og.png, telepítő) a logó saját felirata áll: fehér felirat, alatta acélkék vonal.
 - Név: mindenhol **BlokiMusic** (ragozva: BlokiMusicban, BlokiMusicot, BlokiMusichoz). A „Music” rész a feliratokban márkaszínű. A régi nevek (MediaGrab, BlokiToki) csak az átköltöztetési kódban, a telepítő takarításában és a régi kiadásokban maradhatnak.

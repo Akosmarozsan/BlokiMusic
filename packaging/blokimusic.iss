@@ -1,5 +1,5 @@
 ﻿; BlokiMusic Windows installer (Inno Setup 6.6+ / 7)
-; Build:  iscc /DAppVersion=2.0.1 packaging\blokimusic.iss   (after PyInstaller made dist\BlokiMusic)
+; Build:  iscc /DAppVersion=2.0.2 packaging\blokimusic.iss   (after PyInstaller made dist\BlokiMusic)
 ; Per-user install, no administrator rights, Hungarian wizard that follows the Windows dark/light mode.
 
 #ifndef AppVersion
@@ -32,8 +32,9 @@ DisableProgramGroupPage=yes
 DisableReadyPage=yes
 DisableWelcomePage=yes
 WizardStyle=modern dynamic
-WizardImageFile=wizard-large.bmp
-WizardSmallImageFile=wizard-small.bmp
+; the logo pictures, one per DPI step (100-250 %): Setup picks the closest, nothing is stretched
+WizardImageFile=wizard-large-202x386.png,wizard-large-269x515.png,wizard-large-336x643.png,wizard-large-403x772.png,wizard-large-430x824.png,wizard-large-498x953.png,wizard-large-551x1055.png
+WizardSmallImageFile=wizard-small-58.png,wizard-small-77.png,wizard-small-97.png,wizard-small-116.png,wizard-small-124.png,wizard-small-143.png,wizard-small-159.png
 SetupIconFile=setup-icon.ico
 UninstallDisplayIcon={app}\{#AppExe}
 UninstallDisplayName={#AppName}
