@@ -15,6 +15,7 @@ from .info import parse_info
 from .models import DownloadRequest, DownloadResult, MediaInfo, Progress, Status
 from .options import build_ydl_opts
 from .postprocess import finish_file
+from .subtitles import SUB_EXTS
 from .system import find_ffmpeg
 
 ProgressCb = Callable[[Progress], None]
@@ -85,7 +86,23 @@ class _FinalFilePP(PostProcessor):
             if self._on_file:
                 self._on_file(path, info, self._req)
             self._collected.append(path)
+            if self._req.subtitle_file:
+                self._collected.extend(p for p in subtitle_files(info, path) if p not in self._collected)
         return [], info
+
+
+def subtitle_files(info: dict[str, Any], media_path: str) -> list[str]:
+    """The subtitle files yt-dlp moved next to the media (they keep the media's name: Title.hu.srt)."""
+    folder = os.path.dirname(media_path)
+    found: list[str] = []
+    for sub in (info.get('requested_subtitles') or {}).values():
+        fp = (sub or {}).get('filepath')
+        if not fp:
+            continue
+        final = os.path.join(folder, os.path.basename(fp))
+        if final.lower().endswith(SUB_EXTS) and os.path.isfile(final) and final not in found:
+            found.append(final)
+    return sorted(found)
 
 
 class Engine:

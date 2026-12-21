@@ -4,6 +4,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from enum import Enum
 
+from .subtitles import SubtitleLang
+
 
 class Mode(str, Enum):
     VIDEO = 'video'
@@ -36,6 +38,8 @@ class DownloadRequest:
     playlist: bool = False
     playlist_items: list[int] | None = None   # 1-based list positions; None = the whole list
     embed_subtitles: bool = False
+    subtitle_file: bool = False               # keep the subtitles as .srt next to the video
+    subtitle_langs: list[str] = field(default_factory=list)   # chosen on the info card; [] = hu + en
     embed_thumbnail: bool = True
     square_cover: bool = True
     save_cover_jpg: bool = False
@@ -88,6 +92,7 @@ class MediaInfo:
     genre: str = ''
     track_number: int | None = None
     entries: list[PlaylistEntry] = field(default_factory=list)
+    subtitles: list[SubtitleLang] = field(default_factory=list)   # hu and en first
 
     @property
     def duration_text(self) -> str:

@@ -10,6 +10,8 @@ from dataclasses import asdict, dataclass, field, fields
 
 HISTORY_LIMIT = 500
 THEME_KEYS = ('dark', 'light', 'oled')   # the looks in gui/theme.py; anything else becomes 'dark'
+SUBTITLE_LANGS = ('hu', 'en')              # subtitle languages ticked first when a video has them
+RELEASES_URL = 'https://github.com/Akosmarozsan/BlokiMusic/releases/'
 
 
 APP_DIR = 'BlokiMusic'
@@ -83,6 +85,8 @@ class Settings:
     audio_format: str = 'mp3'
     audio_bitrate: int = 320
     embed_subtitles: bool = False
+    subtitle_file: bool = False                 # subtitles also as a separate .srt next to the video
+    subtitle_langs: list[str] = field(default_factory=lambda: list(SUBTITLE_LANGS))   # ticked first
     embed_thumbnail: bool = True
     square_cover: bool = True
     save_cover_jpg: bool = False
@@ -93,6 +97,11 @@ class Settings:
     last_mode: str = 'video'
     setup_done: bool = False
     taskbar_tip_shown: bool = False
+    check_updates: bool = True          # ask GitHub for a new BlokiMusic at most once a day
+    last_update_check: float = 0.0      # time of the last successful check
+    latest_version: str = ''            # what that check found
+    latest_setup_url: str = ''
+    clipboard_links: bool = True        # offer a link found on the clipboard
 
     @classmethod
     def load(cls, path: str | None = None) -> 'Settings':
@@ -109,6 +118,16 @@ class Settings:
         s.concurrent_fragments = max(1, min(16, int(s.concurrent_fragments or 1)))
         if s.theme not in THEME_KEYS:
             s.theme = 'dark'
+        if not (isinstance(s.subtitle_langs, list) and all(isinstance(x, str) and 0 < len(x) <= 20
+                                                           for x in s.subtitle_langs)):
+            s.subtitle_langs = list(SUBTITLE_LANGS)
+        try:
+            s.last_update_check = max(0.0, float(s.last_update_check or 0))
+        except (TypeError, ValueError):
+            s.last_update_check = 0.0
+        s.latest_version = str(s.latest_version or '')[:20]
+        if not str(s.latest_setup_url or '').startswith(RELEASES_URL):
+            s.latest_setup_url = ''   # only ever open the project's own release downloads
         # an update from MediaGrab keeps every setting, but the default folder follows the new name;
         # a folder the user picked stays, and files already downloaded stay where they are
         if is_old_default_download_dir(s.output_dir):
