@@ -8,6 +8,7 @@ Ha a Windows azt írja, hogy „A Windows megvédte a számítógépet”, katti
 - **Szünet és folytatás:** minden letöltés mellett „Szünet” gomb van, a sor tetején pedig „Összes szüneteltetése”. A folytatás onnan indul, ahol a letöltés abbamaradt. A program bezárásáig működik; kilépéskor a félkész letöltések törlődnek.
 - **Állítható sorrend:** a várakozó letöltéseket a sor elején lévő pontoknál fogva húzhatod a helyükre. Jobb gombbal és a nyílbillentyűkkel is megy.
 - Egyszerre legfeljebb 8 letöltés futhat (eddig 5), az alapérték 3 maradt.
+- A „Mégse” a már futó átalakítást is azonnal leállítja (eddig végigvárta).
 - Átmeneti hiba után az automatikus újrapróbálás nem kezdi elölről a fájlt, hanem folytatja.
 
 A 2.1.1 verzió újdonságai (javítások a windowsos próba után):

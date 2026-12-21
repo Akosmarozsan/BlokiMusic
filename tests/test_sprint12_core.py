@@ -411,3 +411,27 @@ def test_plain_cancel_still_raises(site, tmp_path):
     with pytest.raises(DownloadCancelled):
         Engine().download(_music(f'{site.url}/s1.m4a', tmp_path / 'ki'), cancel=cancel)
     assert os.listdir(tmp_path / 'ki') == []
+
+
+def test_cancel_stops_a_running_conversion(site, tmp_path):
+    """A long conversion (a 4K video for MOV, or WEBM as here) used to run to its end after "Mégse"."""
+    site.rate = 0
+    q = DownloadQueue(Engine(), max_parallel=1)
+    began, passed = threading.Event(), []
+    real = q._progress
+
+    def on_progress(task, p):
+        real(task, p)
+        if p.message == 'VideoConvertor':
+            began.set()
+        elif began.is_set() and p.message:
+            passed.append(p.message)                     # a later step: the conversion was not stopped
+    q._progress = on_progress
+    task = q.add(DownloadRequest(url=f'{site.url}/clip.mp4', output_dir=str(tmp_path / 'ki'), video_format='webm'))
+    assert began.wait(20)
+    time.sleep(0.5)
+    q.cancel(task.id)
+    t = time.monotonic()
+    assert q.wait(20) and task.status is Status.CANCELLED
+    assert time.monotonic() - t < 2 and passed == []
+    assert os.listdir(tmp_path / 'ki') == []

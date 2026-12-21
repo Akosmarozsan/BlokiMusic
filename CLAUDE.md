@@ -31,6 +31,7 @@ blokimusic/
     info.py  engine.py  postprocess.py  tagger.py  queue.py
     job.py (szünet/folytatás állapota)  playlist.py (lista elemei egymás mellett)
     fragments.py (YouTube darabokban; javítja a yt-dlp darabszámlálóját, enélkül a folytatott fájl sérülhet)
+    conversion.py (a „Mégse” a futó FFmpeget is leállítja)
     settings.py (%APPDATA%\BlokiMusic; a régi BlokiToki- vagy MediaGrab-mappát egyszer átköltözteti)
     checks.py  ffmpeg_setup.py (SHA-256, biztonságos kicsomagolás)  system.py
   gui/             PySide6: main_window, pages, queue_page, setup_dialog, tip_dialog, track_picker, theme, icons, workers

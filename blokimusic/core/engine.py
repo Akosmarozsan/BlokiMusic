@@ -12,6 +12,7 @@ import yt_dlp
 from yt_dlp.postprocessor.common import PostProcessor
 from yt_dlp.utils import DownloadCancelled, DownloadError
 
+from .conversion import stoppable
 from .files import move_into_place
 from .fragments import PiecesPP
 from .info import parse_info
@@ -202,7 +203,8 @@ class _Downloader:
         self.logger.errors.clear()
         self.ydl.params['paths'] = {'home': self._final.staging, 'temp': folder}
         try:
-            info = start(self.ydl)
+            with stoppable(self._cancel):
+                info = start(self.ydl)
         except BaseException:
             for p in files if self._cancel.is_set() else []:
                 _remove(p)
