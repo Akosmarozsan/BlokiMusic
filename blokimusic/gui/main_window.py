@@ -92,7 +92,7 @@ class MainWindow(QMainWindow):
         brand_row.setContentsMargins(8, 0, 0, 18)
         brand_row.setSpacing(10)
         logo = QLabel()
-        logo.setPixmap(app_icon().pixmap(QSize(30, 30)))
+        logo.setPixmap(app_icon().pixmap(QSize(32, 32)))   # an exact icon size: crisp mosaic
         self.brand = QLabel('BlokiMusic')
         self.brand.setObjectName('brand')
         self.brand.setAccessibleName('BlokiMusic')

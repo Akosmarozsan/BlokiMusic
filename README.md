@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="blokimusic/assets/icon.png" alt="" width="96">
+<img src="blokimusic/assets/icon.png" alt="BlokiMusic logó" width="128">
 
 # BlokiMusic
 
@@ -147,7 +147,7 @@ packaging/       Windows .exe build, telepítő; brand_assets.py (ikonok, képek
 docs/            letöltőoldal és képernyőképek
 ```
 
-Az ikonok és képek egyetlen vektoros forrásból készülnek: `python packaging/brand_assets.py`. A képernyőképeket a valódi program készíti mintaadatokkal: `QT_QPA_PLATFORM=offscreen python packaging/screenshots.py`.
+Az ikonok és képek a logó mesterfájljából (`packaging/brand/BlokiMusic-banner.svg`) készülnek: `python packaging/brand_assets.py`. Kis méretben (160 képpont alatt) a mozaik kockái tiszta képpontok, nagyban az eredeti mozaik látszik. A képernyőképeket a valódi program készíti mintaadatokkal: `QT_QPA_PLATFORM=offscreen python packaging/screenshots.py`.
 
 ## Licenc
 

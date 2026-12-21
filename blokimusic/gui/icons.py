@@ -25,9 +25,15 @@ def asset_path(name: str) -> str:
     return os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'assets', name)
 
 
+# every size packaging/brand_assets.py draws: below 160 px the logo's mosaic cells are plain pixels,
+# so Qt should pick an exact size instead of shrinking a big one (that blurs the cells)
+ICON_FILES = ('icon-16.png', 'icon-20.png', 'icon-24.png', 'icon-32.png', 'icon-40.png', 'icon-48.png',
+              'icon-64.png', 'icon-128.png', 'icon.png', 'icon-1024.png')
+
+
 def app_icon() -> QIcon:
     icon = QIcon()
-    for name in ('icon.png', 'icon-64.png', 'icon-1024.png'):
+    for name in ICON_FILES:
         p = asset_path(name)
         if os.path.exists(p):
             icon.addFile(p)

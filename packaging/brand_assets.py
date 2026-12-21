@@ -1,12 +1,21 @@
-"""Draw every BlokiMusic brand picture from one vector master.
+"""Draw every BlokiMusic brand picture from the owner's logo.
 
     python packaging/brand_assets.py
 
-Needs Pillow and Playwright (Chrome or Chromium; the tests use the same). Writes:
+The master is the owner's own file, packaging/brand/BlokiMusic-banner.svg (1080x1080: a 48x48
+steel-blue pixel mosaic on a dark rounded tile, the "BlokiMusic" wordmark and a short brand-colour
+bar). It is never edited; everything below is cut from it. Needs Pillow and Playwright (Chrome or
+Chromium; the tests use the same). Writes:
 
-  blokimusic/assets/  icon.svg (master), icon-1024.png, icon.png (256), icon-64.png, icon.ico
-  packaging/          setup-icon.ico, wizard-large.bmp (164x314), wizard-small.bmp (55x55)
-  docs/assets/        icon.png (256), icon-72.png, favicon.png (64), og.png (1200x630)
+  blokimusic/assets/  icon.svg (the tile), icon-1024.png, icon.png (256), icon-<n>.png, icon.ico
+  packaging/          setup-icon.ico, wizard-large-<w>x<h>.png and wizard-small-<n>.png (one per DPI step)
+  docs/assets/        icon.png (256), icon-72.png, icon-36.png, favicon.png (64), favicon-32.png,
+                      favicon-16.png, apple-touch-icon.png (180), og.png (1200x630)
+
+Small sizes: the mosaic has 48 cells a side, so below 160 px a cell is under 3.3 px and the thin
+gaps between cells turn into a blurry grid (moire). There every cell becomes plain pixels instead
+(the same colours, no gaps), which stays sharp down to 16 px. From 160 px up the tile is the
+original vector, gaps and all.
 
 The app screenshots (docs/screenshots, docs/assets/app*.webp) come from packaging/screenshots.py.
 """
@@ -15,58 +24,182 @@ from __future__ import annotations
 import base64
 import io
 import os
+import re
 import shutil
 import sys
+from dataclasses import dataclass
 
-from PIL import Image
+from PIL import Image, ImageDraw
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+MASTER = os.path.join(ROOT, 'packaging', 'brand', 'BlokiMusic-banner.svg')
 
-BRAND = '#80A2BC'        # RGB(128, 162, 188)
+BRAND = '#80A2BC'        # RGB(128, 162, 188), the bar under the wordmark
 BRAND_LIGHT = '#9DBAD0'
-BRAND_DARK = '#6A8EAA'
-INK = '#0D1620'          # the glyph and the dark backgrounds
-NIGHT = '#0D1116'        # app background (dark theme)
-TEXT = '#E6ECF2'
+INK = '#0D1620'          # the installer badge
+TEXT_MUTED = '#AEB9C5'   # tagline on the banner background (8.9:1)
 
-# Two beamed notes whose heads are rounded blocks: "Bloki" + "Music".
-GLYPH = f'''
-  <g fill="{INK}">
-    <rect x="250" y="604" width="220" height="214" rx="54"/>
-    <rect x="560" y="544" width="220" height="214" rx="54"/>
-    <rect x="400" y="300" width="70" height="420" rx="18"/>
-    <rect x="710" y="240" width="70" height="420" rx="18"/>
-    <path d="M418 292 L762 237 Q780 234 780 252 L780 338 Q780 356 762 359 L418 414 Q400 417 400 399 L400 310 Q400 295 418 292 Z"/>
-  </g>'''
+GRID = 48                # cells a side
+PIXEL_BELOW = 160        # below this many pixels the tile is drawn as plain pixels
 
-TILE = f'''
-  <defs>
-    <linearGradient id="g" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="{BRAND_LIGHT}"/>
-      <stop offset="1" stop-color="{BRAND_DARK}"/>
-    </linearGradient>
-  </defs>
-  <rect x="40" y="40" width="944" height="944" rx="212" fill="url(#g)"/>
-  <rect x="40" y="40" width="944" height="944" rx="212" fill="none" stroke="#FFFFFF" stroke-opacity="0.18" stroke-width="6"/>'''
+ICON_SIZES = [16, 20, 24, 32, 40, 48, 64, 128, 256]          # icon.ico; Windows picks per DPI
+APP_PNGS = [16, 20, 24, 32, 40, 48, 64, 128]                  # icon-<n>.png for Qt's QIcon
+# Inno Setup's image area at 100, 125, 150, 175, 200, 225 and 250 % DPI (Inno docs); Setup picks
+# the closest file, so the wizard pictures are never stretched.
+WIZARD_LARGE = [(202, 386), (269, 515), (336, 643), (403, 772), (430, 824), (498, 953), (551, 1055)]
+WIZARD_SMALL = [58, 77, 97, 116, 124, 143, 159]
 
-ICON_SVG = f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">{TILE}{GLYPH}\n</svg>\n'
 
-# the installer's icon: the app tile with a small "install" arrow badge
-SETUP_SVG = f'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">{TILE}{GLYPH}
-  <circle cx="790" cy="790" r="214" fill="{INK}"/>
-  <circle cx="790" cy="790" r="214" fill="none" stroke="{BRAND_LIGHT}" stroke-width="22"/>
-  <path d="M790 676 v170 M716 774 l74 74 74-74" fill="none" stroke="#FFFFFF" stroke-width="44"
-        stroke-linecap="round" stroke-linejoin="round"/>
-</svg>
-'''
+@dataclass
+class Logo:
+    background: str          # the banner's page colour
+    tile: str                # the rounded tile (frame and gaps)
+    size: float              # tile edge in master units (600)
+    radius: float            # outer corner radius (56)
+    inset: float             # frame width (10)
+    inner_radius: float      # corner radius of the mosaic area (46)
+    cell: float              # cell edge (10.58)
+    cell_radius: float       # cell corner radius (2)
+    offset: float            # first cell's distance from the mosaic edge (0.75)
+    cells: list[list[str]]   # GRID x GRID colours, row by row
+    word_path: str           # the wordmark, as one path
+    word_fill: str
+    word_box: tuple[float, float, float, float]      # x, y, w, h of the wordmark
+    bar: tuple[float, float, float, float, float]    # x, y, w, h, rx of the bar under it
+    bar_fill: str
 
-# full-bleed square (no transparency: BMP), for the installer's small page image
-SQUARE_SVG = f'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="40 40 944 944">
-  <defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1">
-    <stop offset="0" stop-color="{BRAND_LIGHT}"/><stop offset="1" stop-color="{BRAND_DARK}"/></linearGradient></defs>
-  <rect x="40" y="40" width="944" height="944" fill="url(#g)"/>{GLYPH}
-</svg>
-'''
+
+def _attrs(tag: str) -> dict[str, str]:
+    return dict(re.findall(r'([\w:-]+)="([^"]*)"', tag))
+
+
+def _path_box(d: str) -> tuple[float, float, float, float]:
+    """Bounding box of an absolute M/L/H/V/Q/Z path (the wordmark is drawn that way)."""
+    xs, ys, buf, cmd = [], [], [], ''
+    for tok in re.findall(r'[A-Za-z]|-?\d+(?:\.\d+)?', d):
+        if tok.isalpha():
+            if tok not in 'MLHVQZ':
+                raise ValueError(f'unexpected path command {tok}')
+            cmd, buf = tok, []
+        elif cmd == 'H':
+            xs.append(float(tok))
+        elif cmd == 'V':
+            ys.append(float(tok))
+        else:
+            buf.append(float(tok))
+            if len(buf) == 2:
+                xs.append(buf[0])
+                ys.append(buf[1])
+                buf = []
+    return min(xs), min(ys), max(xs) - min(xs), max(ys) - min(ys)
+
+
+def read_master(path: str = MASTER) -> Logo:
+    with open(path, encoding='utf-8') as f:
+        svg = f.read()
+    rects = [_attrs(t) for t in re.findall(r'<rect\b[^>]*>', svg)]
+    page = next(r for r in rects if 'x' not in r and 'fill' in r)
+    tile = next(r for r in rects if r.get('rx') and float(r.get('width', 0)) > 300 and 'fill' in r)
+    clip = _attrs(re.search(r'<clipPath\b[^>]*>\s*(<rect\b[^>]*>)', svg).group(1))
+    cells = [r for r in rects if r.get('width') == r.get('height') and 'fill' in r
+             and float(r['width']) < 50 and float(r.get('height', 0)) == float(r['width'])]
+    xs = sorted({float(r['x']) for r in cells})
+    ys = sorted({float(r['y']) for r in cells})
+    if len(xs) != GRID or len(ys) != GRID or len(cells) != GRID * GRID:
+        raise ValueError(f'the mosaic is not {GRID}x{GRID}: {len(xs)}x{len(ys)}, {len(cells)} cells')
+    grid = [[''] * GRID for _ in range(GRID)]
+    for r in cells:
+        grid[ys.index(float(r['y']))][xs.index(float(r['x']))] = r['fill'].upper()
+    word = _attrs(re.search(r'<path\b[^>]*>', svg).group(0))
+    bar = next(r for r in rects if r.get('fill', '').upper() == BRAND)
+    tx, ty = float(tile['x']), float(tile['y'])
+    return Logo(
+        background=page['fill'].upper(), tile=tile['fill'].upper(), size=float(tile['width']),
+        radius=float(tile['rx']), inset=float(clip['x']) - tx, inner_radius=float(clip['rx']),
+        cell=float(cells[0]['width']), cell_radius=float(cells[0].get('rx', 0)),
+        offset=xs[0] - float(clip['x']), cells=grid, word_path=word['d'],
+        word_fill=word.get('fill', '#F4F5F7').upper(), word_box=_path_box(word['d']),
+        bar=(float(bar['x']), float(bar['y']), float(bar['width']), float(bar['height']), float(bar.get('rx', 0))),
+        bar_fill=bar['fill'].upper())
+
+
+def tile_svg(logo: Logo) -> str:
+    """The rounded mosaic tile alone, in master units (viewBox 0 0 600 600), one <use> per cell."""
+    pitch = (logo.size - 2 * logo.inset) / GRID
+    by_colour: dict[str, list[str]] = {}
+    for j, row in enumerate(logo.cells):
+        for i, colour in enumerate(row):
+            x = logo.inset + logo.offset + i * pitch
+            y = logo.inset + logo.offset + j * pitch
+            by_colour.setdefault(colour, []).append(f'<use href="#c" x="{x:.2f}" y="{y:.2f}"/>')
+    inner = logo.size - 2 * logo.inset
+    groups = '\n'.join(f'<g fill="{c}">{"".join(u)}</g>' for c, u in sorted(by_colour.items()))
+    s = f'{logo.size:g}'
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {s} {s}" width="{s}" height="{s}">\n'
+            f'<title>BlokiMusic</title>\n<defs>\n'
+            f'<rect id="c" width="{logo.cell:g}" height="{logo.cell:g}" rx="{logo.cell_radius:g}"/>\n'
+            f'<clipPath id="m"><rect x="{logo.inset:g}" y="{logo.inset:g}" width="{inner:g}" height="{inner:g}" '
+            f'rx="{logo.inner_radius:g}"/></clipPath>\n</defs>\n'
+            f'<rect width="{s}" height="{s}" rx="{logo.radius:g}" fill="{logo.tile}"/>\n'
+            f'<g clip-path="url(#m)">\n{groups}\n</g>\n</svg>\n')
+
+
+def wordmark_svg(logo: Logo, with_bar: bool = False) -> str:
+    """The wordmark (and the bar under it) cut from the master, tight viewBox."""
+    x, y, w, h = logo.word_box
+    bx, by, bw, bh, br = logo.bar
+    bottom = by + bh if with_bar else y + h
+    bar = (f'<rect x="{bx:g}" y="{by:g}" width="{bw:g}" height="{bh:g}" rx="{br:g}" fill="{logo.bar_fill}"/>'
+           if with_bar else '')
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{x:g} {y:g} {w:g} {bottom - y:g}">'
+            f'<path d="{logo.word_path}" fill="{logo.word_fill}"/>{bar}</svg>')
+
+
+def _hex(c: str) -> tuple[int, int, int]:
+    return int(c[1:3], 16), int(c[3:5], 16), int(c[5:7], 16)
+
+
+def _round_mask(n: int, radius: float, ss: int = 8) -> Image.Image:
+    m = Image.new('L', (n * ss, n * ss), 0)
+    ImageDraw.Draw(m).rounded_rectangle((0, 0, n * ss - 1, n * ss - 1), radius * ss, fill=255)
+    return m.resize((n, n), Image.BOX)       # BOX: no ringing, the corners stay fully clear
+
+
+def cell_image(logo: Logo) -> Image.Image:
+    im = Image.new('RGB', (GRID, GRID))
+    im.putdata([_hex(c) for row in logo.cells for c in row])
+    return im
+
+
+def pixel_tile(logo: Logo, n: int) -> Image.Image:
+    """The tile at n px with plain pixels for cells: no gaps, no moire, sharp at 16 px."""
+    k = n / logo.size
+    frame = max(1, round(logo.inset * k))
+    radius = max(2.0, logo.radius * k)
+    inner = n - 2 * frame
+    mosaic = cell_image(logo).resize((inner, inner), Image.BOX).convert('RGBA')
+    mosaic.putalpha(_round_mask(inner, max(1.0, logo.inner_radius * k)))
+    im = Image.new('RGBA', (n, n), _hex(logo.tile) + (255,))
+    im.alpha_composite(mosaic, (frame, frame))
+    im.putalpha(_round_mask(n, radius))
+    return im
+
+
+def _chrome() -> str | None:
+    for p in ('/usr/bin/google-chrome', '/opt/pw-browsers/chromium'):
+        if os.path.exists(p):
+            return p
+    return shutil.which('chromium') or shutil.which('google-chrome')
+
+
+def _uri(data: bytes, mime: str) -> str:
+    return f'data:{mime};base64,' + base64.b64encode(data).decode()
+
+
+def _png_bytes(im: Image.Image) -> bytes:
+    buf = io.BytesIO()
+    im.save(buf, 'PNG')
+    return buf.getvalue()
 
 
 def _font_face(family: str, weight: int, file: str) -> str:
@@ -77,86 +210,73 @@ def _font_face(family: str, weight: int, file: str) -> str:
 
 
 def _fonts() -> str:
-    faces = []
-    for sub in ('latin', 'latin-ext'):
-        faces.append(_font_face('Schibsted Grotesk', 800, f'schibsted-grotesk-{sub}-800-normal.woff2'))
-        faces.append(_font_face('Atkinson Hyperlegible', 400, f'atkinson-hyperlegible-{sub}-400-normal.woff2'))
-        faces.append(_font_face('Atkinson Hyperlegible', 700, f'atkinson-hyperlegible-{sub}-700-normal.woff2'))
-    return '\n'.join(faces)
+    return '\n'.join(_font_face('Atkinson Hyperlegible', 400, f'atkinson-hyperlegible-{sub}-400-normal.woff2')
+                     for sub in ('latin', 'latin-ext'))
 
 
-def _icon_uri(svg: str = ICON_SVG) -> str:
-    return 'data:image/svg+xml;base64,' + base64.b64encode(svg.encode()).decode()
+# the installer's icon: the app tile with a small "install" arrow badge
+BADGE_SVG = f'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <circle cx="790" cy="790" r="214" fill="{INK}"/>
+  <circle cx="790" cy="790" r="214" fill="none" stroke="{BRAND_LIGHT}" stroke-width="22"/>
+  <path d="M790 676 v170 M716 774 l74 74 74-74" fill="none" stroke="#FFFFFF" stroke-width="44"
+        stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
+'''
 
-
+# Social card: the owner's lockup (tile, white wordmark, brand bar) on the banner's background.
 OG_HTML = '''<!doctype html><html><head><meta charset="utf-8"><style>
 {fonts}
 html, body {{ margin: 0; }}
-body {{ width: 1200px; height: 630px; background: {night}; color: {text}; position: relative; overflow: hidden;
+body {{ width: 1200px; height: 630px; background: {bg}; position: relative; overflow: hidden;
        font-family: 'Atkinson Hyperlegible', sans-serif; }}
-.blocks {{ position: absolute; right: 64px; bottom: 0; display: flex; gap: 14px; align-items: flex-end; }}
-.blocks i {{ display: block; width: 46px; border-radius: 12px 12px 0 0; background: {brand}; }}
-.main {{ position: absolute; left: 88px; top: 120px; }}
-.main img {{ width: 168px; height: 168px; display: block; }}
-h1 {{ margin: 40px 0 0; font: 800 104px/1 'Schibsted Grotesk', sans-serif; letter-spacing: -0.02em; }}
-h1 span {{ color: {brand}; }}
-p {{ margin: 22px 0 0; font-size: 36px; color: #B9C6D3; }}
+.tile {{ position: absolute; left: 96px; top: 105px; width: 420px; height: 420px; }}
+.word {{ position: absolute; left: 588px; top: 236px; width: 520px; }}
+.bar {{ position: absolute; left: 590px; top: 342px; width: 80px; height: 7px; border-radius: 4px; background: {brand}; }}
+p {{ position: absolute; left: 588px; top: 374px; width: 600px; margin: 0; font-size: 32px; line-height: 1.3;
+     color: {muted}; }}
 </style></head><body>
-<div class="blocks">{bars}</div>
-<div class="main">
-  <img src="{icon}" alt="">
-  <h1>Bloki<span>Music</span></h1>
-  <p>Ingyenes videó- és zeneletöltő Windowsra</p>
-</div>
+<img class="tile" src="{tile}" alt="">
+<img class="word" src="{word}" alt="BlokiMusic">
+<div class="bar"></div>
+<p>Ingyenes videó- és zeneletöltő Windowsra</p>
 </body></html>'''
 
+# Installer side picture (Welcome and Finished pages): the banner's lockup, scaled to the area.
 WIZARD_HTML = '''<!doctype html><html><head><meta charset="utf-8"><style>
-{fonts}
 html, body {{ margin: 0; }}
-body {{ width: 164px; height: 314px; background: {night}; color: {text}; position: relative; overflow: hidden;
-       font-family: 'Atkinson Hyperlegible', sans-serif; }}
-img {{ position: absolute; left: 34px; top: 78px; width: 96px; height: 96px; }}
-h1 {{ position: absolute; left: 0; right: 0; top: 188px; margin: 0; text-align: center;
-      font: 800 24px/1 'Schibsted Grotesk', sans-serif; letter-spacing: -0.01em; }}
-h1 span {{ color: {brand}; }}
-.blocks {{ position: absolute; left: 22px; right: 22px; bottom: 0; display: flex; gap: 6px; align-items: flex-end; }}
-.blocks i {{ flex: 1; border-radius: 4px 4px 0 0; background: {brand}; }}
+body {{ width: {w}px; height: {h}px; background: {bg}; position: relative; overflow: hidden; }}
+.tile {{ position: absolute; left: {tile_x}px; top: {tile_y}px; width: {tile}px; height: {tile}px; }}
+.word {{ position: absolute; left: {word_x}px; top: {word_y}px; width: {word_w}px; }}
 </style></head><body>
-<img src="{icon}" alt="">
-<h1>Bloki<span>Music</span></h1>
-<div class="blocks">{bars}</div>
+<img class="tile" src="{tile_src}" alt="">
+<img class="word" src="{word_src}" alt="BlokiMusic">
 </body></html>'''
-
-
-def _bars(heights: list[int], opacity: list[float]) -> str:
-    return ''.join(f'<i style="height:{h}px;opacity:{o}"></i>' for h, o in zip(heights, opacity))
-
-
-def _chrome() -> str | None:
-    for p in ('/usr/bin/google-chrome', '/opt/pw-browsers/chromium-1243/chrome-linux64/chrome'):
-        if os.path.exists(p):
-            return p
-    return shutil.which('chromium') or shutil.which('google-chrome')
 
 
 def render_all() -> None:
     from playwright.sync_api import sync_playwright
 
+    logo = read_master()
     assets = os.path.join(ROOT, 'blokimusic', 'assets')
     pack = os.path.join(ROOT, 'packaging')
     docs = os.path.join(ROOT, 'docs', 'assets')
-    with open(os.path.join(assets, 'icon.svg'), 'w', encoding='utf-8') as f:
-        f.write(ICON_SVG)
+    tile_vector = tile_svg(logo)
+    with open(os.path.join(assets, 'icon.svg'), 'w', encoding='utf-8', newline='\n') as f:
+        f.write(tile_vector)
+    for old in ('wizard-large.bmp', 'wizard-small.bmp'):          # replaced by the per-DPI PNGs
+        if os.path.exists(os.path.join(pack, old)):
+            os.remove(os.path.join(pack, old))
 
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=_chrome(), args=['--no-sandbox'])
         page = browser.new_page(device_scale_factor=1)
 
-        def svg_png(svg: str, size: int) -> Image.Image:
-            page.set_viewport_size({'width': size, 'height': size})
+        def svg_png(svg: str, w: int, h: int | None = None) -> Image.Image:
+            h = h or w
+            page.set_viewport_size({'width': w, 'height': h})
             page.set_content(f'<html><body style="margin:0;background:transparent">'
-                             f'<img src="{_icon_uri(svg)}" width="{size}" height="{size}" style="display:block">'
-                             f'</body></html>')
+                             f'<img src="{_uri(svg.encode(), "image/svg+xml")}" width="{w}" height="{h}" '
+                             f'style="display:block"></body></html>')
             page.wait_for_load_state('load')
             return Image.open(io.BytesIO(page.screenshot(omit_background=True))).convert('RGBA')
 
@@ -167,31 +287,55 @@ def render_all() -> None:
             page.wait_for_load_state('load')
             return Image.open(io.BytesIO(page.screenshot())).convert('RGB')
 
-        ico_sizes = [16, 24, 32, 48, 64, 128, 256]
-        icons = {s: svg_png(ICON_SVG, s) for s in ico_sizes + [72, 1024]}
+        big = svg_png(tile_vector, 2048)
+
+        def tile(n: int) -> Image.Image:
+            return pixel_tile(logo, n) if n < PIXEL_BELOW else big.resize((n, n), Image.LANCZOS)
+
+        # the program
+        icons = {n: tile(n) for n in sorted(set(ICON_SIZES + APP_PNGS + [36, 72, 180, 1024]))}
         icons[1024].save(os.path.join(assets, 'icon-1024.png'))
         icons[256].save(os.path.join(assets, 'icon.png'))
-        icons[64].save(os.path.join(assets, 'icon-64.png'))
-        icons[256].save(os.path.join(assets, 'icon.ico'), sizes=[(s, s) for s in ico_sizes],
-                        append_images=[icons[s] for s in ico_sizes[:-1]])
+        for n in APP_PNGS:
+            icons[n].save(os.path.join(assets, f'icon-{n}.png'))
+        icons[256].save(os.path.join(assets, 'icon.ico'), sizes=[(n, n) for n in ICON_SIZES],
+                        append_images=[icons[n] for n in ICON_SIZES[:-1]])
+
+        # the installer
+        setup = {}
+        for n in ICON_SIZES:
+            im = icons[n].copy()
+            im.alpha_composite(svg_png(BADGE_SVG, n))
+            setup[n] = im
+        setup[256].save(os.path.join(pack, 'setup-icon.ico'), sizes=[(n, n) for n in ICON_SIZES],
+                        append_images=[setup[n] for n in ICON_SIZES[:-1]])
+        for n in WIZARD_SMALL:
+            tile(n).save(os.path.join(pack, f'wizard-small-{n}.png'))
+        word_uri = _uri(wordmark_svg(logo, with_bar=True).encode(), 'image/svg+xml')
+        wx, wy, ww, wh = logo.word_box
+        for w, h in WIZARD_LARGE:
+            k = w / 202
+            t = round(124 * k)
+            word_w = round(150 * k)
+            html = WIZARD_HTML.format(
+                w=w, h=h, bg=logo.background, tile=t, tile_x=(w - t) // 2, tile_y=round(96 * k),
+                tile_src=_uri(_png_bytes(tile(t)), 'image/png'), word_src=word_uri,
+                word_w=word_w, word_x=(w - word_w) // 2, word_y=round(96 * k) + t + round(26 * k))
+            html_png(html, w, h).save(os.path.join(pack, f'wizard-large-{w}x{h}.png'))
+
+        # the download page
         icons[256].save(os.path.join(docs, 'icon.png'))
         icons[72].save(os.path.join(docs, 'icon-72.png'))
+        icons[36].save(os.path.join(docs, 'icon-36.png'))
         icons[64].save(os.path.join(docs, 'favicon.png'))
-
-        setup = {s: svg_png(SETUP_SVG, s) for s in ico_sizes}
-        setup[256].save(os.path.join(pack, 'setup-icon.ico'), sizes=[(s, s) for s in ico_sizes],
-                        append_images=[setup[s] for s in ico_sizes[:-1]])
-
-        svg_png(SQUARE_SVG, 55).convert('RGB').save(os.path.join(pack, 'wizard-small.bmp'))
-
-        fonts, icon = _fonts(), _icon_uri()
-        wizard = WIZARD_HTML.format(fonts=fonts, night=NIGHT, text=TEXT, brand=BRAND, icon=icon,
-                                    bars=_bars([34, 58, 42, 72, 50, 28], [0.35, 0.55, 0.4, 0.8, 0.5, 0.3]))
-        html_png(wizard, 164, 314).save(os.path.join(pack, 'wizard-large.bmp'))
-
-        og = OG_HTML.format(fonts=fonts, night=NIGHT, text=TEXT, brand=BRAND, icon=icon,
-                            bars=_bars([150, 250, 190, 330, 210, 130],
-                                       [0.2, 0.32, 0.24, 0.5, 0.3, 0.18]))
+        icons[32].save(os.path.join(docs, 'favicon-32.png'))
+        icons[16].save(os.path.join(docs, 'favicon-16.png'))
+        touch = Image.new('RGBA', (180, 180), _hex(logo.tile) + (255,))   # iOS rounds the corners itself
+        touch.alpha_composite(icons[180])
+        touch.convert('RGB').save(os.path.join(docs, 'apple-touch-icon.png'))
+        og = OG_HTML.format(fonts=_fonts(), bg=logo.background, brand=logo.bar_fill, muted=TEXT_MUTED,
+                            tile=_uri(_png_bytes(tile(420)), 'image/png'),
+                            word=_uri(wordmark_svg(logo).encode(), 'image/svg+xml'))
         html_png(og, 1200, 630).save(os.path.join(docs, 'og.png'))
         browser.close()
 

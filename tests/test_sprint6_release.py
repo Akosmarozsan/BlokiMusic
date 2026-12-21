@@ -42,8 +42,9 @@ def test_installer_is_per_user_hungarian_and_follows_dark_mode():
     assert iss_value('OutputBaseFilename') == 'BlokiMusic-Setup'        # name the website links to
     for key in ('DisableDirPage', 'DisableProgramGroupPage', 'DisableReadyPage'):
         assert iss_value(key) == 'yes'                                 # fewest possible clicks
-    for f in ('wizard-large.bmp', 'wizard-small.bmp'):
-        assert os.path.exists(os.path.join(ROOT, 'packaging', f))
+    for key in ('WizardImageFile', 'WizardSmallImageFile'):          # one picture per DPI step (US-40)
+        for f in iss_value(key).split(','):
+            assert os.path.exists(os.path.join(ROOT, 'packaging', f)), f
 
 
 def test_installer_shortcuts_and_uninstall():

@@ -170,19 +170,21 @@ def test_icons_and_pictures_are_redrawn_in_the_new_colour():
 
     icon = Image.open(os.path.join(ROOT, 'blokimusic', 'assets', 'icon-1024.png')).convert('RGBA')
     assert icon.size == (1024, 1024)
-    assert near(icon.getpixel((150, 512)))                       # the tile is BlokiMusic blue, not the old #2F6FE4
+    r, g, b, _ = icon.resize((1, 1), Image.BOX).getpixel((0, 0))
+    assert b > r and b - r >= 15                                  # steel blue overall, not the old #2F6FE4 cobalt
     assert icon.getpixel((4, 4))[3] == 0                          # rounded corners are transparent
     ico = Image.open(os.path.join(ROOT, 'blokimusic', 'assets', 'icon.ico'))
     assert {16, 24, 32, 48, 64, 128, 256} <= {w for w, _ in ico.info['sizes']}
     assert BRAND.lower() in read('packaging', 'brand_assets.py').lower()
     assert os.path.exists(os.path.join(ROOT, 'blokimusic', 'assets', 'icon.svg'))
-    sizes = {('packaging', 'wizard-large.bmp'): (164, 314), ('packaging', 'wizard-small.bmp'): (55, 55),
+    sizes = {('packaging', 'wizard-large-202x386.png'): (202, 386), ('packaging', 'wizard-small-58.png'): (58, 58),
              ('docs', 'assets', 'og.png'): (1200, 630), ('docs', 'assets', 'favicon.png'): (64, 64),
              ('docs', 'assets', 'icon-72.png'): (72, 72), ('docs', 'assets', 'app.webp'): (1280, 820)}
     for rel, size in sizes.items():
         assert Image.open(os.path.join(ROOT, *rel)).size == size, rel
-    small = Image.open(os.path.join(ROOT, 'packaging', 'wizard-small.bmp')).convert('RGB')
-    assert near(small.getpixel((4, 27)))
+    og = Image.open(os.path.join(ROOT, 'docs', 'assets', 'og.png')).convert('RGB')
+    bar = [og.getpixel((x, 345)) for x in range(590, 670)]           # the bar under the wordmark
+    assert all(near(px, tol=6) for px in bar)
 
 
 def test_readme_shows_the_three_themes():
