@@ -89,13 +89,16 @@ def test_pyinstaller_reads_the_version_file(tmp_path, monkeypatch):
 
 
 def test_version_file_command_line(tmp_path):
+    # A piped child writes in the locale code page on Windows (cp1252), so the accented
+    # usage text would not decode as UTF-8 there: pin the child's output encoding.
+    env = dict(os.environ, PYTHONIOENCODING='utf-8')
     out = tmp_path / 'a' / 'b' / 'version_info.txt'
     r = subprocess.run([sys.executable, os.path.join(ROOT, 'packaging', 'version_info.py'), str(out)],
-                       capture_output=True, text=True, encoding='utf-8')
+                       capture_output=True, text=True, encoding='utf-8', env=env)
     assert r.returncode == 0, r.stderr
     assert out.read_text(encoding='utf-8') == version_info.render()
     r = subprocess.run([sys.executable, os.path.join(ROOT, 'packaging', 'version_info.py')],
-                       capture_output=True, text=True, encoding='utf-8')
+                       capture_output=True, text=True, encoding='utf-8', env=env)
     assert r.returncode == 2 and 'Használat' in r.stderr
 
 
@@ -124,8 +127,17 @@ def test_ci_checks_the_file_properties_of_both_exes(steps):
                       ('Telepítő verzióadatai', r'dist\installer\BlokiMusic-Setup.exe')):
         run = step(steps, name)['run']
         assert exe in run and 'VersionInfo' in run and 'throw' in run
-        assert "$vi.ProductName -ne 'BlokiMusic'" in run
-        assert "$vi.ProductVersion -ne '${{ steps.ver.outputs.version }}'" in run
+    # PyInstaller writes the program's strings exactly: compare them as they are.
+    run = step(steps, 'Program verzióadatai')['run']
+    assert "$vi.ProductName -ne 'BlokiMusic'" in run
+    assert "$vi.ProductVersion -ne '${{ steps.ver.outputs.version }}'" in run
+    # Inno Setup pads the installer's version strings with spaces ('BlokiMusic      ...'),
+    # so the installer check compares the trimmed values (failed on Windows CI otherwise).
+    run = step(steps, 'Telepítő verzióadatai')['run']
+    assert '$name = "$($vi.ProductName)".Trim()' in run
+    assert '$ver = "$($vi.ProductVersion)".Trim()' in run
+    assert "$name -ne 'BlokiMusic'" in run
+    assert "$ver -ne '${{ steps.ver.outputs.version }}'" in run
     n = names(steps)
     assert n.index('Program építése (PyInstaller)') < n.index('Program verzióadatai') \
         < n.index('Aláíratlan program feltöltése')
