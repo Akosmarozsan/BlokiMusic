@@ -46,7 +46,7 @@
 | 🎵 **Zene** | MP3, M4A, FLAC, OPUS, OGG, WAV · 320 / 256 / 192 / 128 kbps |
 | 🏷️ **Metaadat** | Cím, előadó, album, albumelőadó, év, műfaj, sorszám, forrás-URL és beágyazott borító (négyzetesre vágva, igény szerint JPG-ként is). Minden mező automatikusan kitöltődik, de letöltés előtt átírható. |
 | 📃 **Lejátszási listák** | Elemszám kiírása, a dalok egyenként kipipálhatók (keresés, Mind / Egyik sem), saját mappa, `01 - …` sorszámozás, a lista neve lesz az album |
-| 🛡️ **Stabilitás** | Párhuzamos sor (1–5), darabolt letöltés, 10 újrapróbálkozás, átmeneti hibánál (pl. 403) egy automatikus újraindítás, megszakítás után nem marad félkész fájl, magyar hibaüzenetek, egy gombos motorfrissítés |
+| 🛡️ **Stabilitás** | Párhuzamos sor (1–5), darabolt letöltés, 10 újrapróbálkozás, átmeneti hibánál (pl. 403) egy automatikus újraindítás, „Újra” gomb a hibás vagy megszakított letöltésnél, megszakítás után nem marad félkész fájl, magyar hibaüzenetek, egy gombos motorfrissítés |
 | 📁 **Nem ír felül** | Ha a mappában már van ugyanilyen nevű fájl, az új mellé kerül `Cím (2).mp4` néven (a feliratfájlok és a borító is). Ha egy átalakítás nem sikerül, a letöltött eredeti megmarad |
 | ✨ **Kényelem** | Ha kimásolsz egy videó- vagy zenelinket, és a BlokiMusicra váltasz, a program felajánlja: egy kattintással beilleszti és elemzi (magától semmit nem tölt le). Ha új BlokiMusic jelenik meg, egy sáv szól róla, a Letöltés gomb a böngészőben letölti a telepítőt. Mindkettő kikapcsolható a Beállításokban |
 | 🧰 **Beállító varázsló** | Első induláskor ellenőrzi a gépet, és egy kattintással letölti az FFmpeg-et (SHA-256 ellenőrzéssel) |

@@ -7,7 +7,8 @@ Ha a Windows azt írja, hogy „A Windows megvédte a számítógépet”, katti
 - **Bandcamp:** a letöltőmotor most böngészőként is tud kapcsolódni, ezért a Bandcamp számai és albumai is letölthetők.
 - **YouTube:** a telepítő hozza a deno nevű JavaScript-futtatót, amire a yt-dlp-nek a YouTube-hoz szüksége van. Vele több formátum érhető el, és ritkább a hiba. A deno nem csatlakozik az internetre, és nem fér hozzá a fájljaidhoz.
 - **MOV:** VP9 vagy AV1 kódolású videóból is elkészül a MOV (a program H.264-re kódolja át, ha kell). Ha egy átalakítás mégsem sikerül, a letöltött eredeti fájl a mappában marad, és az üzenet megmondja a nevét.
-- **Újrapróbálás:** átmeneti hibánál (például 403) a program egyszer magától újrapróbálja a letöltést, a sorban ilyenkor „Újrapróbálás…” látszik.
+- **Újrapróbálás és „Újra” gomb:** átmeneti hibánál (például 403) a program egyszer magától újrapróbálja a letöltést, a sorban ilyenkor „Újrapróbálás…” látszik. A hibás vagy megszakított letöltés mellett „Újra” gomb van, ugyanazokkal a beállításokkal indítja újra.
+- A sor második sorában elöl áll az állapot (Várakozik, Megszakítva, Kész), így szűk ablakban is látszik.
 - Lejátszási lista letöltése után nem marad a mappában a lista borítóképe (`00 - <lista neve>.jpg`).
 - A 403-as hibaüzenet már nem javasolja a motor frissítését.
 

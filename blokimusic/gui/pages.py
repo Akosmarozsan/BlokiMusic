@@ -744,6 +744,7 @@ def fmt_eta(s: int | None) -> str:
 
 class QueuePage(QWidget):
     cancel_requested = Signal(int)
+    retry_requested = Signal(int)     # US-43: "Újra" on a failed or cancelled row
     clear_requested = Signal()
 
     COLS = ['Cím', 'Formátum', 'Haladás', 'Sebesség', 'Hátra', 'Művelet']
@@ -836,7 +837,9 @@ class QueuePage(QWidget):
         if task.status is Status.ERROR:
             sub.setText(f'Hiba: {task.error}')      # the reason matters more than the URL here
         else:
-            sub.setText(f'{task.request.url[:60]} · {task.status.value}')
+            # status first, so it shows even when the row is narrow (US-43: the automatic retry too)
+            state = 'Újrapróbálás…' if task.retry and not task.finished else task.status.value
+            sub.setText(f'{state} · {task.request.url[:60]}')
         sub.setObjectName('errorText' if task.status is Status.ERROR else 'muted')
         sub.setToolTip(task.error or '')
         sub.style().unpolish(sub)
@@ -856,12 +859,15 @@ class QueuePage(QWidget):
         self.table.cellWidget(row, 3).setText(fmt_speed(task.speed) if active else '')
         self.table.cellWidget(row, 4).setText(fmt_eta(task.eta) if active else '')
         btn = self.table.cellWidget(row, 5).findChild(QPushButton)
-        if task.status is Status.DONE:
-            btn.setText('Mappa')
-            btn.setObjectName('small')
-        elif task.finished:
-            btn.setText('—')
-            btn.setEnabled(False)
+        text, kind, tip = {
+            Status.DONE: ('Mappa', 'small', 'A letöltött fájl mappájának megnyitása'),
+            Status.ERROR: ('Újra', 'small', 'Újraindítás ugyanazokkal a beállításokkal'),
+            Status.CANCELLED: ('Újra', 'small', 'Újraindítás ugyanazokkal a beállításokkal'),
+        }.get(task.status, ('Mégse', 'danger', 'A letöltés megszakítása'))
+        btn.setText(text)
+        btn.setToolTip(tip)
+        btn.setObjectName(kind)
+        btn.setEnabled(True)
         btn.style().unpolish(btn)
         btn.style().polish(btn)
 
@@ -871,7 +877,9 @@ class QueuePage(QWidget):
             return
         if task.status is Status.DONE:
             open_folder(task.files[0] if task.files else task.request.output_dir)
-        elif not task.finished:
+        elif task.status in (Status.ERROR, Status.CANCELLED):
+            self.retry_requested.emit(tid)
+        else:
             self.cancel_requested.emit(tid)
 
     def _summary(self) -> None:
