@@ -5,8 +5,11 @@ import os
 from typing import Any, Callable
 
 from .models import DownloadRequest, Mode
-from .presets import AUDIO_FORMATS, MOV_PP_KEY, MOV_VCODEC_RE, VIDEO_FORMATS
+from .presets import AUDIO_FORMATS, MOV_PP_KEY, MOV_TAGS_PP_KEY, VIDEO_FORMATS
 
+# with deno (US-41) YouTube also offers 5.1 sound at a higher bitrate; stereo plays everywhere, so
+# surround is only taken when there is nothing else ('<=?': unknown channel counts qualify)
+STEREO = 'ba[audio_channels<=?2]'
 SUB_LANGS = ['hu', 'hu-HU', 'en', 'en-US', 'en-GB']   # when no language was picked on the info card
 
 
@@ -33,25 +36,24 @@ def format_selector(req: DownloadRequest) -> str:
     and the last alternatives fall back to 'whatever is best' so a download never fails
     just because the exact limit is not available."""
     if req.mode is Mode.AUDIO:
-        return 'ba/b'
+        return f'{STEREO}/ba/b'
     flt = ''
     if req.max_height:
         flt += f'[height<=?{int(req.max_height)}]'
     if req.max_fps:
         flt += f'[fps<=?{int(req.max_fps)}]'
     tiers = [flt, ''] if flt else ['']
-    if req.video_format == 'mov':
-        # US-45: MOV holds H.264/HEVC only (no VP9/AV1): within each quality tier those come first;
-        # anything else only when the site has nothing else at that quality, and movpp re-encodes it
-        cf = f"[vcodec~='{MOV_VCODEC_RE}']"
-        tiers = [x for t in tiers for x in (cf + t, t)]
-    return '/'.join(f'bv*{t}+ba/b{t}' for t in tiers)
+    return '/'.join(f'bv*{t}+({STEREO}/ba)/b{t}' for t in tiers)
 
 
 def format_sort(req: DownloadRequest) -> list[str]:
     if req.mode is Mode.AUDIO:
         return ['abr', 'asr']
     vf = VIDEO_FORMATS[req.video_format]
+    if req.video_format == 'mov':
+        # US-45: MOV holds H.264/HEVC only. The chosen quality counts first; at the same size H.264 wins
+        # (even at a lower frame rate), so VP9/AV1 is taken, and re-encoded by movpp, only when needed
+        return ['res', *vf.sort, 'fps']
     sort = ['res', 'fps', *vf.sort]
     if req.prefer_h264 and 'vcodec:h264' not in sort:
         sort += ['vcodec:h264', 'acodec:aac']
@@ -95,6 +97,8 @@ def postprocessors(req: DownloadRequest) -> list[dict[str, Any]]:
         pps.append({'key': 'FFmpegEmbedSubtitle', 'already_have_subtitle': keep_subs})
     pps.append({'key': 'FFmpegMetadata', 'add_metadata': True, 'add_chapters': True, 'add_infojson': False})
     if req.embed_thumbnail and vf.embeds_thumbnail:
+        if vf.final_pp == 'mov':
+            pps.append({'key': MOV_TAGS_PP_KEY})      # EmbedThumbnail needs a tag block to put the cover in
         pps.append({'key': 'EmbedThumbnail', 'already_have_thumbnail': False})
     return pps
 

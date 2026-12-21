@@ -1,19 +1,21 @@
 """MOV that never fails on the codec (US-45, B6).
 
 FFmpeg's MOV muxer refuses VP9 and AV1 ("vp9 only supported in MP4"), and YouTube's best quality is
-often one of those. The format selector already prefers H.264/HEVC for MOV (options.py); when a site has
-nothing else, this step re-encodes only what MOV cannot hold (video to H.264, audio to AAC, subtitles to
-mov_text) and copies the rest, instead of yt-dlp's plain remux that would fail.
+often one of those. At the chosen size the sort order prefers H.264 for MOV (options.py); when a site
+has that size only in VP9/AV1, this step re-encodes only what MOV cannot hold (video to H.264, audio to
+AAC, subtitles to mov_text) and copies the rest, instead of yt-dlp's plain remux that would fail.
 """
 from __future__ import annotations
 
 from typing import Any
 
+from mutagen.mp4 import MP4
 from yt_dlp.globals import postprocessors
+from yt_dlp.postprocessor.common import PostProcessor
 from yt_dlp.postprocessor.ffmpeg import FFmpegPostProcessor
 from yt_dlp.utils import replace_extension
 
-from .presets import MOV_PP_KEY
+from .presets import MOV_PP_KEY, MOV_TAGS_PP_KEY
 
 MOV_VIDEO = frozenset({'h264', 'hevc', 'mpeg4', 'mjpeg', 'prores', 'png'})
 MOV_AUDIO = frozenset({'aac', 'mp3', 'alac', 'ac3', 'pcm_s16le', 'pcm_s24le'})
@@ -65,5 +67,21 @@ class BlokiMovPP(FFmpegPostProcessor):
         return [src], info
 
 
+class BlokiMovTagsPP(PostProcessor):
+    """FFmpeg's MOV files have no iTunes-style tag block, and yt-dlp's EmbedThumbnail then gives up on the
+    cover with only a warning. An empty block in place, it writes the cover as in an MP4."""
+
+    def run(self, info):
+        try:
+            f = MP4(info['filepath'])
+            if f.tags is None:
+                f.add_tags()
+                f.save()
+        except Exception as e:                      # no cover is better than no video
+            self.report_warning(f'no tag block for the cover: {e}')
+        return [], info
+
+
 # yt-dlp builds its postprocessors by key from this table (the plugin system fills it the same way)
 postprocessors.value.setdefault(MOV_PP_KEY + 'PP', BlokiMovPP)
+postprocessors.value.setdefault(MOV_TAGS_PP_KEY + 'PP', BlokiMovTagsPP)

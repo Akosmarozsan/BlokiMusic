@@ -12,11 +12,11 @@ def req(**kw):
 
 
 def test_selector_best_and_limited():
-    assert format_selector(req()) == 'bv*+ba/b'
+    assert format_selector(req()) == 'bv*+(ba[audio_channels<=?2]/ba)/b'
     s = format_selector(req(max_height=1080))
-    assert s == 'bv*[height<=?1080]+ba/b[height<=?1080]/bv*+ba/b'
+    assert s == 'bv*[height<=?1080]+(ba[audio_channels<=?2]/ba)/b[height<=?1080]/bv*+(ba[audio_channels<=?2]/ba)/b'
     assert '[fps<=?30]' in format_selector(req(max_height=720, max_fps=30))
-    assert format_selector(req(mode=Mode.AUDIO, max_height=720)) == 'ba/b'
+    assert format_selector(req(mode=Mode.AUDIO, max_height=720)) == 'ba[audio_channels<=?2]/ba/b'
 
 
 @pytest.mark.parametrize('fmt', list(VIDEO_FORMATS))
