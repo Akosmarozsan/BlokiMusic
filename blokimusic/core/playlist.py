@@ -55,21 +55,21 @@ def playlist_fields(info: dict[str, Any], item: Item, total: int) -> dict[str, A
 
 
 class ListProgress:
-    """Adds up the progress of the items that download side by side into one row."""
+    """Adds up the progress of the items that download side by side into one row. `percents` says how far
+    each unfinished item is; it outlives a pause, so the row does not step back when it continues."""
 
-    def __init__(self, total: int, done: int, retry: int, emit: ProgressCb):
-        self.total, self.retry, self._emit = max(1, total), retry, emit
+    def __init__(self, total: int, done: int, retry: int, emit: ProgressCb, percents: dict[int, float]):
+        self.total, self.retry, self._emit, self._percents = max(1, total), retry, emit, percents
         self._lock = threading.Lock()
         self._active: dict[int, Progress] = {}
         self._done = done
         self._order = done                       # the furthest item started, "4/12"
-        self._start = (time.monotonic(), 100.0 * done / self.total)
+        self._start = (time.monotonic(), self._percent())
 
     def item(self, order: int, p: Progress) -> None:
         with self._lock:
-            old = self._active.get(order)
-            if old:                              # a video's sound starts from 0% again: do not step back
-                p.percent = max(p.percent, old.percent)
+            # a video's sound starts from 0% again: do not step back
+            self._percents[order] = p.percent = max(p.percent, self._percents.get(order, 0.0))
             self._active[order] = p
             self._order = max(self._order, order)
             out = self._sum()
@@ -78,6 +78,7 @@ class ListProgress:
     def finished(self, order: int) -> None:
         with self._lock:
             self._active.pop(order, None)
+            self._percents.pop(order, None)
             self._done += 1
             out = self._sum()
         self._emit(out)
@@ -86,9 +87,11 @@ class ListProgress:
         with self._lock:
             self._active.pop(order, None)
 
+    def _percent(self) -> float:
+        return min(100.0, (100.0 * self._done + sum(self._percents.values())) / self.total)
+
     def _sum(self) -> Progress:
-        parts = list(self._active.values())
-        percent = min(100.0, (100.0 * self._done + sum(p.percent for p in parts)) / self.total)
+        parts, percent = list(self._active.values()), self._percent()
         loading = [p for p in parts if p.status is Status.DOWNLOADING]
         t0, p0 = self._start
         spent, gained = time.monotonic() - t0, percent - p0

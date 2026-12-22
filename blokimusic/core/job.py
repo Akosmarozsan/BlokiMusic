@@ -40,6 +40,7 @@ class Job:
     `folder`    the hidden temp folder with the half-finished files
     `finished`  position -> files already in the download folder (position 0: not a playlist)
     `failed`    position -> (title, message) of the playlist items that could not be downloaded
+    `percents`  how far the half-finished items of a playlist are (ListProgress keeps it)
     `info`      the analysis, so continuing does not analyse again; `reused` = it may be out of date
     """
 
@@ -48,6 +49,7 @@ class Job:
         self.folder: str | None = None
         self.finished: dict[int, list[str]] = {}
         self.failed: dict[int, tuple[str, str]] = {}
+        self.percents: dict[int, float] = {}
         self.info: dict[str, Any] | None = None
         self.reused = False
         self.slots: Slots | None = None

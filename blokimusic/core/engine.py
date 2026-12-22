@@ -90,11 +90,14 @@ def friendly_error(exc: BaseException) -> str:
 
 
 class _QuietLogger:
-    def __init__(self) -> None:
+    """`on_step` is called whenever yt-dlp says what it does next (it hands even its normal messages here)."""
+
+    def __init__(self, on_step: Callable[[], None] = lambda: None) -> None:
         self.errors: list[str] = []
+        self._on_step = on_step
 
     def debug(self, msg: str) -> None:
-        pass
+        self._on_step()
 
     def info(self, msg: str) -> None:
         pass
@@ -194,7 +197,7 @@ class _Downloader:
         self._emit: ProgressCb = lambda p: None
         self._index = self._count = None
         self._arrived = False                   # some media of the current item is here
-        self.logger = _QuietLogger()
+        self.logger = _QuietLogger(self._step)
         opts = base | build_ydl_opts(req, '', self._hook, self._pp_hook, self.logger, careful=attempt > 0)
         if job.info:
             opts.pop('playlist_items', None)     # the items are picked already
@@ -233,6 +236,12 @@ class _Downloader:
             raise DownloadCancelled('cancelled')
         if self._job.pause.is_set():
             raise DownloadPaused
+
+    def _step(self) -> None:
+        """Before each page or cover yt-dlp asks for: these can be many, and no progress hook runs there.
+        Once media has arrived only a cancel stops here, a pause must not cut a conversion in two."""
+        if self._cancel.is_set() or not self._arrived:
+            self._stop_if_asked()
 
     def _hook(self, d: dict[str, Any]) -> None:
         self._stop_if_asked()
@@ -436,7 +445,8 @@ class Engine:
         if not items:
             raise BlokiMusicError('A lista üres, nincs mit letölteni.')
         job.failed.clear()
-        progress = ListProgress(len(items), sum(1 for i in items if i.index in job.finished), attempt, emit)
+        progress = ListProgress(len(items), sum(1 for i in items if i.index in job.finished), attempt, emit,
+                                job.percents)
 
         def worker(next_item: Callable[[], Item | None]) -> None:
             with _Downloader(self._base(), req, cancel, job, on_file, attempt) as d:

@@ -480,3 +480,41 @@ def test_pause_and_cancel_do_not_sit_out_the_sites_wait(site, big_file, tmp_path
     q.resume(paused.id)
     assert q.wait(30) and paused.status is Status.DONE
     assert open(paused.files[0], 'rb').read() == open(big_file, 'rb').read()
+
+
+def test_pause_and_cancel_do_not_wait_for_the_cover_search(site, big_file, tmp_path):
+    """YouTube lists many cover sizes that do not exist; yt-dlp asks for them one after the other."""
+    site.latency = 0.3
+    info = _youtube_info(site)
+    info['thumbnails'] = [{'url': f'{site.url}/nincs{i}.jpg', 'id': str(i)} for i in range(15)]
+    eng = Engine()
+    eng._kept_info = lambda req: info
+    q = DownloadQueue(eng, max_parallel=2)
+    paused, cancelled = (q.add(_music(f'{site.url}/nagy.mp4', tmp_path / n)) for n in ('a', 'b'))
+    time.sleep(1)
+    asked = time.time()
+    q.pause(paused.id)
+    q.cancel(cancelled.id)
+    assert _until(lambda: paused.status is Status.PAUSED and cancelled.finished) and time.time() - asked < 1
+    assert site.requests('nagy.mp4') == [] and _left_over(tmp_path / 'b') == []
+    site.latency = 0
+    q.resume(paused.id)
+    assert q.wait(30) and paused.status is Status.DONE and len(paused.files) == 1
+
+
+def test_a_continued_playlist_does_not_step_back(site, tmp_path):
+    """The songs that are half here count from the first moment, not only when their turn comes again."""
+    feed = write_feed(site.root, site.url, SONGS)
+    seen = []
+    q = DownloadQueue(Engine(), max_parallel=3, on_update=lambda t: seen.append((t.status, t.percent)))
+    task = q.add(_music(feed, tmp_path / 'ki', playlist=True))
+    assert _until(lambda: task.playlist_active == 3 and task.percent > 20)
+    q.pause(task.id)
+    assert _until(lambda: task.status is Status.PAUSED)
+    at = task.percent
+    seen.clear()
+    q.resume(task.id)
+    assert q.wait(40) and task.status is Status.DONE
+    after = [p for s, p in seen if s in (Status.DOWNLOADING, Status.PROCESSING)]
+    assert at > 20 and min(after) >= at - 0.1
+    assert min(b - a for a, b in zip(after, after[1:])) > -5      # (two items may report at the same moment)
