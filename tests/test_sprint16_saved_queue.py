@@ -390,6 +390,74 @@ def test_an_older_state_is_not_written_over_the_last_one(tmp_path, path, monkeyp
     assert not os.path.exists(path)
 
 
+def _saved_titles(path: str) -> list[str]:
+    try:
+        with open(path, encoding='utf-8') as f:
+            return [t['title'] for t in json.load(f)['tasks']]
+    except OSError:
+        return []
+
+
+def test_a_file_that_is_being_read_is_written_a_moment_later(tmp_path, path):
+    """Windows does not let a file be replaced while a virus scanner or a backup reads it."""
+    saved, tasks = SavedQueue(path), [Task(_req('a', tmp_path), 'a')]
+    saved.EVERY = 0.05
+    assert saved.save(tasks)
+    saved.follow(lambda: list(tasks))
+    with open(path, encoding='utf-8'):
+        tasks.append(Task(_req('b', tmp_path), 'b'))
+        assert saved.save(tasks) is (os.name != 'nt')
+        saved.changed()
+        time.sleep(0.3)
+    assert _until(lambda: _saved_titles(path) == ['a', 'b'], 5)
+    saved.close()
+
+
+@pytest.fixture
+def busy_file(monkeypatch):
+    """The next writes that the file refuses, as Windows does while something reads it."""
+    from blokimusic.core import saved_queue
+    refused, real = [], saved_queue._atomic_write
+
+    def write(*a):
+        if refused:
+            raise refused.pop()
+        real(*a)
+    monkeypatch.setattr(saved_queue, '_atomic_write', write)
+    return refused
+
+
+def test_a_refused_write_is_tried_again_without_another_change(tmp_path, path, busy_file):
+    saved = SavedQueue(path)
+    saved.EVERY = 0.05
+    busy_file += [PermissionError(13, 'Access is denied')] * 3
+    saved.follow(lambda: [Task(_req('a', tmp_path), 'a')])
+    saved.changed()
+    assert _until(lambda: _saved_titles(path) == ['a'], 5)
+    saved.close()
+
+
+def test_the_last_save_is_tried_again_too(tmp_path, path, busy_file):
+    saved, tasks = SavedQueue(path), [Task(_req('a', tmp_path), 'a')]
+    assert saved.save(tasks)
+    saved.follow(lambda: list(tasks))
+    tasks.append(Task(_req('b', tmp_path), 'b'))
+    busy_file += [PermissionError(13, 'Access is denied')] * 3
+    saved.close()
+    assert _saved_titles(path) == ['a', 'b']
+
+
+def test_a_refused_write_leaves_nothing_behind(tmp_path, path, monkeypatch):
+    def refuse(*a):
+        raise PermissionError(13, 'Access is denied')
+    saved = SavedQueue(path)
+    monkeypatch.setattr('blokimusic.core.settings.os.replace', refuse)
+    assert saved.save([Task(_req('x', tmp_path), 'x')]) is False
+    assert os.listdir(os.path.dirname(path)) == ['queue.lock']
+    monkeypatch.undo()
+    saved.close()
+
+
 def test_a_full_disk_does_not_stop_the_downloads(tmp_path, path, monkeypatch):
     def full(*a):
         raise OSError(28, 'No space left on device')

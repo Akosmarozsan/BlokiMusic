@@ -12,6 +12,7 @@ import json
 import os
 import shutil
 import threading
+import time
 from collections.abc import Callable
 from dataclasses import asdict, fields
 from typing import IO, Any
@@ -148,7 +149,7 @@ class SavedQueue:
                     _atomic_write(self.path, {'version': VERSION, 'tasks': left})
                 elif os.path.exists(self.path):
                     os.remove(self.path)
-            except OSError:                      # a full disk: the downloads go on, the next change tries again
+            except OSError:                      # a full disk, or on Windows something is reading the file just now
                 return False
             return True
 
@@ -169,9 +170,9 @@ class SavedQueue:
                 return
             self._changed.clear()
             tasks = self._tasks()
-            if any(t.running and not t.job.folder for t in tasks):
-                self._changed.set()              # just started: its temp folder is not known yet
-            self.save(tasks)
+            starting = any(t.running and not t.job.folder for t in tasks)    # its temp folder is not known yet
+            if not self.save(tasks) or starting:
+                self._changed.set()
             self._closed.wait(self.EVERY)
 
     def close(self) -> None:
@@ -181,7 +182,9 @@ class SavedQueue:
         self._closed.set()
         self._changed.set()
         with self._writing:
-            if self._tasks:
-                self.save(self._tasks())
+            for _ in range(10 if self._tasks else 0):
+                if self.save(self._tasks()):
+                    break
+                time.sleep(0.1)
             held, self._held = self._held, None
             held.close()
