@@ -26,7 +26,7 @@ from .playlist import Item, ListProgress, is_playlist, playlist_fields, playlist
 from .postprocess import finish_file
 from .subtitles import SUB_EXTS
 from .system import find_deno, find_ffmpeg, js_runtimes
-from .youtube import QUICK_PIECE_RETRIES, QuickLookup, lookup_failed
+from .youtube import QUICK_MARK, QUICK_PIECE_RETRIES, QuickLookup, lookup_failed, starts_in
 
 ProgressCb = Callable[[Progress], None]
 FileCb = Callable[[str, dict[str, Any], DownloadRequest], None]
@@ -267,13 +267,14 @@ def _remove(path: str) -> None:
 class Engine:
     # US-52: the analysis behind the info card is used for the download too, while it is this fresh
     INFO_TTL = 15 * 60
-    INFO_KEEP = 8
+    INFO_KEEP = 16          # a YouTube video has two
 
     def __init__(self, ffmpeg_dir: str | None = None, deno_path: str | None = None):
         self.ffmpeg_dir = ffmpeg_dir if ffmpeg_dir is not None else find_ffmpeg()
         self.deno_path = deno_path if deno_path is not None else find_deno()
         self._infos: dict[tuple, tuple[float, dict[str, Any]]] = {}
         self._infos_lock = threading.Lock()
+        self._looking: dict[tuple, threading.Event] = {}        # complete lookups in the background
         self._quick = QuickLookup()
 
     def _base(self) -> dict[str, Any]:
@@ -289,11 +290,32 @@ class Engine:
         if not url:
             raise BlokiMusicError('Adj meg egy linket.')
         info = self._analyse(url, playlist, cookies_browser)
-        self._keep_info((url, bool(playlist), cookies_browser or ''), info)
+        key = (url, bool(playlist), cookies_browser or '')
+        if self._keep_info(key, info) and info.get(QUICK_MARK) and not is_playlist(info):
+            self._look_completely(key)
         return parse_info(info, url)
 
+    def _look_completely(self, key: tuple) -> None:
+        """While the user looks at the info card: the complete analysis of a YouTube video, in the background.
+        Its streams are faster and never refused, but it takes longer, and YouTube makes them wait."""
+        with self._infos_lock:
+            if key in self._looking:
+                return
+            self._looking[key] = done = threading.Event()
+
+        def look() -> None:
+            try:
+                self._keep_info(key, self._analyse(*key, quick=False))
+            except BlokiMusicError as e:
+                release(e)                       # the quick one is there
+            finally:
+                with self._infos_lock:
+                    self._looking.pop(key, None)
+                done.set()
+        threading.Thread(target=look, name='complete-lookup', daemon=True).start()
+
     def _analyse(self, url: str, playlist: bool, cookies_browser: str | None,
-                 items: list[int] | None = None) -> dict[str, Any]:
+                 items: list[int] | None = None, quick: bool | None = None) -> dict[str, Any]:
         log.info('Elemzés: %s', url)
         opts = self._base() | {
             'skip_download': True,
@@ -305,7 +327,9 @@ class Engine:
             opts['cookiesfrombrowser'] = (cookies_browser.lower(),)
         if items:
             opts['playlist_items'] = ','.join(str(i) for i in sorted(set(items)))
-        quick = self._quick.wanted(url, cookies_browser)
+        learn = quick is None
+        if quick is None:
+            quick = self._quick.wanted(url, cookies_browser)
         while True:
             try:
                 with yt_dlp.YoutubeDL(opts | {'extractor_args': QuickLookup.args(quick)}) as ydl:
@@ -319,29 +343,49 @@ class Engine:
                 log.info('A gyors lekérdezés nem ismeri, most a teljes jön')
         if not info:
             raise BlokiMusicError('Nem sikerült adatot olvasni a linkről.')
-        self._quick.learn(quick, info, cookies_browser)
+        if learn:
+            self._quick.learn(quick, info, cookies_browser)
+        info = ydl.sanitize_info(info)
         log.info('Elemezve: %s', _found(info))
-        return ydl.sanitize_info(info)
+        if quick:
+            info[QUICK_MARK] = True
+        return info
 
-    def _keep_info(self, key: tuple, info: dict[str, Any]) -> None:
+    def _keep_info(self, key: tuple, info: dict[str, Any]) -> bool:
         live = [info, *(e for e in info.get('entries') or [] if e)]
         if any(i.get('is_live') or i.get('live_status') in ('is_live', 'is_upcoming', 'post_live') for i in live):
-            return
+            return False
+        key = (*key, bool(info.get(QUICK_MARK)))
         with self._infos_lock:
             self._infos.pop(key, None)
             self._infos[key] = (time.monotonic(), info)
             while len(self._infos) > self.INFO_KEEP:
                 self._infos.pop(next(iter(self._infos)))
+        return True
 
-    def _kept_info(self, req: DownloadRequest) -> dict[str, Any] | None:
-        url, cookies = req.url.strip(), req.cookies_browser or ''
+    @staticmethod
+    def _info_keys(req: DownloadRequest) -> list[tuple]:
+        """A single video is the same whether or not a list was asked for."""
+        return [(req.url.strip(), pl, req.cookies_browser or '') for pl in ((True,) if req.playlist else (False, True))]
+
+    def _kept_info(self, req: DownloadRequest, quick: bool = True) -> dict[str, Any] | None:
+        """The analysis made for the info card; `quick`: the quick one will do."""
+        def find(which: bool) -> dict[str, Any] | None:
+            with self._infos_lock:
+                kept = [self._infos.get((*key, which)) for key in self._info_keys(req)]
+            return next((info for at, info in filter(None, kept) if time.monotonic() - at < self.INFO_TTL
+                         and (req.playlist or not is_playlist(info))), None)
+
+        complete, fast = find(False), find(True) if quick else None
+        return fast if fast and (not complete or starts_in(complete) > 1) else complete
+
+    def _complete_info(self, req: DownloadRequest, stopped: Callable[[], bool]) -> dict[str, Any] | None:
+        """The complete analysis, if there is one or it is just being made."""
         with self._infos_lock:
-            kept = [self._infos.get((url, pl, cookies)) for pl in ((True,) if req.playlist else (False, True))]
-        for at, info in filter(None, kept):
-            # a single video is the same whether or not a list was asked for
-            if time.monotonic() - at < self.INFO_TTL and (req.playlist or not is_playlist(info)):
-                return info
-        return None
+            looking = [e for e in map(self._looking.get, self._info_keys(req)) if e]
+        while looking and not stopped() and not looking[0].wait(0.1):
+            pass
+        return self._kept_info(req, quick=False)
 
     # ---- download ---------------------------------------------------------------
     def download(self, req: DownloadRequest, on_progress: ProgressCb | None = None,
@@ -359,7 +403,7 @@ class Engine:
         # playlist are looked up one by one when their turn comes, so those are always fresh
         job.reused = job.info is not None and not is_playlist(job.info)
         attempt = 0
-        quick = self._quick.wanted(req.url, req.cookies_browser)
+        quick = bool(job.info.get(QUICK_MARK)) if job.info else self._quick.wanted(req.url, req.cookies_browser)
         log.info('Letöltés: %s (%s)', req.url, _wanted(req))
         while True:
             try:
@@ -378,9 +422,13 @@ class Engine:
                 failure = e
                 log.error('Nem sikerült: %s [%s]', e, e.detail)
                 if not cancel.is_set() and (stale or refused or (transient and attempt < AUTO_RETRIES)):
-                    job.info, job.reused, quick = None, False, False    # once more, with a fresh and complete
-                    job.make_continuable()                      # analysis, going on with what has arrived so far
-                    log.info('Újra, friss elemzéssel')
+                    # once more, with a complete analysis, going on with what has arrived so far
+                    job.info = self._complete_info(req, lambda: cancel.is_set() or job.pause.is_set()) if refused else None
+                    job.reused, quick = job.info is not None, False
+                    if job.info:
+                        self._quick.learn(False, job.info, req.cookies_browser)
+                    job.make_continuable()
+                    log.info('Újra, teljes elemzéssel')
                     if not stale and not refused:
                         attempt += 1
                         emit(Progress(Status.DOWNLOADING, 0.0, message='Újrapróbálás…', retry=attempt))

@@ -176,8 +176,8 @@ def is_transient(exc: BaseException) -> bool:
 def too_busy(text: str) -> bool:
     """True for an error that may be gone when nothing else is loading any more."""
     text = text.lower()
-    return 'not a bot' in text or (is_transient(Exception(text)) and not any(
-        gone in text for gone in ('http error 404', 'http error 410')))
+    return is_transient(Exception(text)) and not any(
+        no in text for no in ('http error 404', 'http error 410', 'not a bot'))
 
 
 def before_processing(exc: BaseException) -> bool:
