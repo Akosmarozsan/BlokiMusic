@@ -18,6 +18,8 @@ from .videopp import FPS_SLACK
 _NAMES = [(r'avc|[hx]264', 'H.264'), (r'av0?1', 'AV1'), (r'vp0?9', 'VP9'), (r'hev|hvc|[hx]265|bytevc1', 'H.265'),
           (r'vp0?8', 'VP8'), (r'mp4v|mpeg4|h263', 'MPEG-4'), (r'theora', 'Theora')]
 
+_NEEDED = ('id', 'title', 'extractor', 'extractor_key', 'webpage_url', 'duration')
+
 
 def codec_name(vcodec: str | None) -> str:
     """'avc1.64002a' -> 'H.264'; '' when the site did not tell."""
@@ -42,8 +44,10 @@ def preview(info: dict[str, Any], req: DownloadRequest) -> VideoPreview | None:
     """The streams yt-dlp takes for `req` from an analysed video. No network; None when there is no picture."""
     opts = {'quiet': True, 'no_warnings': True, 'simulate': True, 'format': format_selector(req),
             'format_sort': format_sort(req)}
-    with yt_dlp.YoutubeDL(opts) as ydl:
-        got = ydl.process_ie_result(ydl.sanitize_info(info, True), download=False)
+    # only what the selection needs: the captions of a YouTube video alone are thousands of entries
+    copy = {k: info[k] for k in _NEEDED if k in info} | {'formats': [dict(f) for f in info.get('formats') or [info]]}
+    with yt_dlp.YoutubeDL(opts, auto_init=False) as ydl:        # no extractors: nothing is looked up
+        got = ydl.process_ie_result(copy, download=False)
     video = next((f for f in got.get('requested_formats') or [got] if f.get('vcodec') != 'none'), None)
     if video is None:
         return None

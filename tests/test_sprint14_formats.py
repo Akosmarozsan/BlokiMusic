@@ -268,6 +268,13 @@ def test_preview_tells_when_there_is_no_h264():
     assert (p.height, p.codec, p.h264) == (1080, 'H.264', True)
 
 
+def test_preview_of_a_single_file():
+    info = {'id': 'a', 'title': 't', 'url': 'https://x/a.mp4', 'ext': 'mp4', 'vcodec': 'avc1.64', 'acodec': 'mp4a',
+            'height': 720, 'width': 1280, 'fps': 25, 'extractor': 'x', 'extractor_key': 'X', 'webpage_url': 'https://x'}
+    p = preview(info, DownloadRequest(url='u', output_dir='/o'))
+    assert (p.height, p.codec, p.h264) == (720, 'H.264', True)
+
+
 def test_preview_with_unknown_codecs():
     p = _preview([_ia('orig', 'avi', 1080), _ia('kicsi', 'mp4', 480)])
     assert p.height == 1080 and p.codec == '' and p.h264 is None
@@ -287,3 +294,28 @@ def test_preview_only_for_one_analysed_video(server):
     p = eng.preview(req)
     assert (p.height, p.codec, p.h264) == (720, 'H.264', True)
     assert eng.preview(DownloadRequest(url=req.url, output_dir='/o', mode=Mode.AUDIO)) is None
+
+
+def test_a_small_video_does_not_change_the_wish(tmp_path):
+    """1080p chosen, then a video that has only 480p: the next video is in 1080p again, not in 480p or 4K."""
+    from PySide6.QtWidgets import QApplication
+    from blokimusic.core.models import MediaInfo
+    from blokimusic.gui.main_window import MainWindow
+    app = QApplication.instance() or QApplication([])       # noqa: F841  (it lives as long as the window)
+    win = MainWindow(str(tmp_path / 's.json'), str(tmp_path / 'h.json'))
+    try:
+        page = win.download_page
+
+        def show(*heights):
+            page.set_info(MediaInfo(url='u', title='t', heights=list(heights)))
+            return page.quality.currentData()
+        show(2160, 1080, 480)
+        page.quality.setCurrentIndex(page.quality.findData(1080))
+        assert show(480, 360) is None and show(2160, 1440, 480) == 480
+        assert show(2160, 1080, 480) == 1080
+        assert show(480) is None
+        page.url.setText('')
+        page.remember_choices(page.build_request())
+        assert win.settings.max_height == 1080              # the next start begins with it too
+    finally:
+        win.hide()

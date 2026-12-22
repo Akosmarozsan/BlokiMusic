@@ -262,7 +262,9 @@ class DownloadPage(QWidget):
         self.vformat = combo([(f.label, k) for k, f in VIDEO_FORMATS.items()])
         select_data(self.vformat, self.settings.video_format)
         self.quality = QComboBox()
+        self._wanted_height = self.settings.max_height      # what the user chose; a smaller video does not change it
         self._fill_qualities([])
+        self.quality.currentIndexChanged.connect(self._quality_chosen)
         self.fps = combo([('Legjobb', None), ('Max. 30 fps', 30)])
         grid.addWidget(field('Formátum', self.vformat), 0, 0)
         grid.addWidget(field('Minőség', self.quality), 0, 1)
@@ -537,12 +539,16 @@ class DownloadPage(QWidget):
         self.bitrate.setEnabled(not AUDIO_FORMATS[self.aformat.currentData()].lossless)
 
     def _fill_qualities(self, heights: list[int]):
-        keep = self.quality.currentData() if self.quality.count() else self.settings.max_height
-        self.quality.clear()
         offered = qualities_for(heights)
+        self.quality.blockSignals(True)
+        self.quality.clear()
         for text, h in offered:
             self.quality.addItem(text, h)
-        select_data(self.quality, nearest_quality([h for _, h in offered], keep))
+        select_data(self.quality, nearest_quality([h for _, h in offered], self._wanted_height))
+        self.quality.blockSignals(False)
+
+    def _quality_chosen(self, *_):
+        self._wanted_height = self.quality.currentData()
 
     def paste(self):
         text = QGuiApplication.clipboard().text().strip()
@@ -698,9 +704,18 @@ class DownloadPage(QWidget):
         if not req.url:
             self.status.setText('Adj meg egy linket.')
             return
+        self.remember_choices(req)
+        same = self.info is not None and req.url in (self._analyzed_url, self.info.url)
+        title = self.info.title if same else req.url
+        if req.playlist_items:
+            title = f'{title} ({len(req.playlist_items)} / {self.track_picker.total()} elem)'
+        self.download_requested.emit(req, title)
+        self.status.setText('Hozzáadva a sorhoz.')
+
+    def remember_choices(self, req: DownloadRequest) -> None:
         s = self.settings
         s.last_mode = req.mode.value
-        s.video_format, s.max_height = req.video_format, req.max_height
+        s.video_format, s.max_height = req.video_format, self._wanted_height
         s.audio_format, s.audio_bitrate = req.audio_format, req.audio_bitrate
         s.output_dir = req.output_dir
         if req.mode is Mode.VIDEO:
@@ -708,12 +723,6 @@ class DownloadPage(QWidget):
             s.embed_subtitles, s.subtitle_file = SUB_FLAGS[self.sub_mode()]
             if req.subtitle_langs:
                 s.subtitle_langs = list(req.subtitle_langs)
-        same = self.info is not None and req.url in (self._analyzed_url, self.info.url)
-        title = self.info.title if same else req.url
-        if req.playlist_items:
-            title = f'{title} ({len(req.playlist_items)} / {self.track_picker.total()} elem)'
-        self.download_requested.emit(req, title)
-        self.status.setText('Hozzáadva a sorhoz.')
 
 
 # ===================================================================== Előzmények
