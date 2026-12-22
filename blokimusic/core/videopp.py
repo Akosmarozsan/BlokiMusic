@@ -2,9 +2,10 @@
 
 BlokiVideo   puts the video into an MP4 or MOV, converting only what does not belong there. FFmpeg refuses
              VP9 and AV1 in a MOV ("vp9 only supported in MP4"). An MP4 holds them, but not every television
-             and phone plays them, so there the user decides (`h264`). The sound is AAC in both.
-BlokiFps     halves (thirds...) the frame rate when it is higher than asked for. YouTube's 720p of a 60 fps
-             video exists only with 60 fps; choosing by frame rate gave 480p instead.
+             and phone plays them, so there the user decides (`h264`). The sound is AAC in both. A frame rate
+             higher than asked for (`max_fps`) is lowered in the same step.
+BlokiFps     the frame rate for the other kinds of file. YouTube's 720p of a 60 fps video exists only with
+             60 fps; choosing by frame rate gave 480p instead.
 BlokiMovTags an empty tag block for the cover of a MOV.
 """
 from __future__ import annotations
@@ -33,15 +34,19 @@ COVER = frozenset({'mjpeg', 'png'})
 FPS_SLACK = 0.5             # 30.02 fps is still 30
 
 
-def _h264(out: int | str, any_player: bool = True) -> list[str]:
-    """`any_player`: 8-bit 4:2:0, the only kind every device decodes; otherwise the pixels stay as they are."""
+def _h264(out: int | str, any_player: bool = True, rate: str = '') -> list[str]:
+    """`any_player`: 8-bit 4:2:0, the only kind every device decodes; otherwise the pixels stay as they are.
+    `rate`: the lower frame rate, if needed."""
+    even = 'crop=trunc(iw/2)*2:trunc(ih/2)*2'           # H.264 has no odd sizes, VP9 and AV1 have
     return [f'-c:{out}', 'libx264', f'-preset:{out}', 'veryfast', f'-crf:{out}', '20',
-            *([f'-pix_fmt:{out}', 'yuv420p'] if any_player else [])]
+            *([f'-pix_fmt:{out}', 'yuv420p'] if any_player else []),
+            f'-filter:{out}', f'fps={rate},{even}' if rate else even]
 
 
-def codec_options(streams: list[dict[str, Any]], container: str, h264: bool = False) -> tuple[list[str], bool]:
+def codec_options(streams: list[dict[str, Any]], container: str, h264: bool = False,
+                  max_fps: float | None = None) -> tuple[list[str], bool]:
     """FFmpeg output options for these ffprobe streams; True when something has to be converted.
-    `h264`: no other picture codec will do."""
+    `h264`: no other picture codec will do. A picture converted for its frame rate becomes H.264 too."""
     opts: list[str] = []
     changed = False
     out = 0
@@ -54,7 +59,9 @@ def codec_options(streams: list[dict[str, Any]], container: str, h264: bool = Fa
         if kind == 'video' and cover:
             new = [] if codec in COVER else [f'-c:{out}', 'mjpeg']
         elif kind == 'video':
-            new = [] if codec in ({'h264'} if h264 else VIDEO[container]) else _h264(out)
+            rate = lower_rate(s.get('avg_frame_rate') or '', max_fps) if max_fps else None
+            fits = codec in ({'h264'} if h264 else VIDEO[container])
+            new = [] if fits and not rate else _h264(out, rate=rate or '')
         elif kind == 'audio':
             new = [] if codec in AUDIO[container] else [f'-c:{out}', 'aac', f'-b:{out}', '192k']
         else:
@@ -68,14 +75,14 @@ def codec_options(streams: list[dict[str, Any]], container: str, h264: bool = Fa
 class BlokiVideoPP(FFmpegPostProcessor):
     """Takes the place of FFmpegVideoRemuxer for MP4 and MOV."""
 
-    def __init__(self, downloader=None, container='mp4', h264=False):
+    def __init__(self, downloader=None, container='mp4', h264=False, max_fps=None):
         super().__init__(downloader)
-        self._container, self._only_h264 = container, h264
+        self._container, self._only_h264, self._max_fps = container, h264, max_fps
 
     def run(self, info):
         src, ext = info['filepath'], info['ext'].lower()
         opts, changed = codec_options(self.get_metadata_object(src).get('streams', []), self._container,
-                                      self._only_h264)
+                                      self._only_h264, self._max_fps)
         if ext == self._container and not changed:
             return [], info
         out = replace_extension(src, self._container, ext)
@@ -125,10 +132,10 @@ class BlokiFpsPP(FFmpegPostProcessor):
             return [], info
         ext = info['ext'].lower()
         codec = (['-c:v:0', 'libvpx-vp9', '-deadline', 'realtime', '-cpu-used', '5', '-row-mt', '1',
-                  '-b:v:0', '0', '-crf:v:0', '30'] if ext == 'webm'
-                 else _h264('v:0', any_player=ext != 'mkv'))        # an MKV may hold HDR (10-bit)
+                  '-b:v:0', '0', '-crf:v:0', '30', '-filter:v:0', f'fps={lower}'] if ext == 'webm'
+                 else _h264('v:0', any_player=ext != 'mkv', rate=lower))        # an MKV may hold HDR (10-bit)
         self.to_screen(f'Lowering the frame rate from {rate} to {lower}')
-        _write(self, src, src, [*self.stream_copy_opts(), *codec, '-filter:v:0', f'fps={lower}'])
+        _write(self, src, src, [*self.stream_copy_opts(), *codec])
         return [], info
 
 

@@ -82,11 +82,11 @@ def postprocessors(req: DownloadRequest) -> list[dict[str, Any]]:
         pps.append({'key': 'FFmpegSubtitlesConvertor', 'format': subtitle_format(req), 'when': 'before_dl'})
     if req.embed_thumbnail and vf.embeds_thumbnail:
         pps.append({'key': 'FFmpegThumbnailsConvertor', 'format': 'jpg', 'when': 'before_dl'})
-    if req.max_fps:
-        pps.append({'key': FPS_PP_KEY, 'limit': int(req.max_fps)})
     if vf.final_pp == 'own':
-        pps.append({'key': VIDEO_PP_KEY, 'container': vf.key, 'h264': req.to_h264})
+        pps.append({'key': VIDEO_PP_KEY, 'container': vf.key, 'h264': req.to_h264, 'max_fps': req.max_fps})
     else:
+        if req.max_fps:
+            pps.append({'key': FPS_PP_KEY, 'limit': int(req.max_fps)})
         key = 'FFmpegVideoRemuxer' if vf.final_pp == 'remux' else 'FFmpegVideoConvertor'
         pps.append({'key': key, 'preferedformat': vf.key})
     if embed_subs:

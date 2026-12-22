@@ -146,6 +146,7 @@ def test_mov_options_reencode_only_what_mov_cannot_hold():
     opts, recoded = videopp.codec_options(streams, 'mov')
     assert recoded is True
     assert opts == ['-map', '0:0', '-c:0', 'libx264', '-preset:0', 'veryfast', '-crf:0', '20', '-pix_fmt:0', 'yuv420p',
+                    '-filter:0', 'crop=trunc(iw/2)*2:trunc(ih/2)*2',
                     '-map', '0:1', '-c:1', 'aac', '-b:1', '192k',
                     '-map', '0:3', '-c:2', 'mov_text',
                     '-map', '0:4', '-c:3', 'copy']

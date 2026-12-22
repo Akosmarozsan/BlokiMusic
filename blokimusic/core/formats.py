@@ -14,6 +14,7 @@ import yt_dlp
 from .info import picture_size
 from .models import DownloadRequest
 from .options import format_selector, format_sort
+from .presets import VIDEO_FORMATS
 from .videopp import FPS_SLACK
 
 _NAMES = [(r'avc|[hx]264', 'H.264'), (r'av0?1', 'AV1'), (r'vp0?9', 'VP9'), (r'hev|hvc|[hx]265|bytevc1', 'H.265'),
@@ -34,8 +35,8 @@ def codec_name(vcodec: str | None) -> str:
 class VideoPreview:
     size: int                   # 1080 for 1080p; 0 = unknown
     fps: float | None
-    codec: str                  # 'AV1'; '' = unknown
-    h264: bool | None           # None = unknown
+    codec: str                  # of the site's stream: 'AV1'; '' = unknown
+    h264: bool | None           # the picture in the file is H.264; None = unknown
     h264_size: int              # the largest size within the chosen limit that exists in H.264; 0 = none
     slower_fps: bool            # the frame rate has to be lowered by conversion
 
@@ -53,6 +54,9 @@ def preview(info: dict[str, Any], req: DownloadRequest) -> VideoPreview | None:
         return None
     codec, fps = codec_name(video.get('vcodec')), video.get('fps')
     sizes = [picture_size(f) for f in info.get('formats') or [] if codec_name(f.get('vcodec')) == 'H.264']
-    return VideoPreview(picture_size(video), fps, codec, codec == 'H.264' if codec else None,
-                        max((s for s in sizes if not req.max_height or s <= req.max_height), default=0),
-                        bool(req.max_fps and fps and fps > req.max_fps + FPS_SLACK))
+    slower = bool(req.max_fps and fps and fps > req.max_fps + FPS_SLACK)
+    h264 = codec == 'H.264' if codec else None
+    if slower and VIDEO_FORMATS[req.video_format].final_pp == 'own':
+        h264 = True                                         # videopp.py converts it for the frame rate anyway
+    return VideoPreview(picture_size(video), fps, codec, h264,
+                        max((s for s in sizes if not req.max_height or s <= req.max_height), default=0), slower)

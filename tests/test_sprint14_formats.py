@@ -87,10 +87,10 @@ def test_mp4_picture(codec, h264, copied):
 @pytest.fixture(scope='module')
 def clips(media_root, server):
     """Two-second clips: a page of formats is not needed, one file each."""
-    def make(name, *codec, fps=60, size='640x360'):
+    def make(name, *codec, fps=60, size='640x360', picture='testsrc2'):
         path = os.path.join(media_root, name)
         if not os.path.exists(path):
-            run([FF, '-y', '-f', 'lavfi', '-i', f'testsrc2=size={size}:rate={fps}:duration=2', '-f', 'lavfi',
+            run([FF, '-y', '-f', 'lavfi', '-i', f'{picture}=size={size}:rate={fps}:duration=2', '-f', 'lavfi',
                  '-i', 'sine=frequency=440:duration=2', *codec, '-shortest', path])
         return f'{server}/{name}'
     x264 = ('-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', '-c:a', 'aac')
@@ -98,6 +98,8 @@ def clips(media_root, server):
         'avc60': make('avc60.mp4', *x264),
         'avc5994': make('avc5994.mp4', *x264, fps='60000/1001'),
         'vp9': make('vp9-60.webm', '-c:v', 'libvpx-vp9', '-deadline', 'realtime', '-cpu-used', '8', '-c:a', 'libopus'),
+        'odd': make('vp9-odd.webm', '-c:v', 'libvpx-vp9', '-deadline', 'realtime', '-cpu-used', '8', '-c:a', 'libopus',
+                    '-pix_fmt', 'yuv420p', size='321x241', picture='testsrc'),      # testsrc2 rounds the size
         'xvid': make('xvid.avi', '-c:v', 'mpeg4', '-c:a', 'libmp3lame', fps=25),
         'theora': make('theora.ogv', '-c:v', 'libtheora', '-c:a', 'libvorbis', fps=25),
     }
@@ -172,7 +174,17 @@ def test_hdr_stays_hdr_in_an_mkv(clips, tmp_path, media_root, server):
 
 
 @needs_ffmpeg
-def test_nothing_is_converted_without_need(clips, tmp_path, monkeypatch):
+@pytest.mark.parametrize('kw, fps', [({'video_format': 'mov'}, 60.0), ({'to_h264': True}, 60.0),
+                                     ({'max_fps': 30}, 30.0)])
+def test_odd_sizes_can_be_converted_too(clips, tmp_path, kw, fps):
+    """H.264 has only even sizes, VP9 and AV1 have 321x241 too: FFmpeg refused those."""
+    got = _download(clips['odd'], tmp_path, **kw)
+    assert (got[1], *got[3:]) == ('h264', fps, 240)
+
+
+@pytest.fixture()
+def commands(monkeypatch):
+    """The output options of every FFmpeg run."""
     from yt_dlp.postprocessor.ffmpeg import FFmpegPostProcessor
     seen = []
     orig = FFmpegPostProcessor.real_run_ffmpeg
@@ -181,18 +193,35 @@ def test_nothing_is_converted_without_need(clips, tmp_path, monkeypatch):
         seen.append(' '.join(map(str, outputs)))
         return orig(self, inputs, outputs, **kw)
     monkeypatch.setattr(FFmpegPostProcessor, 'real_run_ffmpeg', spy)
+    return seen
+
+
+@needs_ffmpeg
+def test_nothing_is_converted_without_need(clips, tmp_path, commands):
     _download(clips['avc60'], tmp_path, to_h264=True, max_fps=60, embed_thumbnail=False)
-    assert not any('libx264' in s or '-c:1 aac' in s for s in seen)
+    assert commands and not any('libx264' in s or '-c:1 aac' in s for s in commands)
+
+
+@needs_ffmpeg
+@pytest.mark.parametrize('fmt', ['mp4', 'mov'])
+def test_the_picture_is_converted_only_once(clips, tmp_path, commands, fmt):
+    """A lower frame rate needs a conversion anyway, so the picture becomes H.264 in the same step (it was
+    made into VP9 again, and then, for a MOV, into H.264)."""
+    assert _download(clips['vp9'], tmp_path, video_format=fmt, max_fps=30) == (f'.{fmt}', 'h264', 'aac', 30.0, 360)
+    assert sum('libx264' in s for s in commands) == 1 and not any('libvpx' in s for s in commands)
 
 
 def test_steps_come_in_the_right_order():
     req = DownloadRequest(url='u', output_dir='/o', max_fps=30, to_h264=True)
     pps = build_ydl_opts(req, '/t')['postprocessors']
     keys = [p['key'] for p in pps]
-    assert keys.index('BlokiFps') < keys.index('BlokiVideo') < keys.index('FFmpegMetadata')
-    assert pps[keys.index('BlokiVideo')] == {'key': 'BlokiVideo', 'container': 'mp4', 'h264': True}
+    assert keys.index('BlokiVideo') < keys.index('FFmpegMetadata') and 'BlokiFps' not in keys
+    assert pps[keys.index('BlokiVideo')] == {'key': 'BlokiVideo', 'container': 'mp4', 'h264': True, 'max_fps': 30}
+    keys = [p['key'] for p in build_ydl_opts(DownloadRequest(url='u', output_dir='/o', video_format='mkv', max_fps=30),
+                                             '/t')['postprocessors']]
+    assert keys.index('BlokiFps') < keys.index('FFmpegVideoRemuxer')
     assert 'BlokiFps' not in [p['key'] for p in build_ydl_opts(
-        DownloadRequest(url='u', output_dir='/o'), '/t')['postprocessors']]
+        DownloadRequest(url='u', output_dir='/o', video_format='mkv'), '/t')['postprocessors']]
 
 
 # ---------------------------------------------------------------- B13: formats of unknown codec
@@ -325,6 +354,8 @@ def test_preview_tells_when_the_frame_rate_needs_conversion():
     assert _preview(YT60, max_height=720, max_fps=30).slower_fps is True
     assert _preview(YT60, max_height=480, max_fps=30).slower_fps is False
     assert _preview(YT60, max_height=720).slower_fps is False
+    p = _preview(YT60, max_fps=30)                      # converted anyway, so it becomes H.264 too
+    assert (p.size, p.codec, p.h264, p.slower_fps) == (2160, 'AV1', True, True)
 
 
 def test_preview_only_for_one_analysed_video(server):
