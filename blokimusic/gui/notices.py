@@ -1,8 +1,11 @@
-"""Two small bars of Sprint 10: 'a new BlokiMusic is out' (US-29) and 'there is a link on the clipboard' (US-30)."""
+"""The small bars: 'a new BlokiMusic is out' (US-29), 'there is a link on the clipboard' (US-30) and
+'some downloads were left unfinished' (US-35)."""
 from __future__ import annotations
 
+from html import escape
+
 from PySide6.QtCore import QPointF, QRectF, QSize, Qt, QUrl, Signal
-from PySide6.QtGui import QDesktopServices, QPainter, QPainterPath, QPen, QPixmap
+from PySide6.QtGui import QColor, QDesktopServices, QPainter, QPainterPath, QPen, QPixmap
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton, QWidget
 
 from ..core.links import short_link
@@ -10,7 +13,8 @@ from ..core.updates import Release
 
 
 def _pixmap(kind: str, color: str, size: int = 20, ratio: float = 2.0) -> QPixmap:
-    """A small line icon drawn in code: 'update' (arrow up in a circle) or 'link' (two chain links)."""
+    """A small line icon drawn in code: 'update' (arrow up in a circle), 'resume' (a play mark in a circle)
+    or 'link' (two chain links)."""
     pm = QPixmap(int(size * ratio), int(size * ratio))
     pm.setDevicePixelRatio(ratio)
     pm.fill(Qt.transparent)
@@ -28,6 +32,14 @@ def _pixmap(kind: str, color: str, size: int = 20, ratio: float = 2.0) -> QPixma
         path = QPainterPath(QPointF(6.5 * s, 9.5 * s))
         path.lineTo(10 * s, 6 * s)
         path.lineTo(13.5 * s, 9.5 * s)
+        p.drawPath(path)
+    elif kind == 'resume':
+        p.drawEllipse(QRectF(2 * s, 2 * s, 16 * s, 16 * s))
+        path = QPainterPath(QPointF(8.2 * s, 6.6 * s))
+        path.lineTo(13.4 * s, 10 * s)
+        path.lineTo(8.2 * s, 13.4 * s)
+        path.closeSubpath()
+        p.setBrush(QColor(color))
         p.drawPath(path)
     else:
         p.translate(10 * s, 10 * s)
@@ -100,6 +112,65 @@ class UpdateBar(QWidget):
                           'a beállításaid megmaradnak.')
         self.download_btn.hide()
         self.later_btn.setText('Bezárás')
+
+
+class ResumeBar(QWidget):
+    """'3 letöltés félbemaradt.' with Folytatás and Később, at the first start after they were left there."""
+    accepted = Signal()
+    dismissed = Signal()
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._titles: list[str] = []
+        self._wanted = True             # not on the Sor page: the rows there say the same
+        lay = QHBoxLayout(self)
+        lay.setContentsMargins(40, 20, 40, 0)
+        frame = QFrame()
+        frame.setObjectName('updateBar')
+        fl = QHBoxLayout(frame)
+        fl.setContentsMargins(16, 10, 12, 10)
+        fl.setSpacing(12)
+        self.icon = QLabel()
+        self.icon.setFixedSize(QSize(20, 20))
+        fl.addWidget(self.icon)
+        self.text = QLabel()
+        self.text.setObjectName('updateText')
+        self.text.setWordWrap(True)
+        self.text.setTextFormat(Qt.RichText)
+        fl.addWidget(self.text, 1)
+        self.go_btn = QPushButton('Folytatás')
+        self.go_btn.setObjectName('primarySmall')
+        self.go_btn.setCursor(Qt.PointingHandCursor)
+        self.go_btn.setToolTip('Onnan folytatja, ahol abbahagyta')
+        self.go_btn.clicked.connect(self.accepted)
+        fl.addWidget(self.go_btn)
+        self.later_btn = QPushButton('Később')
+        self.later_btn.setObjectName('small')
+        self.later_btn.setToolTip('Szüneteltetve maradnak a Sor oldalon')
+        self.later_btn.clicked.connect(self.dismissed)
+        fl.addWidget(self.later_btn)
+        lay.addWidget(frame)
+        self.hide()
+
+    def set_colors(self, accent: str, muted: str) -> None:
+        self._muted = muted
+        self.icon.setPixmap(_pixmap('resume', accent))
+        self._render()
+
+    def offer(self, titles: list[str]) -> None:
+        self._titles = titles
+        self._render()
+        self.show_on(self._wanted)
+
+    def show_on(self, page: bool) -> None:
+        self._wanted = page
+        self.setVisible(page and bool(self._titles))
+
+    def _render(self) -> None:
+        names = ', '.join(t if len(t) <= 34 else t[:33].rstrip() + '…' for t in self._titles[:2])
+        more = f' és még {len(self._titles) - 2}' if len(self._titles) > 2 else ''
+        self.text.setText(f'<b>{len(self._titles)} letöltés félbemaradt.</b> '
+                          f'<span style="color:{getattr(self, "_muted", "#97A5B4")}">{escape(names)}{more}</span>')
 
 
 class ClipboardBar(QFrame):

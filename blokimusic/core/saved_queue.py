@@ -113,14 +113,21 @@ class SavedQueue:
 
     def __init__(self, path: str | None = None):
         self.path = path or os.path.join(config_dir(), 'queue.json')
-        self._held = _lock(os.path.splitext(self.path)[0] + '.lock')
+        self._held: IO | None = None
         self._tasks: Callable[[], list[Task]] | None = None
         self._changed, self._closed = threading.Event(), threading.Event()
         self._writing = threading.RLock()
+        self.take_over()
 
     @property
     def ours(self) -> bool:
         return self._held is not None
+
+    def take_over(self) -> bool:
+        """Is the queue ours, or is it now, because the program that had it has ended?"""
+        if not self.ours and not self._closed.is_set():
+            self._held = _lock(os.path.splitext(self.path)[0] + '.lock')
+        return self.ours
 
     def load(self) -> list[Task]:
         """The unfinished downloads of the last time, paused."""
@@ -158,6 +165,8 @@ class SavedQueue:
         """From now on changed() leads to a save, in the background."""
         self._tasks = tasks
         if self.ours:
+            if tasks():
+                self.changed()
             threading.Thread(target=self._keep_saving, daemon=True, name='blokimusic-saved-queue').start()
 
     def changed(self) -> None:

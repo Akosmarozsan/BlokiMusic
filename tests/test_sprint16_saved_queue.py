@@ -496,11 +496,11 @@ def test_a_second_program_leaves_the_queue_of_the_first_alone(tmp_path, path):
     second = SavedQueue(path)
     assert first.ours and not second.ours
     assert second.load() == [] and second.save([]) is False and os.path.exists(path)
-    second.close()
+    assert not second.take_over()
     first.close()
-    third = SavedQueue(path)
-    assert third.ours and [t.title for t in third.load()] == ['Dal']
-    third.close()
+    assert second.take_over() and [t.title for t in second.load()] == ['Dal']
+    second.close()
+    assert not second.take_over()                                  # closed for good
 
 
 def test_the_file_is_next_to_the_settings(tmp_path, monkeypatch):
