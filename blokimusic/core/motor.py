@@ -295,8 +295,8 @@ def _unpack(archive: str, package: str, target: str) -> None:
                         or '..' in parts or stat.S_ISLNK(info.external_attr >> 16)):
                     raise suspicious
                 if parts[0] != package:
-                    if parts[0].startswith(package) and parts[0].endswith('.dist-info'):
-                        continue
+                    if parts[0].startswith(f'{package}-') and parts[0].endswith(('.dist-info', '.data')):
+                        continue                # the package's papers; man page and shell completions
                     raise suspicious
                 if info.is_dir():
                     continue

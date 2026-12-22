@@ -7,6 +7,7 @@ import re
 import subprocess
 import sys
 import threading
+import urllib.request
 import zipfile
 
 import pytest
@@ -332,3 +333,22 @@ def test_privacy_texts_tell_about_the_engine_download():
         with open(os.path.join(root, name), encoding='utf-8') as f:
             text = f.read()
         assert 'PyPI' in text and 'Motor frissítése' in text, name
+
+
+def _pypi_reachable() -> bool:
+    try:
+        urllib.request.urlopen(f'{motor.PYPI}/yt-dlp/json', timeout=10).close()
+        return True
+    except OSError:
+        return False
+
+
+@pytest.mark.skipif(not _pypi_reachable(), reason='a PyPI nem érhető el')
+def test_real_update_from_pypi(config, monkeypatch):
+    """The real wheels, checked, unpacked and started: the made-up ones cannot tell when PyPI's differ."""
+    monkeypatch.setattr(motor, '_state', motor.State('2026.1.1', builtin='2026.1.1'))
+    result = motor.update()
+    assert result.changed and motor.version_key(result.version) >= motor.version_key(BUILTIN)
+    folder = config / 'motor' / result.version
+    assert sorted(os.listdir(folder)) == ['yt_dlp', 'yt_dlp_ejs']
+    assert motor.installed().version == result.version

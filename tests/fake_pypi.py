@@ -32,6 +32,8 @@ def make_wheel(path: str, package: str, version: str, replace: dict[str, str] | 
                         z.writestr(f'{package}/{rel}', re.sub(r"(__version__ = )'[^']*'", rf"\1'{version}'", f.read()))
                 else:
                     z.write(full, f'{package}/{rel}')
+        if package == 'yt_dlp':         # as in the real wheel: man page and shell completions
+            z.writestr(f'{package}-{version}.data/data/share/man/man1/yt-dlp.1', '.TH')
         z.writestr(f'{package}-{version}.dist-info/METADATA', f'Name: {package}\nVersion: {version}\n')
         for name, text in (extra or {}).items():
             z.writestr(name, text)
