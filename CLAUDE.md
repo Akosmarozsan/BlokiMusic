@@ -47,6 +47,7 @@ blokimusic/
   assets/          app-ikon (icon.svg, icon-<méret>.png, icon.ico; mind generált)
 packaging/         blokimusic.iss (Inno Setup), build_windows.bat, test_installer.ps1, release-notes.md,
                    test_motor.py (motorcsere és visszaállás a kész exében, a CI futtatja),
+                   hooks/ (PyInstaller: minden Python-alapmodul bekerül, mert egy későbbi yt-dlp mást is használhat),
                    brand/BlokiMusic-banner.svg (a logó mesterfájlja, a tulajdonostól, ne szerkeszd),
                    brand_assets.py (ikonok, telepítőképek, og.png a mesterfájlból), screenshots.py,
                    version_info.py (az exe terméknév- és verzióadatai, PyInstaller --version-file)

@@ -320,6 +320,15 @@ def test_built_program_is_checked_in_ci():
     assert 'tests/test_sprint14_motor.py' in flow
 
 
+def test_the_program_carries_every_python_module():
+    """The hook puts them in, and packaging/test_motor.py proves it on the built program: a later engine may
+    use one that nothing in the program uses today, and could not start then."""
+    for path in (('.github', 'workflows', 'release.yml'), ('packaging', 'build_windows.bat')):
+        with open(os.path.join(REPO, *path), encoding='utf-8') as f:
+            assert r'--additional-hooks-dir packaging\hooks' in f.read(), path
+    assert os.path.isfile(os.path.join(REPO, 'packaging', 'hooks', 'hook-blokimusic.core.motor.py'))
+
+
 def test_the_ci_check_itself_works():
     p = subprocess.run([sys.executable, 'packaging/test_motor.py', sys.executable, '-m', 'blokimusic'], cwd=REPO,
                        capture_output=True, text=True, encoding='utf-8', timeout=240,

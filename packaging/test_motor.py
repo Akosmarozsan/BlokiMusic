@@ -3,12 +3,13 @@
     python packaging/test_motor.py dist\\BlokiMusic\\BlokiMusic.exe      (or: python -m blokimusic)
 
 The installed program keeps its modules in one archive, so this cannot be known from the source alone.
-Takes the installed yt-dlp under a very high version number, and checks: the trial run accepts it, the
-program starts with it, and falls back to the built-in one when it is damaged. Uses its own temporary
-settings folder; the real settings are not touched.
+Takes the installed yt-dlp under a very high version number, makes it use every module of Python, and
+checks: the trial run accepts it, the program starts with it, and falls back to the built-in one when it is
+damaged. Uses its own temporary settings folder; the real settings are not touched.
 """
 from __future__ import annotations
 
+import importlib
 import importlib.util
 import json
 import os
@@ -19,6 +20,26 @@ import sys
 import tempfile
 
 VERSION = '2099.1.1'
+# opens a browser when imported, prints a poem; and programs of their own, no engine needs them
+NOT_NEEDED = {'antigravity', 'this', 'ensurepip', 'idlelib', 'lib2to3', 'pydoc_data', 'tkinter', 'turtle', 'turtledemo',
+              'venv'}
+INSIDE = ['concurrent.futures.process', 'email.mime.multipart', 'importlib.resources', 'logging.config',
+          'logging.handlers', 'unittest.mock', 'urllib.robotparser', 'wsgiref.simple_server', 'xml.sax.saxutils']
+
+
+def python_modules() -> list[str]:
+    """A later yt-dlp may use any module of Python, also one that nothing in the program uses today."""
+    return [n for n in sorted(sys.stdlib_module_names) if not n.startswith('_') and n not in NOT_NEEDED
+            and _imports(n)] + INSIDE
+
+
+def _imports(name: str) -> bool:
+    """False for the modules of other systems: Windows has a pty.py too, but it does not work there."""
+    try:
+        importlib.import_module(name)
+    except ImportError:
+        return False
+    return True
 
 
 def run(cmd: list[str], env: dict[str, str]) -> int:
@@ -51,7 +72,7 @@ def main(cmd: list[str]) -> None:
         with open(path, encoding='utf-8') as f:
             text = re.sub(r"(__version__ = )'[^']*'", rf"\1'{VERSION}'", f.read())
         with open(path, 'w', encoding='utf-8') as f:
-            f.write(text)
+            f.write(text + f'\nimport {", ".join(python_modules())}\n')
 
         code = run([*cmd, '--motor-proba', folder, out], env)
         with open(out, encoding='utf-8') as f:

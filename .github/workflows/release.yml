@@ -55,7 +55,7 @@ jobs:
           pyinstaller --noconfirm --windowed --name BlokiMusic --paths .
           --icon blokimusic\assets\icon.ico --add-data "blokimusic\assets;blokimusic\assets"
           --version-file build\version_info.txt
-          --collect-submodules yt_dlp --collect-data yt_dlp
+          --collect-submodules yt_dlp --collect-data yt_dlp --additional-hooks-dir packaging\hooks
           packaging\run_blokimusic.py
 
       # US-41: deno (JavaScript-futtató a YouTube-hoz) a program mellé: rögzített verzió, SHA-256, MIT-licenc.
