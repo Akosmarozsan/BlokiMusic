@@ -167,7 +167,7 @@ class ResumeBar(QWidget):
         self.setVisible(page and bool(self._titles))
 
     def _render(self) -> None:
-        names = ', '.join(t if len(t) <= 34 else t[:33].rstrip() + '…' for t in self._titles[:2])
+        names = ', '.join(t if len(t) <= 34 else t[:33].rstrip(' ([{') + '…' for t in self._titles[:2])
         more = f' és még {len(self._titles) - 2}' if len(self._titles) > 2 else ''
         self.text.setText(f'<b>{len(self._titles)} letöltés félbemaradt.</b> '
                           f'<span style="color:{getattr(self, "_muted", "#97A5B4")}">{escape(names)}{more}</span>')

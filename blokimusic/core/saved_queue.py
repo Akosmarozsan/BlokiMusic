@@ -5,6 +5,8 @@ after every change, not only when the program is closed, so a power cut or a Win
 them either. What has been downloaded of them stays in their temp folder in the download folder. After a
 normal exit they go on from there; if the program was stopped in the middle of writing, the half-finished
 files are thrown away (job.RUNNING tells which), but the finished items of a playlist are never.
+Its FFmpeg may go on for some seconds then, and Windows does not delete what is being written: such a folder
+is deleted a little later (`leftover`), at the next start at the latest.
 """
 from __future__ import annotations
 
@@ -78,6 +80,10 @@ def _inside(path: Any, folder: str) -> bool:
         return False
 
 
+def _is_ours(folder: Any) -> bool:
+    return isinstance(folder, str) and os.path.basename(folder).startswith(FOLDER_PREFIX)
+
+
 def _noted(folder: str) -> dict[int, list[str]]:
     """What a download that was not stopped properly had finished (Job.finish)."""
     try:
@@ -95,7 +101,8 @@ def _noted(folder: str) -> dict[int, list[str]]:
     return found
 
 
-def _to_task(raw: dict[str, Any]) -> Task:
+def _to_task(raw: dict[str, Any], leftover: list[str]) -> Task:
+    """`leftover` gets the temp folder if it is of no more use."""
     known = {f.name for f in fields(DownloadRequest)}
     req = DownloadRequest(**{k: v for k, v in raw['request'].items() if k in known})
     req.mode = Mode(req.mode)
@@ -107,10 +114,10 @@ def _to_task(raw: dict[str, Any]) -> Task:
     job.info = raw.get('list')
     finished = {int(i): paths for i, paths in (raw.get('finished') or {}).items()}
     folder = raw.get('folder')
-    if folder and os.path.basename(folder).startswith(FOLDER_PREFIX) and _inside(folder, req.output_dir):
+    if folder and _is_ours(folder) and _inside(folder, req.output_dir):
         if os.path.exists(os.path.join(folder, RUNNING)):
             finished |= _noted(folder)
-            shutil.rmtree(folder, ignore_errors=True)
+            leftover.append(folder)
         elif os.path.isdir(folder):
             job.folder = folder
             job.percents = {int(i): float(p) for i, p in (raw.get('percents') or {}).items()}
@@ -139,6 +146,7 @@ class SavedQueue:
         self._hurry = threading.Event()
         self._writing = threading.RLock()
         self._written: set[int] = set()
+        self.leftover: list[str] = []            # temp folders to delete
         self.take_over()
 
     @property
@@ -157,18 +165,29 @@ class SavedQueue:
             return []
         try:
             with open(self.path, encoding='utf-8') as f:
-                saved = json.load(f)['tasks']
+                saved = json.load(f)
+            raws = list(saved['tasks'])
+            self.leftover = [x for x in saved.get('leftover') or [] if _is_ours(x)]
         except (OSError, ValueError, KeyError, TypeError):
             return []
         tasks = []
-        for raw in saved:
+        for raw in raws:
             try:
-                task = _to_task(raw)
+                task = _to_task(raw, self.leftover)
                 if 0 not in task.job.finished:   # else its file is ready, only the program did not get further
                     tasks.append(task)
             except (AttributeError, KeyError, TypeError, ValueError):
                 pass                             # damaged, or from a version that knew more
+        self._sweep()
         return tasks
+
+    def _sweep(self) -> bool:
+        """Deletes the leftover temp folders; True if there are fewer now."""
+        before = self.leftover
+        for folder in before:
+            shutil.rmtree(folder, ignore_errors=True)
+        self.leftover = [f for f in before if os.path.isdir(f)]
+        return len(self.leftover) < len(before)
 
     def save(self, tasks: list[Task]) -> bool:
         with self._writing:
@@ -177,8 +196,8 @@ class SavedQueue:
             tasks = [t for t in tasks if not t.finished]
             left = [_to_dict(t) for t in tasks]
             try:
-                if left:
-                    _atomic_write(self.path, {'version': VERSION, 'tasks': left})
+                if left or self.leftover:
+                    _atomic_write(self.path, {'version': VERSION, 'tasks': left, 'leftover': self.leftover})
                 elif os.path.exists(self.path):
                     os.remove(self.path)
             except OSError:                      # a full disk, or on Windows something is reading the file just now
@@ -191,7 +210,7 @@ class SavedQueue:
         """From now on changed() leads to a save, in the background."""
         self._tasks = tasks
         if self.ours:
-            if tasks():
+            if tasks() or self.leftover:
                 self.changed()
             threading.Thread(target=self._keep_saving, daemon=True, name='blokimusic-saved-queue').start()
 
@@ -202,9 +221,11 @@ class SavedQueue:
 
     def _keep_saving(self) -> None:
         while True:
-            self._changed.wait()
+            changed = self._changed.wait(self.EVERY if self.leftover else None)
             if self._closed.is_set():
                 return
+            if not self._sweep() and not changed:
+                continue
             self._changed.clear()
             self._hurry.clear()
             tasks = self._tasks()
@@ -221,6 +242,7 @@ class SavedQueue:
         self._changed.set()
         self._hurry.set()
         with self._writing:
+            self._sweep()
             for _ in range(10 if self._tasks else 0):
                 if self.save(self._tasks()):
                     break

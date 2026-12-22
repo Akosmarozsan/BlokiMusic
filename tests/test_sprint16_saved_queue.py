@@ -7,6 +7,7 @@ import sys
 import textwrap
 import threading
 import time
+from contextlib import contextmanager
 
 import pytest
 from conftest import FF, run
@@ -117,7 +118,8 @@ def test_nothing_is_kept_of_an_empty_queue(tmp_path, path):
     saved.close()
 
 
-@pytest.mark.parametrize('text', ['', '{', '[]', '{"version": 1}', '{"version": 1, "tasks": [1, {}, null]}'])
+@pytest.mark.parametrize('text', ['', '{', '[]', '{"version": 1}', '{"version": 1, "tasks": [1, {}, null]}',
+                                  '{"tasks": 5}', '{"tasks": [], "leftover": 5}'])
 def test_a_damaged_file_is_an_empty_queue(path, text):
     os.makedirs(os.path.dirname(path))
     with open(path, 'w') as f:
@@ -433,6 +435,75 @@ def test_a_killed_program_loses_only_the_half_finished_file(site, tmp_path, path
     assert q.wait(30) and [t.status for t in q.tasks] == [Status.DONE] * 2
     assert _same(single.files[0], os.path.join(site.root, 'nagy.mp4')) and len(songs.files) == 6
     assert all(_same(f, os.path.join(site.root, f's{n}.mp4')) for n, f in enumerate(songs.files, 1))
+
+
+@contextmanager
+def _still_written(file: str, monkeypatch):
+    """An FFmpeg goes on for some seconds after the program was stopped from outside. Windows does not delete
+    a file that something is writing; elsewhere that refusal is played."""
+    real = os.unlink
+
+    def unlink(name, *a, **kw):
+        if os.path.basename(name) == os.path.basename(file):
+            raise PermissionError(13, 'The process cannot access the file', name)
+        return real(name, *a, **kw)
+    with open(file, 'ab'), monkeypatch.context() as m:
+        if os.name != 'nt':
+            m.setattr(os, 'unlink', unlink)
+        yield
+
+
+def _stopped_while_converting(tmp_path, path: str) -> str:
+    """A queue whose program was stopped from outside; -> the file that FFmpeg was making."""
+    task = Task(_req('a', tmp_path / 'ki'), 'a')
+    song = os.path.join(task.job.open_folder(str(tmp_path / 'ki')), '0002', 'dal.mp3')
+    os.makedirs(os.path.dirname(song))
+    with open(song, 'wb') as f:
+        f.write(b'x' * 100)
+    saved = SavedQueue(path)
+    assert saved.save([task])
+    saved.close()
+    return song
+
+
+def _temp_folders(tmp_path) -> list[str]:
+    return [n for n in os.listdir(tmp_path / 'ki') if n.startswith('.')]
+
+
+def test_a_temp_folder_that_is_still_written_is_deleted_a_moment_later(tmp_path, path, monkeypatch):
+    song = _stopped_while_converting(tmp_path, path)
+    saved = SavedQueue(path)
+    saved.EVERY = 0.05
+    with _still_written(song, monkeypatch):
+        tasks = saved.load()
+        assert [t.title for t in tasks] == ['a'] and tasks[0].job.folder is None
+        saved.follow(lambda: tasks)
+        time.sleep(0.3)
+        assert os.path.exists(song)
+    assert _until(lambda: not _temp_folders(tmp_path), 5)
+    tasks.clear()                                # nothing is left to be kept
+    saved.changed()
+    assert _until(lambda: not os.path.exists(path), 5)
+    saved.close()
+
+
+def test_a_temp_folder_that_could_not_be_deleted_is_deleted_at_the_next_start(tmp_path, path, monkeypatch):
+    song = _stopped_while_converting(tmp_path, path)
+    saved = SavedQueue(path)
+    with _still_written(song, monkeypatch):
+        saved.load()
+        saved.follow(lambda: [])                 # its download was cancelled in the meantime
+        saved.close()
+        assert os.path.exists(song)
+    assert _after_restart(path) == [] and _temp_folders(tmp_path) == []
+
+
+def test_only_our_own_temp_folders_are_deleted_later(tmp_path, path):
+    os.makedirs(os.path.dirname(path))
+    (tmp_path / 'fontos').mkdir()
+    with open(path, 'w', encoding='utf-8') as f:
+        json.dump({'version': 1, 'tasks': [], 'leftover': [str(tmp_path / 'fontos'), 5, None, '']}, f)
+    assert _after_restart(path) == [] and (tmp_path / 'fontos').is_dir()
 
 
 def test_what_was_finished_in_the_last_second_does_not_come_again(site, tmp_path, path):

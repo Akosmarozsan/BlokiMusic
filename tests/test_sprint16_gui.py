@@ -18,6 +18,7 @@ from blokimusic.core.queue import Task  # noqa: E402
 from blokimusic.core.settings import History, Settings  # noqa: E402
 from blokimusic.gui import main_window as mw  # noqa: E402
 from blokimusic.gui.main_window import MainWindow  # noqa: E402
+from blokimusic.gui.notices import ResumeBar  # noqa: E402
 from blokimusic.gui.theme import THEMES, palette  # noqa: E402
 
 DOWNLOAD, QUEUE = 0, 1
@@ -143,6 +144,13 @@ def test_long_titles_are_cut_and_the_buttons_stay_whole(start):
     for b in (win.resume_bar.go_btn, win.resume_bar.later_btn):
         assert b.width() >= b.sizeHint().width() and b.isVisible()
     assert win.width() == win.minimumWidth()
+
+
+def test_a_long_title_is_not_cut_at_an_opening_bracket(app):
+    """Found on the owner's PC: 'NCS Top 100 (NoCopyrightSounds) (… és még 1'."""
+    bar = ResumeBar()
+    bar.offer(['NCS Top 100 (NoCopyrightSounds) (4 / 93 elem)', 'b'])
+    assert 'NCS Top 100 (NoCopyrightSounds)…, b' in bar.text.text()
 
 
 @pytest.mark.parametrize('theme', THEMES)
