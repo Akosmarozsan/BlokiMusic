@@ -124,6 +124,7 @@ def run_items(items: list[Item], worker: Callable[[Callable[[], Item | None]], N
             if slots and running - leaving > 1 and slots.wanted():
                 leaving += 1                     # somebody waits in the queue: one worker makes room
                 return None
+            changed.notify_all()                 # taken: the next worker may come
             return todo.popleft()
 
     def work() -> None:
@@ -150,7 +151,7 @@ def run_items(items: list[Item], worker: Callable[[Callable[[], Item | None]], N
         while running:
             while slots and running and todo and not stop() and not errors and slots.borrow():
                 start()
-                changed.wait(0.05)               # let it take its item before asking for more
+                changed.wait(0.3)                # let it take its item before asking for more
             changed.wait(0.3)
     if errors:
         raise errors[0]

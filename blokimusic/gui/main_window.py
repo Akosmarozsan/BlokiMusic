@@ -36,7 +36,8 @@ class MainWindow(QMainWindow):
         self.pool = QThreadPool.globalInstance()
         self.bridge = QueueBridge()
         self.bridge.task_updated.connect(self._task_updated, Qt.QueuedConnection)
-        self.queue = DownloadQueue(self.engine, self.settings.max_parallel, self.bridge)
+        self.queue = DownloadQueue(self.engine, self.settings.max_parallel, self.bridge,
+                                   self.settings.list_parallel)
         self._recorded: set[int] = set()
         self._jobs: list[Job] = []
         self._sites: dict[int, str] = {}
@@ -296,7 +297,7 @@ class MainWindow(QMainWindow):
 
     def _settings_saved(self) -> None:
         self.settings.save(self.settings_path)
-        self.queue.set_max_parallel(self.settings.max_parallel)
+        self.queue.set_max_parallel(self.settings.max_parallel, self.settings.list_parallel)
         self.download_page.dest_lbl.setText(self.settings.output_dir)
         if not self.settings.check_updates:
             self.update_bar.hide()

@@ -1,6 +1,9 @@
 """Download queue: runs up to N downloads in parallel threads, in the order of the list, reports every
-change. A download can be paused and continued (US-53), a waiting one can be moved (US-54); a playlist may
-use the free places for more of its items at once (US-51)."""
+change. A download can be paused and continued (US-53), a waiting one can be moved (US-54).
+
+Two limits (US-51, US-55): `max_parallel` rows run at once, and one playlist loads `list_parallel` of its
+items at once. The larger of the two is the number of places; every running row has one, a playlist
+borrows the free ones and gives them back when another row needs them."""
 from __future__ import annotations
 
 import itertools
@@ -61,15 +64,34 @@ class Task:
 UpdateCb = Callable[[Task], None]
 
 
+class _Places:
+    """What one playlist may take from the queue's places (job.Slots)."""
+
+    def __init__(self, queue: 'DownloadQueue'):
+        self._queue, self.lent = queue, 0
+
+    def borrow(self) -> bool:
+        return self._queue._lend(self)
+
+    def give_back(self) -> None:
+        self._queue._take_back(self)
+
+    def wanted(self) -> bool:
+        return self._queue._needs(self)
+
+
 class DownloadQueue:
     def __init__(self, engine: Engine | None = None, max_parallel: int = 3,
-                 on_update: UpdateCb | None = None):
+                 on_update: UpdateCb | None = None, list_parallel: int | None = None):
+        """`list_parallel`: items of one playlist at once; None = as many as rows."""
         self.engine = engine or Engine()
         self._max = max(1, int(max_parallel))
+        self._list = max(1, int(list_parallel or max_parallel))
         self._on_update = on_update or (lambda t: None)
         self._lock = threading.RLock()
         self._tasks: list[Task] = []
-        self._running = 0
+        self._running = 0               # places in use: the running rows and what the playlists borrowed
+        self._rows = 0                  # running rows
         self._idle = threading.Condition(self._lock)
 
     # ---- public API -------------------------------------------------------------
@@ -82,9 +104,15 @@ class DownloadQueue:
     def max_parallel(self) -> int:
         return self._max
 
-    def set_max_parallel(self, n: int) -> None:
+    @property
+    def list_parallel(self) -> int:
+        return self._list
+
+    def set_max_parallel(self, n: int, items: int | None = None) -> None:
+        """`items`: the new limit for the items of one playlist; None = the same number."""
         with self._lock:
             self._max = max(1, min(MAX_PARALLEL, int(n)))
+            self._list = max(1, min(MAX_PARALLEL, int(items or n)))
         self._pump()
 
     def add(self, request: DownloadRequest, title: str = '', count: int | None = None) -> Task:
@@ -192,24 +220,34 @@ class DownloadQueue:
                 self._idle.wait(left if left is not None else 0.5)
         return True
 
-    # ---- free places for the items of a playlist (job.Slots) --------------------------
-    def borrow(self) -> bool:
+    # ---- free places for the items of a playlist (_Places) ----------------------------
+    def _lend(self, p: _Places) -> bool:
         with self._lock:
-            if self._running >= self._max or self._waiting():
+            if self._running >= self._places or p.lent + 1 >= self._list or self._next():
                 return False
+            p.lent += 1
             self._running += 1
             return True
 
-    def give_back(self) -> None:
+    def _take_back(self, p: _Places) -> None:
         with self._lock:
+            p.lent -= 1
             self._running -= 1
         self._pump()
 
-    def wanted(self) -> bool:
+    def _needs(self, p: _Places) -> bool:
         with self._lock:
-            return self._running > self._max or self._waiting() is not None
+            return self._running > self._places or p.lent + 1 > self._list or self._next() is not None
 
     # ---- internals --------------------------------------------------------------
+    @property
+    def _places(self) -> int:
+        return max(self._max, self._list)
+
+    def _next(self) -> Task | None:
+        """The waiting task that may start as soon as there is a place."""
+        return self._waiting() if self._rows < self._max else None
+
     def _waiting(self) -> Task | None:
         return next((t for t in self._tasks if t.status is Status.QUEUED), None)
 
@@ -218,12 +256,10 @@ class DownloadQueue:
 
     def _pump(self) -> None:
         with self._lock:
-            while self._running < self._max:
-                task = self._waiting()
-                if task is None:
-                    return
+            while self._running < self._places and (task := self._next()):
                 task.status = Status.DOWNLOADING
                 self._running += 1
+                self._rows += 1
                 threading.Thread(target=self._run, args=(task,), daemon=True,
                                  name=f'blokimusic-{task.id}').start()
 
@@ -247,7 +283,7 @@ class DownloadQueue:
 
     def _run(self, task: Task) -> None:
         self._on_update(task)
-        task.job.slots = self
+        task.job.slots = _Places(self)
         status, percent = Status.ERROR, None
         try:
             res = self.engine.download(task.request, lambda p: self._progress(task, p), task.cancel_event,
@@ -278,6 +314,7 @@ class DownloadQueue:
         with self._lock:
             task.status = status
             self._running -= 1
+            self._rows -= 1
             self._idle.notify_all()
         self._on_update(task)
         self._pump()
