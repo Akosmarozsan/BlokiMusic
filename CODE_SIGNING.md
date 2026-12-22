@@ -31,16 +31,17 @@ A tanúsítvány a SignPath Foundation nevére szól, ezért a Windows kiadóké
 - Minden aláírási kérést a karbantartó hagy jóvá a SignPath felületén (kiadásonként kettőt: a programot és a telepítőt).
 - A karbantartó GitHub- és SignPath-fiókján kétlépcsős azonosítás (MFA) van bekapcsolva.
 - Harmadik féltől származó fájlokat (a programmappában lévő Python- és Qt-könyvtárakat, a program
-  mellé tett `deno\deno.exe`-t, az első indításkor letöltött FFmpeg-et, a később frissített yt-dlp-t) nem írunk alá a projekt nevében.
+  mellé tett `deno\deno.exe`-t, az első indításkor letöltött FFmpeg-et, a később frissített
+  yt-dlp-t) nem írunk alá a projekt nevében.
 
 ## Adatvédelem
 
 A program nem gyűjt és nem küld személyes adatot vagy használati statisztikát, a fejlesztőnek sem.
 Hálózatot a felhasználó által megadott linkek letöltéséhez (a megadott oldal), az FFmpeg letöltéséhez és
-ellenőrzéséhez (GitHub), a motorfrissítéshez (PyPI), valamint a frissítés-értesítéshez használ. A motort
+ellenőrzéséhez (GitHub), a motorfrissítéshez (PyPI), valamint a frissítés-értesítéshez (GitHub) használ. A motort
 csak a „Motor frissítése” gombra frissíti: ekkor a `pypi.org`-ról lekéri a yt-dlp legújabb verziószámát, és
 a `files.pythonhosted.org`-ról letölti a yt-dlp-t és a yt-dlp-ejs-t; más adatot nem küld.
-Naponta legfeljebb egyszer lekéri a GitHub Releases API-tól
+A frissítés-értesítéshez naponta legfeljebb egyszer lekéri a GitHub Releases API-tól
 (`api.github.com/repos/Akosmarozsan/BlokiMusic/releases/latest`) a legújabb verziószámot. Ez a kérés
 csak a program verzióját tartalmazza (`User-Agent: BlokiMusic/<verzió>`); a GitHub a szokásos
 kapcsolatadatokat, például az IP-címet látja. Kikapcsolható: Beállítások → Értesítések és vágólap.

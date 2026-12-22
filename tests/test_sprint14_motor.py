@@ -324,3 +324,11 @@ def test_the_ci_check_itself_works():
                        capture_output=True, text=True, encoding='utf-8', timeout=240,
                        env=os.environ | {'QT_QPA_PLATFORM': 'offscreen', 'PYTHONIOENCODING': 'utf-8'})
     assert p.returncode == 0, p.stdout + p.stderr
+
+
+def test_privacy_texts_tell_about_the_engine_download():
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    for name in ('README.md', 'CODE_SIGNING.md'):
+        with open(os.path.join(root, name), encoding='utf-8') as f:
+            text = f.read()
+        assert 'PyPI' in text and 'Motor frissítése' in text, name
