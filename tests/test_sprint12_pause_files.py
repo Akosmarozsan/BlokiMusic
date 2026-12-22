@@ -6,9 +6,11 @@ import threading
 import time
 
 import pytest
+from Cryptodome.Cipher import AES
+from Cryptodome.Util.Padding import pad
 from yt_dlp.utils import DownloadCancelled
 
-from blokimusic.core.engine import Engine
+from blokimusic.core.engine import BlokiMusicError, Engine
 from blokimusic.core.fragments import cut_into_pieces
 from blokimusic.core.job import DownloadPaused, Job
 from blokimusic.core.models import DownloadRequest, DownloadResult, Progress, Status
@@ -346,3 +348,91 @@ def test_the_beginning_of_another_file_is_not_continued(tmp_path, size):
     fmt = _yt(size)
     assert cut_into_pieces(fmt, 4, path) and _ranges(fmt)[0][0] == 0
     assert not os.path.exists(path + '.part') and not os.path.exists(path + '.ytdl')
+
+
+# ---- streams that come in pieces from the site itself (HLS)
+SEGMENTS = 12
+
+
+def _hls(site, kind: str) -> tuple[Job, bytes]:
+    """A stream in 12 pieces and what the whole of it must be. `kind`:
+    'map': with a first piece that describes the others (fMP4, like YouTube's best 1080p);
+    'aes': encrypted, the key in the open and each piece's number as its IV; 'range': all in one file."""
+    www, plain = site.root, [os.urandom(200_000) for _ in range(SEGMENTS)]
+    lines, first = ['#EXTM3U', '#EXT-X-VERSION:7', '#EXT-X-TARGETDURATION:5', '#EXT-X-MEDIA-SEQUENCE:0'], b''
+
+    def write(name: str, data: bytes) -> None:
+        with open(os.path.join(www, name), 'wb') as f:
+            f.write(data)
+    if kind == 'map':
+        first = os.urandom(900)
+        write('init.mp4', first)
+        lines.append('#EXT-X-MAP:URI="init.mp4"')
+    elif kind == 'aes':
+        key = os.urandom(16)
+        write('kulcs.bin', key)
+        lines.append('#EXT-X-KEY:METHOD=AES-128,URI="kulcs.bin"')
+    elif kind == 'range':
+        write('egyben.ts', b''.join(plain))
+    for n, data in enumerate(plain):
+        lines.append('#EXTINF:5,')
+        if kind == 'range':
+            lines += [f'#EXT-X-BYTERANGE:{len(data)}' + ('@0' if n == 0 else ''), 'egyben.ts']
+            continue
+        if kind == 'aes':
+            data = AES.new(key, AES.MODE_CBC, n.to_bytes(16, 'big')).encrypt(pad(data, 16))
+        write(f'd{n:02}.ts', data)
+        lines.append(f'd{n:02}.ts')
+    write('film.m3u8', '\n'.join([*lines, '#EXT-X-ENDLIST', '']).encode())
+    job = Job()
+    job.info = {'_type': 'video', 'id': 'v1', 'title': 'Film', 'extractor': 'valami', 'extractor_key': 'Valami',
+                'webpage_url': f'{site.url}/film.m3u8', 'formats': [{
+                    'format_id': '616', 'ext': 'ts', 'protocol': 'm3u8_native', 'url': f'{site.url}/film.m3u8',
+                    'vcodec': 'vp9', 'acodec': 'mp4a', 'height': 720}]}
+    return job, first + b''.join(plain)
+
+
+@pytest.mark.parametrize('connections', [1, 4])
+@pytest.mark.parametrize('kind', ['map', 'aes', 'range'])
+def test_a_stream_in_pieces_is_whole_after_two_quick_pauses(site, tmp_path, monkeypatch, kind, connections):
+    """yt-dlp read the list of pieces differently when continuing: the first piece came again and set the
+    count back (a second pause then doubled what was there), and the pieces before the pause were left out
+    of the counting that gives the others their key and their place."""
+    monkeypatch.setattr('blokimusic.core.options.postprocessors', lambda req: [])
+    site.rate = 1_000_000
+    job, want = _hls(site, kind)
+    req = _req(site, tmp_path / 'ki')
+    req.concurrent_fragments = connections
+    with pytest.raises(DownloadPaused):
+        Engine().download(req, _stop_at(40, job.pause), job=job)
+    kept = _parts(tmp_path / 'ki')['Film.ts.part']
+    assert kept >= 3 * 200_000
+    job.pause.clear()
+    asked = len(site.log)
+
+    def stop_in_the_next_piece(p: Progress):
+        if any('/d' in path or path == '/egyben.ts' for path, _ in site.log[asked:]):
+            job.pause.set()
+    with pytest.raises(DownloadPaused):
+        Engine().download(req, stop_in_the_next_piece, job=job)
+    assert _parts(tmp_path / 'ki')['Film.ts.part'] < len(want)
+    job.pause.clear()
+    site.log.clear()
+    res = Engine().download(req, job=job)
+    with open(res.files[0], 'rb') as f:
+        assert f.read() == want
+    assert len([p for p, _ in site.log if p in ('/d00.ts', '/init.mp4')]) == 0      # what is here is not asked again
+
+
+@pytest.mark.parametrize('connections', [1, 4])
+def test_a_youtube_stream_with_a_refused_piece_is_not_called_ready(site, tmp_path, monkeypatch, connections):
+    """yt-dlp leaves out what it cannot get, so a refused stream (US-57) would be a video full of holes."""
+    monkeypatch.setattr('blokimusic.core.options.postprocessors', lambda req: [])
+    job, _ = _hls(site, 'map')
+    job.info |= {'extractor': 'youtube', 'extractor_key': 'Youtube', 'webpage_url': f'{site.url}/nincs'}
+    site.fail['/d05.ts'] = [403] * 1000
+    req = _req(site, tmp_path / 'ki')
+    req.url, req.concurrent_fragments, req.retries = f'{site.url}/nincs', connections, 1
+    with pytest.raises(BlokiMusicError):
+        Engine().download(req, job=job)
+    assert os.listdir(tmp_path / 'ki') == []

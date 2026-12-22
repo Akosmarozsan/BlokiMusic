@@ -4,6 +4,10 @@ Safe continue (US-53): yt-dlp saves next to the .part file how many pieces are a
 several pieces coming at once its progress hook overwrites that number from the download threads, so for
 a moment it can be higher than the truth; a pause in that moment would leave out pieces when continuing.
 The name of the piece being written holds the right number, so that is what we save.
+An HLS stream is also read differently when it goes on: its first piece (EXT-X-MAP) comes again and sets
+the count back, so after a second pause the pieces were there twice; and the pieces already here were not
+counted when working out the key (AES-128 without IV) and the place (EXT-X-BYTERANGE) of the others. So
+the list is read as if nothing was here yet, and what is here is left out of it afterwards.
 
 Several connections (US-52): yt-dlp fetches a YouTube file in chunks, one after the other. PiecesPP turns
 the chunks into pieces, so they come side by side ("Párhuzamos darabok" in the settings).
@@ -23,6 +27,7 @@ import re
 from typing import Any
 
 from yt_dlp.downloader.fragment import FragmentFD
+from yt_dlp.downloader.hls import HlsFD
 from yt_dlp.postprocessor.common import PostProcessor
 from yt_dlp.utils import update_url_query
 
@@ -42,6 +47,24 @@ def _write_true_index(self, ctx):
 
 if _write_ytdl_file is not None and _write_ytdl_file.__name__ != '_write_true_index':
     FragmentFD._write_ytdl_file = _write_true_index
+
+
+_start_hls, _load_hls = HlsFD._prepare_and_start_frag_download, HlsFD.download_and_append_fragments
+
+
+def _start_from_the_beginning(self, ctx, info_dict):
+    _start_hls(self, ctx, info_dict)
+    ctx['pieces_here'], ctx['fragment_index'] = ctx['fragment_index'], 0
+
+
+def _load_what_is_missing(self, ctx, fragments, info_dict, **kwargs):
+    ctx['fragment_index'] = here = ctx.pop('pieces_here', 0)
+    return _load_hls(self, ctx, [f for f in fragments if f['frag_index'] > here], info_dict, **kwargs)
+
+
+if _start_hls.__name__ != '_start_from_the_beginning':
+    HlsFD._prepare_and_start_frag_download = _start_from_the_beginning
+    HlsFD.download_and_append_fragments = _load_what_is_missing
 
 
 def pieces_per_item(items: int, chosen: int) -> int:
@@ -135,16 +158,15 @@ class PiecesPP(PostProcessor):
 
     def run(self, info):
         params = self._downloader.params
-        cut = False
-        if str(info.get('extractor_key') or '').startswith('Youtube') and not info.get('is_live'):
+        youtube = (str(info.get('extractor_key') or '').startswith('Youtube') and not info.get('is_live')
+                   and info.get('live_status') not in ('is_live', 'post_live'))
+        if youtube:
             connections = params.get('concurrent_fragment_downloads') or 1
             for f in info.get('requested_formats') or [info]:
                 path = self._path(info, f)
-                if cut_into_pieces(f, connections, path):
-                    cut = True
-                elif f.get('protocol') in ('http', 'https'):
+                if not cut_into_pieces(f, connections, path) and f.get('protocol') in ('http', 'https'):
                     _in_one_go(path, f.get('filesize'))
-        # yt-dlp leaves out a piece it cannot get. That is right for a stream with a missing bit,
-        # but a file cut up here must be whole, or fail
-        params['skip_unavailable_fragments'] = not cut
+        # yt-dlp leaves out a piece it cannot get. That is right for a stream with a missing bit, but
+        # YouTube refuses all the pieces after the first one or two (US-57): the file must be whole, or fail
+        params['skip_unavailable_fragments'] = not youtube
         return [], info
