@@ -17,6 +17,7 @@ from .presets import AUDIO_FORMATS
 _CODECS = (('mp4a', 'aac'), ('aac', 'aac'), ('opus', 'opus'), ('vorbis', 'vorbis'), ('mp3', 'mp3'), ('flac', 'flac'),
            ('alac', 'alac'), ('pcm', 'pcm'), ('wav', 'pcm'))
 _LOSSLESS = ('flac', 'alac', 'pcm')
+_SPELLED = {'opus': 'Opus', 'vorbis': 'Vorbis'}         # the others are written in capitals
 _COPIED = {'m4a': 'aac', 'opus': 'opus', 'ogg': 'vorbis', 'mp3': 'mp3', 'flac': 'flac'}
 
 
@@ -55,6 +56,18 @@ def audio_kbps(path: str) -> int | None:
         return round(rate / 1000) or None
     except (OSError, mutagen.MutagenError):
         return None
+
+
+def quality_note(audio_format: str, source: AudioSource | None) -> str:
+    """What the source allows, for the page where the format and the bitrate are chosen."""
+    if source is None or not source.kbps or source.codec in _LOSSLESS:
+        return ''
+    if kept_as_is(audio_format, source):
+        return f'A forrás hangja változtatás nélkül kerül a fájlba ({source.kbps} kbps), a bitráta itt nem számít.'
+    start = f'A forrás {source.kbps} kbps-os {_SPELLED.get(source.codec, source.codec.upper())}: '
+    if AUDIO_FORMATS[audio_format].lossless:
+        return f'{start}a {audio_format.upper()} ennél nem szól jobban, csak nagyobb.'
+    return f'{start}nagyobb bitrátától nem szól jobban.'
 
 
 def audio_text(req: DownloadRequest, source: AudioSource | None = None, kbps: list[int] | tuple = ()) -> tuple[str, str]:

@@ -14,7 +14,7 @@ from blokimusic.core.info import parse_info, suggested_tags, tags_from_info
 from blokimusic.core.models import DownloadRequest, Mode, Status
 from blokimusic.core.options import build_ydl_opts
 from blokimusic.core.postprocess import finish_file
-from blokimusic.core.quality import AudioSource, audio_kbps, audio_source, audio_text, kept_as_is
+from blokimusic.core.quality import AudioSource, audio_kbps, audio_source, audio_text, kept_as_is, quality_note
 from blokimusic.core.queue import DownloadQueue
 from blokimusic.core.settings import History
 from blokimusic.core.tagger import prepare_cover, read_tags, write_tags
@@ -349,6 +349,19 @@ def test_the_queue_promises_no_more_than_the_file_has():
     assert text('opus', 320, kbps=[133, 134, 133]) == ('OPUS · 133 kbps', '')
     assert text('flac', 320, source=aac) == ('FLAC', 'forrás: 160 kbps')
     assert text('flac', 320, source=AudioSource('flac', 900)) == ('FLAC', '')
+
+
+@pytest.mark.parametrize('ext, source, note', [
+    ('mp3', AudioSource('opus', 133), 'A forrás 133 kbps-os Opus: nagyobb bitrátától nem szól jobban.'),
+    ('flac', AudioSource('aac', 160), 'A forrás 160 kbps-os AAC: a FLAC ennél nem szól jobban, csak nagyobb.'),
+    ('opus', AudioSource('opus', 133),
+     'A forrás hangja változtatás nélkül kerül a fájlba (133 kbps), a bitráta itt nem számít.'),
+    ('mp3', AudioSource('flac', 900), ''),
+    ('mp3', AudioSource('opus'), ''),
+    ('mp3', None, ''),
+])
+def test_what_the_page_says_about_the_source(ext, source, note):
+    assert quality_note(ext, source) == note
 
 
 @pytest.mark.parametrize('ext, args, kbps', [

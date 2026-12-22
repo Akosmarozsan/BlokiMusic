@@ -5,7 +5,7 @@ import os
 
 from PySide6.QtCore import Qt, QUrl
 from PySide6.QtGui import QDesktopServices
-from PySide6.QtWidgets import QLabel, QWidget
+from PySide6.QtWidgets import QLabel, QVBoxLayout, QWidget
 
 
 def label(text: str, name: str = '', wrap: bool = False) -> QLabel:
@@ -14,6 +14,18 @@ def label(text: str, name: str = '', wrap: bool = False) -> QLabel:
         lb.setObjectName(name)
     lb.setWordWrap(wrap)
     return lb
+
+
+def field(caption: str, widget: QWidget) -> QWidget:
+    w = QWidget()
+    lay = QVBoxLayout(w)
+    lay.setContentsMargins(0, 0, 0, 0)
+    lay.setSpacing(6)
+    lb = label(caption, 'fieldLabel')
+    lb.setBuddy(widget)
+    lay.addWidget(lb)
+    lay.addWidget(widget)
+    return w
 
 
 class Elided(QLabel):

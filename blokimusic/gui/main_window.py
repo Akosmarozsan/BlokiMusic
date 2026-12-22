@@ -16,7 +16,8 @@ from ..core.settings import History, Settings
 from ..core import links
 from ..core.system import find_ffmpeg, has_ffprobe, update_ytdlp, ytdlp_version
 from ..core.updates import check_due, check_for_update, fetch_latest
-from .pages import DownloadPage, HistoryPage, QueuePage, SettingsPage, describe_format, site_name
+from .pages import DownloadPage, HistoryPage, QueuePage, SettingsPage, site_name
+from .queue_page import format_texts
 from .icons import ICON_SIZE, app_icon, nav_icon
 from .notices import UpdateBar
 from .setup_dialog import SetupDialog
@@ -285,7 +286,9 @@ class MainWindow(QMainWindow):
         if task.status is Status.DONE and task.id not in self._recorded:
             self._recorded.add(task.id)
             self.history.add(task.title, task.request.url, self._sites.get(task.id, ''),
-                             describe_format(task.request), task.files)
+                             format_texts(task)[0], task.files)
+            if self.stack.currentIndex() == 2:
+                self.history_page.item_added()
 
     def _move_task(self, task_id: int, before_id: int | None) -> None:
         if self.queue.move(task_id, before_id):

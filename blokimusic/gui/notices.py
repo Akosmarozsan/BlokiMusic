@@ -1,4 +1,5 @@
-"""Two small bars of Sprint 10: 'a new BlokiMusic is out' (US-29) and 'there is a link on the clipboard' (US-30)."""
+"""The small bars: 'a new BlokiMusic is out' (US-29), 'there is a link on the clipboard' (US-30) and
+'the history was cleared' (US-49)."""
 from __future__ import annotations
 
 from PySide6.QtCore import QPointF, QRectF, QSize, Qt, QUrl, Signal
@@ -100,6 +101,32 @@ class UpdateBar(QWidget):
                           'a beállításaid megmaradnak.')
         self.download_btn.hide()
         self.later_btn.setText('Bezárás')
+
+
+class UndoBar(QFrame):
+    """What has just happened, with a button that takes it back; it stays until it is used or hidden."""
+    undone = Signal()
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setObjectName('updateBar')
+        lay = QHBoxLayout(self)
+        lay.setContentsMargins(16, 10, 12, 10)
+        lay.setSpacing(12)
+        self.text = QLabel()
+        self.text.setWordWrap(True)
+        self.text.setTextFormat(Qt.RichText)
+        lay.addWidget(self.text, 1)
+        self.undo_btn = QPushButton('Visszavonás')
+        self.undo_btn.setObjectName('primarySmall')
+        self.undo_btn.setCursor(Qt.PointingHandCursor)
+        self.undo_btn.clicked.connect(self.undone)
+        lay.addWidget(self.undo_btn)
+        self.hide()
+
+    def offer(self, html: str) -> None:
+        self.text.setText(html)
+        self.show()
 
 
 class ClipboardBar(QFrame):
