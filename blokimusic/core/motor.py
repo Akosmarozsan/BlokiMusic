@@ -289,6 +289,20 @@ def latest() -> tuple[Wheel, Wheel | None]:
 
 # ---------------------------------------------------------------- the update
 
+@dataclass
+class Progress(SetupProgress):
+    version: str = ''           # '' while it is only being looked up
+
+    @property
+    def text(self) -> str:
+        if not self.version:
+            return 'Frissítés: a legújabb motor keresése…'
+        what = {Step.DOWNLOAD: 'letöltése…', Step.VERIFY: 'ellenőrzése…', Step.EXTRACT: 'kicsomagolása…',
+                Step.TEST: 'kipróbálása…', Step.DONE: 'kész.'}[self.step]
+        percent = f' {self.percent:.0f}%' if self.step is Step.DOWNLOAD and self.total else ''
+        return f'Frissítés: yt-dlp {self.version} {what}{percent}'
+
+
 @dataclass(frozen=True)
 class Result:
     version: str
@@ -338,16 +352,34 @@ def _get(wheel: Wheel, work: str, target: str, emit: ProgressCb, cancel: threadi
     _unpack(archive, wheel.package, target)
 
 
+def own_command() -> tuple[list[str], str | None]:
+    """How this program is started, and in which folder (None: anywhere)."""
+    if getattr(sys, 'frozen', False):
+        return [sys.executable], None
+    from .system import app_dir
+    return [sys.executable, '-m', 'blokimusic'], app_dir()
+
+
+def restart() -> None:
+    """Starts the program once more. Called when its window is closed and this process is about to end."""
+    cmd, folder = own_command()
+    try:
+        # without the variable the exe would take the new process for a helper of this one (PyInstaller)
+        subprocess.Popen(cmd, cwd=folder, env=os.environ | {'PYINSTALLER_RESET_ENVIRONMENT': '1'})
+    except OSError:
+        log.exception('A program nem tudta újraindítani magát')
+
+
 def try_out(folder: str) -> None:
     """Starts the program's engine with the yt-dlp in `folder`, in a process of its own: whatever goes
     wrong there cannot hurt the running program. Raises SetupError when it does not work."""
-    own = [sys.executable] if getattr(sys, 'frozen', False) else [sys.executable, '-m', 'blokimusic']
+    own, source = own_command()
     fd, answer = tempfile.mkstemp(suffix='.txt')
     os.close(fd)
     kw = {'creationflags': 0x08000000} if os.name == 'nt' else {}       # CREATE_NO_WINDOW
     try:
         p = subprocess.run([*own, '--motor-proba', folder, answer], capture_output=True, timeout=TRIAL_TIMEOUT,
-                           cwd=None if getattr(sys, 'frozen', False) else _source_dir(), **kw)
+                           cwd=source, **kw)
         with open(answer, encoding='utf-8') as f:
             text = f.read().strip()
         ok = p.returncode == 0 and text == 'OK'
@@ -362,11 +394,6 @@ def try_out(folder: str) -> None:
                          'Nézd meg, van-e új BlokiMusic.')
 
 
-def _source_dir() -> str:
-    from .system import app_dir
-    return app_dir()
-
-
 def _move(src: str, dest: str) -> None:
     """os.replace, with patience: on Windows a virus scanner may still be reading the new files."""
     for wait in (0.5, 1, 2, 4, 0):
@@ -378,10 +405,10 @@ def _move(src: str, dest: str) -> None:
             time.sleep(wait)
 
 
-def update(on_progress: ProgressCb | None = None, cancel: threading.Event | None = None) -> Result:
+def update(on_progress: Callable[[Progress], None] | None = None, cancel: threading.Event | None = None) -> Result:
     """Gets the newest engine. It is used from the next start of the program."""
-    emit, cancel = on_progress or (lambda p: None), cancel or threading.Event()
-    emit(SetupProgress(Step.DOWNLOAD))
+    report, cancel = on_progress or (lambda p: None), cancel or threading.Event()
+    report(Progress(Step.DOWNLOAD))
     engine, ejs = latest()
     running, mine = state().version, installed()
     if version_key(engine.version) <= version_key(running):
@@ -392,11 +419,16 @@ def update(on_progress: ProgressCb | None = None, cancel: threading.Event | None
     work = tempfile.mkdtemp(prefix='.uj-', dir=root())
     try:
         new = os.path.join(work, 'motor')
-        for wheel in filter(None, (engine, ejs)):
+        wheels = [w for w in (engine, ejs) if w]
+        size, got = sum(w.size for w in wheels), 0
+        for wheel in wheels:
+            def emit(p: SetupProgress, before: int = got) -> None:      # the packages together are one download
+                report(Progress(p.step, before + p.done, size, p.speed, engine.version))
             _get(wheel, work, new, emit, cancel)
+            got += wheel.size
         if cancel.is_set():
             raise SetupError('A frissítést megszakítottad.')
-        emit(SetupProgress(Step.TEST))
+        report(Progress(Step.TEST, version=engine.version))
         try_out(new)
         # the installed program writes no .pyc files, and without them every start would compile the engine
         compileall.compile_dir(new, quiet=2, workers=1,
@@ -411,5 +443,5 @@ def update(on_progress: ProgressCb | None = None, cancel: threading.Event | None
         shutil.rmtree(work, ignore_errors=True)
     _clean_up(engine.version, running)
     log.info('Új motor: yt-dlp %s, a következő indításkor lép életbe', engine.version)
-    emit(SetupProgress(Step.DONE, 1, 1))
+    report(Progress(Step.DONE, 1, 1, version=engine.version))
     return Result(engine.version, True)

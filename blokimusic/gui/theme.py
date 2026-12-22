@@ -16,7 +16,7 @@ LIGHT = {
     'bg': '#F3F6F9', 'side': '#FFFFFF', 'panel': '#FFFFFF', 'field': '#F6F8FA', 'border': '#DEE4EA',
     'field_border': '#C5CFD9', 'text': '#121A22', 'muted': '#53606D', 'nav': '#36424F', 'nav_active': '#E4EDF4',
     'accent': BRAND, 'accent_hover': '#93B2C9', 'accent_line': '#4A7290', 'on_accent': '#0B141C',
-    'secondary': '#E2E9EF', 'ok': '#16884F', 'warn': '#B26A00', 'err': '#C53030', 'warn_bg': '#FFF4DC',
+    'secondary': '#E2E9EF', 'ok': '#15834C', 'warn': '#B26A00', 'err': '#C53030', 'warn_bg': '#FFF4DC',
     'warn_text': '#7A4B00', 'err_bg': '#FDECEC', 'thumb': '#E2E9EF', 'seg_bg': '#F6F8FA',
 }
 # true black for OLED screens: the pixels are off, cards are told apart by thin borders only
@@ -63,6 +63,12 @@ QLabel#thumb {{ background: {c['thumb']}; border-radius: 10px; color: {c['accent
 QFrame#card {{ background: {c['panel']}; border: 1px solid {c['border']}; border-radius: 14px; }}
 QFrame#banner {{ background: {c['warn_bg']}; border-radius: 10px; }}
 QLabel#bannerText {{ color: {c['warn_text']}; }}
+QLabel#okText {{ color: {c['ok']}; }}
+QLabel#warnText {{ color: {c['warn_text']}; }}
+QPlainTextEdit#rawText {{ background: {c['field']}; border: 1px solid {c['field_border']}; border-radius: 8px;
+    padding: 8px 10px; color: {c['muted']}; font-family: "Cascadia Mono", Consolas, "DejaVu Sans Mono", monospace; font-size: 9.5pt;
+    selection-background-color: {c['accent_line']}; selection-color: {c['bg']}; }}
+QFrame#videoNote {{ background: {c['warn_bg']}; border-radius: 10px; }}
 QLabel#errorText {{ color: {c['err']}; }}
 QLineEdit, QComboBox, QSpinBox {{ background: {c['field']}; border: 1px solid {c['field_border']}; border-radius: 8px;
     padding: 0 12px; min-height: 40px; selection-background-color: {c['accent_line']}; selection-color: {c['bg']}; }}
@@ -82,6 +88,7 @@ QPushButton#primary:hover {{ background: {c['accent_hover']}; }}
 QPushButton#primary:disabled {{ background: {c['secondary']}; color: {c['muted']}; }}
 QPushButton#secondary {{ background: {c['secondary']}; border: none; min-height: 46px; }}
 QPushButton#danger {{ color: {c['err']}; border-color: {c['err_bg']}; min-height: 32px; padding: 0 12px; }}
+QPushButton#filled {{ background: {c['secondary']}; border: 1px solid {c['accent_line']}; }}
 QPushButton#small {{ min-height: 32px; padding: 0 12px; }}
 QFrame#segment {{ background: {c['seg_bg']}; border-radius: 10px; }}
 QPushButton#primarySmall {{ background: {c['accent']}; color: {c['on_accent']}; border: none; min-height: 32px;

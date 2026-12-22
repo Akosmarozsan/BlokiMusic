@@ -7,7 +7,7 @@ import pytest
 import yt_dlp
 
 from blokimusic.core.engine import Engine
-from blokimusic.core.formats import codec_name, preview
+from blokimusic.core.formats import codec_name, preview, video_note
 from blokimusic.core.info import available_heights, parse_info
 from blokimusic.core.models import DownloadRequest, Mode
 from blokimusic.core.options import build_ydl_opts, format_selector, format_sort
@@ -356,6 +356,30 @@ def test_preview_tells_when_the_frame_rate_needs_conversion():
     assert _preview(YT60, max_height=720).slower_fps is False
     p = _preview(YT60, max_fps=30)                      # converted anyway, so it becomes H.264 too
     assert (p.size, p.codec, p.h264, p.slower_fps) == (2160, 'AV1', True, True)
+
+
+@pytest.mark.parametrize('kw, note', [
+    (dict(), '2160p-ben csak AV1 van, ezt nem minden tévé és telefon játssza le. H.264-ben legfeljebb 1080p.'),
+    (dict(max_height=1080), ''),                                        # H.264, as the list says
+    (dict(max_height=720, max_fps=30), '720p-ben csak 60 fps van: a program átszámolja 30-ra, hosszú videónál ez '
+                                       'sokáig tart.'),
+    (dict(video_format='mov'), '2160p-ben csak VP9 van, a MOV-ba viszont H.264 kell: a program átkódolja, hosszú '
+                               'videónál ez sokáig tart.'),
+    # converted for the frame rate anyway, so the codec is no news any more
+    (dict(max_fps=30), '2160p-ben csak 60 fps van: a program átszámolja 30-ra, hosszú videónál ez sokáig tart.'),
+    (dict(video_format='mkv'), ''),                                     # MKV promises no codec
+])
+def test_what_is_told_before_the_download(kw, note):
+    req = DownloadRequest(url='u', output_dir='/o', **kw)
+    assert video_note(preview(_info(YT60), req), req) == note
+
+
+def test_nothing_is_told_that_is_not_known():
+    req = DownloadRequest(url='u', output_dir='/o')
+    assert video_note(None, req) == ''
+    assert video_note(preview(_info([_ia('orig', 'avi', 1080)]), req), req) == ''       # codec unknown
+    only_vp9 = preview(_info([_v('303', 'vp9', 1080), OPUS]), req)
+    assert video_note(only_vp9, req) == '1080p-ben csak VP9 van, ezt nem minden tévé és telefon játssza le.'
 
 
 def test_preview_only_for_one_analysed_video(server):

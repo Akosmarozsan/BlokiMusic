@@ -91,7 +91,7 @@ def test_login_advice_names_the_setting():
 def test_an_unknown_error_is_a_hungarian_sentence_and_the_raw_text_is_kept():
     e = explain(DownloadError('ERROR: [abc] 12: Something nobody has seen before'))
     assert isinstance(e, BlokiMusicError)
-    assert str(e) == UNKNOWN and 'Something' not in str(e)
+    assert str(e) == UNKNOWN and 'Something' not in str(e) and 'napló' not in UNKNOWN     # „Részletek” shows it
     assert e.detail == '[abc] 12: Something nobody has seen before'
 
 

@@ -41,14 +41,14 @@
 | | |
 | --- | --- |
 | 🌐 **Sok forrás** | Több mint 1000 oldal a [yt-dlp](https://github.com/yt-dlp/yt-dlp) motorral: YouTube, SoundCloud, Vimeo, TikTok, Bandcamp, X, Facebook, Twitch… A motor böngészőként is tud kapcsolódni (curl_cffi), a YouTube-hoz pedig a telepítő hozza a [deno](https://deno.com) JavaScript-futtatót |
-| 🎬 **Videó** | MP4 (H.264 képpel, ahol a választott méretben van ilyen; a hang mindig AAC), MKV, WEBM, MOV (VP9/AV1 forrásból is, H.264-re kódolva), AVI · felbontás: Legjobb, 4K, 1440p, 1080p, 720p, 480p, 360p (a lista csak a létezőket mutatja, a valódi méretükkel) · „max. 30 fps”: a méret marad, a képkockaszám csökken · borító beágyazása |
+| 🎬 **Videó** | MP4 (H.264 képpel, ahol a választott méretben van ilyen; ha nincs, a program letöltés előtt szól, és kérésre átkódolja; a hang mindig AAC), MKV, WEBM, MOV (VP9/AV1 forrásból is, H.264-re kódolva), AVI · felbontás: Legjobb, 4K, 1440p, 1080p, 720p, 480p, 360p (a lista csak a létezőket mutatja, a valódi méretükkel) · „max. 30 fps”: a méret marad, a képkockaszám csökken · borító beágyazása |
 | 💬 **Feliratok** | Az adatlapon látszik, milyen nyelvű feliratok vannak (a magyar és az angol elöl); nyelvenként kipipálhatók. Külön `.srt` fájlként a videó mellé (`Cím.hu.srt`), a videóba ágyazva (MP4, MKV, MOV, WEBM) vagy mindkettő; a választás megmarad |
 | 🎵 **Zene** | MP3, M4A, FLAC, OPUS, OGG, WAV · 320 / 256 / 192 / 128 kbps |
 | 🏷️ **Metaadat** | Cím, előadó, album, albumelőadó, év, műfaj, sorszám, forrás-URL és beágyazott borító (négyzetesre vágva, igény szerint JPG-ként is). Minden mező automatikusan kitöltődik, de letöltés előtt átírható. |
 | 📃 **Lejátszási listák** | Elemszám kiírása, a dalok egyenként kipipálhatók (keresés, Mind / Egyik sem), saját mappa, `01 - …` sorszámozás, a lista neve lesz az album |
 | ⚡ **Gyors sor** | Egyszerre 1–8 letöltés, egy lejátszási listából pedig alapból 8 elem egymás mellett (mindkettő állítható). A sor külön mutatja, hány elem van kész, és hány töltődik éppen. Ami a listából elsőre nem jött le, azt a végén újra megpróbálja. Egy fájl több kapcsolaton, darabokban töltődik (YouTube, HLS, DASH) |
 | ⏯️ **Szünet és sorrend** | Minden letöltés szüneteltethető és onnan folytatható, ahol abbamaradt (egyenként vagy mind egyszerre, a program bezárásáig). A várakozók sorrendje húzással, jobb gombbal vagy a nyilakkal állítható |
-| 🛡️ **Stabilitás** | 10 újrapróbálkozás, átmeneti hibánál (pl. 403) egy automatikus újraindítás, „Újra” gomb a hibás vagy megszakított letöltésnél, megszakítás után nem marad félkész fájl, magyar hibaüzenetek, napló a hibák kereséséhez, egy gombos motorfrissítés a telepített programban is |
+| 🛡️ **Stabilitás** | 10 újrapróbálkozás, átmeneti hibánál (pl. 403) egy automatikus újraindítás, „Újra” gomb a hibás vagy megszakított letöltésnél, megszakítás után nem marad félkész fájl, magyar hibaüzenetek („Részletek” gombbal az eredeti szöveghez), napló a hibák kereséséhez, egy gombos motorfrissítés a telepített programban is |
 | 📁 **Nem ír felül** | Ha a mappában már van ugyanilyen nevű fájl, az új mellé kerül `Cím (2).mp4` néven (a feliratfájlok és a borító is). Ha egy átalakítás nem sikerül, a letöltött eredeti megmarad |
 | ✨ **Kényelem** | Ha kimásolsz egy videó- vagy zenelinket, és a BlokiMusicra váltasz, a program felajánlja: egy kattintással beilleszti és elemzi (magától semmit nem tölt le). Ha új BlokiMusic jelenik meg, egy sáv szól róla, a Letöltés gomb a böngészőben letölti a telepítőt. Mindkettő kikapcsolható a Beállításokban |
 | 🧰 **Beállító varázsló** | Első induláskor ellenőrzi a gépet, és egy kattintással letölti az FFmpeg-et (SHA-256 ellenőrzéssel) |
@@ -128,12 +128,12 @@ A **Beállítások → Motor frissítése** gomb letölti a legújabb yt-dlp-t �
 
 - Csak a gomb megnyomására indul; magától soha nem frissít.
 - Az SHA-256 összeget a PyPI adatával veti össze, és ki is próbálja az új motort, mielőtt átváltana rá.
-- Hova: a felhasználói mappába (Windowson `%APPDATA%\BlokiMusic\motor`), rendszergazdai jog nem kell. A következő indítástól ezt használja a program, ha újabb a beépítettnél.
+- Hova: a felhasználói mappába (Windowson `%APPDATA%\BlokiMusic\motor`), rendszergazdai jog nem kell. A következő indítástól ezt használja a program, ha újabb a beépítettnél; a letöltés után az **Újraindítás most** gomb egy kattintással újraindítja.
 - Ha az új motor mégsem indul el, a program a beépítettel megy tovább, és ezt megírja.
 
 ### Napló
 
-A program a letöltések lépéseit és hibáit a `%APPDATA%\BlokiMusic\naplo.txt` fájlba írja (legfeljebb 1 MB, az előző szakasz a `naplo-regi.txt`). A fájl a gépen marad, a program nem küldi el sehova. Jelszó, belépési kulcs és a letöltési linkek titkos része nem kerül bele.
+A program a letöltések lépéseit és hibáit a `%APPDATA%\BlokiMusic\naplo.txt` fájlba írja (legfeljebb 1 MB, az előző szakasz a `naplo-regi.txt`). A fájl a gépen marad, a program nem küldi el sehova. Jelszó, belépési kulcs és a letöltési linkek titkos része nem kerül bele. Megnyitás: **Beállítások → Napló megnyitása**, vagy egy hibánál a **Részletek** ablakából; ott az eredeti hibaüzenet is kimásolható.
 
 ## Kiadás és Windows-telepítő
 
@@ -192,4 +192,4 @@ Free code signing provided by [SignPath.io](https://about.signpath.io), certific
 
 Csak olyan tartalmat tölts le, amelyhez jogod van: saját anyagot, szabad licencűt, vagy amit a platform megenged. Egyes oldalak felhasználási feltételei tiltják a letöltést; ezért a felhasználó felel.
 
-Ha egy oldal hirtelen nem működik, a **Beállítások → Motor frissítése** gomb letölti a legújabb yt-dlp-t; az újraindítás után azt használja a program.
+Ha egy oldal hirtelen nem működik, a **Beállítások → Motor frissítése** gomb letölti a legújabb yt-dlp-t; az újraindítás (**Újraindítás most**) után azt használja a program.

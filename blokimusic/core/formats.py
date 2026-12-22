@@ -60,3 +60,22 @@ def preview(info: dict[str, Any], req: DownloadRequest) -> VideoPreview | None:
         h264 = True                                         # videopp.py converts it for the frame rate anyway
     return VideoPreview(picture_size(video), fps, codec, h264,
                         max((s for s in sizes if not req.max_height or s <= req.max_height), default=0), slower)
+
+
+_LONG = 'hosszú videónál ez sokáig tart.'
+
+
+def video_note(p: VideoPreview | None, req: DownloadRequest) -> str:
+    """What to tell on the download page before the download; '' when the file will be what the list says."""
+    if p is None:
+        return ''
+    size = f'{p.size}p-ben' if p.size else 'Ebben a videóban'
+    told = []
+    if p.h264 is False and req.video_format == 'mp4':
+        other = f' H.264-ben legfeljebb {p.h264_size}p.' if p.h264_size else ''
+        told.append(f'{size} csak {p.codec} van, ezt nem minden tévé és telefon játssza le.{other}')
+    if p.h264 is False and req.video_format == 'mov':
+        told.append(f'{size} csak {p.codec} van, a MOV-ba viszont H.264 kell: a program átkódolja, {_LONG}')
+    if p.slower_fps:
+        told.append(f'{size} csak {p.fps:.0f} fps van: a program átszámolja {req.max_fps}-ra, {_LONG}')
+    return ' '.join(told)

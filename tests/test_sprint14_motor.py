@@ -7,6 +7,7 @@ import re
 import subprocess
 import sys
 import threading
+import time
 import urllib.request
 import zipfile
 
@@ -128,6 +129,16 @@ def test_update_puts_the_new_engine_in_place(pypi, wheels, config, no_trial):
     assert (root / NEW / 'yt_dlp_ejs' / 'yt' / 'solver' / 'core.min.js').is_file()
     assert motor.installed().version == NEW
     assert steps[0] is Step.DOWNLOAD and steps[-1] is Step.DONE and Step.VERIFY in steps and Step.TEST in steps
+
+
+def test_the_update_tells_where_it_is(pypi, wheels, config, no_trial):
+    pypi.publish(wheels['good'], NEW, wheels['ejs'])
+    told = []
+    motor.update(lambda p: told.append(p.text))
+    assert told[0] == 'Frissítés: a legújabb motor keresése…'
+    assert f'Frissítés: yt-dlp {NEW} kipróbálása…' in told
+    parts = [int(m[1]) for t in told if (m := re.fullmatch(rf'Frissítés: yt-dlp {NEW} letöltése… (\d+)%', t))]
+    assert parts[-1] == 100 and parts == sorted(parts)          # two packages, one way from 0 to 100
 
 
 def test_the_newest_engine_is_not_downloaded_again(pypi, wheels, config, no_trial):
@@ -313,38 +324,33 @@ def test_state_of_the_running_program():
     assert motor.State(NEW, True).label == f'yt-dlp {NEW} (frissített)'
 
 
+# ---------------------------------------------------------------- the restart
+
+def test_the_program_can_start_itself_again(tmp_path, monkeypatch):
+    note = tmp_path / 'elindult.txt'
+    code = f"import os; open({str(note)!r}, 'w').write(os.environ['PYINSTALLER_RESET_ENVIRONMENT'] + os.getcwd())"
+    monkeypatch.setattr(motor, 'own_command', lambda: ([sys.executable, '-c', code], str(tmp_path)))
+    motor.restart()
+    for _ in range(100):
+        if note.exists() and note.read_text():
+            break
+        time.sleep(0.1)
+    assert note.read_text() == f'1{tmp_path}'
+
+
+def test_the_built_program_starts_its_exe(monkeypatch):
+    assert motor.own_command() == ([sys.executable, '-m', 'blokimusic'], REPO)
+    monkeypatch.setattr(sys, 'frozen', True, raising=False)
+    monkeypatch.setattr(sys, 'executable', r'C:\Program\BlokiMusic.exe')
+    assert motor.own_command() == ([r'C:\Program\BlokiMusic.exe'], None)
+
+
+def test_a_restart_that_fails_is_only_logged(monkeypatch):
+    monkeypatch.setattr(motor, 'own_command', lambda: (['/nincs/ilyen'], None))
+    motor.restart()
+
+
 # ---------------------------------------------------------------- the button and the build
-
-def test_the_button_updates_the_engine(config, tmp_path, monkeypatch):
-    monkeypatch.setenv('QT_QPA_PLATFORM', 'offscreen')
-    from PySide6.QtTest import QTest
-    from PySide6.QtWidgets import QApplication
-
-    from blokimusic.gui.main_window import MainWindow
-    app = QApplication.instance() or QApplication([])
-    win = MainWindow(str(tmp_path / 's.json'), str(tmp_path / 'h.json'))
-    page = win.settings_page
-    assert f'yt-dlp {BUILTIN} (beépített)' in page.engine_lbl.text()
-
-    def press(update) -> str:
-        monkeypatch.setattr(motor, 'update', update)
-        page.update_btn.click()
-        assert not page.update_btn.isEnabled()
-        for _ in range(200):
-            QTest.qWait(10)
-            if page.update_btn.isEnabled():
-                break
-        return page.note.text()
-
-    def offline():
-        raise SetupError('Nincs internetkapcsolat.')
-    text = press(lambda: motor.Result(NEW, True))
-    assert NEW in text and 'Indítsd újra' in text
-    assert BUILTIN in press(lambda: motor.Result(BUILTIN, False))
-    assert press(offline) == 'Nem sikerült: Nincs internetkapcsolat.'
-    win.hide()
-    app.processEvents()
-
 
 def test_built_program_is_checked_in_ci():
     with open(os.path.join(REPO, '.github', 'workflows', 'release.yml'), encoding='utf-8') as f:

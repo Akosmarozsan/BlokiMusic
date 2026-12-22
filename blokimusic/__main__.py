@@ -55,6 +55,18 @@ def self_test() -> int:
     return 0 if ok and engine_ok else 1
 
 
+EXIT_WAIT = 10      # s, for what still runs in the background when the window is closed
+
+
+def finish(code: int) -> int:
+    """Lets the background jobs end while the window they report to is still in memory: one that finds it
+    half taken apart crashes the program. One that hangs (a dead site) must not keep it alive either."""
+    from PySide6.QtCore import QThreadPool
+    if not QThreadPool.globalInstance().waitForDone(int(EXIT_WAIT * 1000)):
+        os._exit(code)
+    return code
+
+
 def set_windows_app_id() -> None:
     """Own taskbar identity, so the pinned icon groups with the running window."""
     if os.name == 'nt':
@@ -89,7 +101,10 @@ def main() -> int:
     win.show()
     QTimer.singleShot(0, win.first_start)
     QTimer.singleShot(1500, win.start_update_check)   # US-29: a moment after start, in the background
-    return app.exec()
+    code = app.exec()
+    if win.restart_wanted:                  # „Újraindítás most” after an update of the engine (US-42)
+        motor.restart()
+    return finish(code)
 
 
 if __name__ == '__main__':

@@ -18,7 +18,7 @@ class BlokiMusicError(Exception):
         self.detail = detail            # the raw, usually English text behind it
 
 
-UNKNOWN = 'Ismeretlen hiba történt, a letöltés nem sikerült. A pontos üzenet a naplóban van.'
+UNKNOWN = 'Ismeretlen hiba történt, a letöltés nem sikerült.'
 CONVERSION = 'Az átalakítás nem sikerült.'
 NO_FILE = 'A letöltés nem hozott létre fájlt.'
 _DISK_FULL = 'Betelt a lemez. Szabadíts fel helyet, vagy válassz másik mentési mappát.'
