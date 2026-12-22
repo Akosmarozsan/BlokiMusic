@@ -7,6 +7,8 @@ from PySide6.QtCore import QObject, QRunnable, Signal
 
 from ..core.engine import Engine
 from ..core.errors import BlokiMusicError, friendly_error
+from ..core.ffmpeg_setup import SetupError
+from ..core.log import log
 
 
 class JobSignals(QObject):
@@ -15,7 +17,7 @@ class JobSignals(QObject):
 
 
 class Job(QRunnable):
-    """Runs fn() in the thread pool; result -> done, BlokiMusicError/other -> failed (user text)."""
+    """Runs fn() in the thread pool; result -> done, errors -> failed (user text)."""
 
     def __init__(self, fn):
         super().__init__()
@@ -26,9 +28,10 @@ class Job(QRunnable):
     def run(self) -> None:
         try:
             res = self.fn()
-        except BlokiMusicError as e:
+        except (BlokiMusicError, SetupError) as e:
             self._emit(self.signals.failed, str(e))
         except Exception as e:  # pragma: no cover - defensive
+            log.exception('Váratlan hiba egy háttérmunkában')
             self._emit(self.signals.failed, friendly_error(e))
         else:
             self._emit(self.signals.done, res)

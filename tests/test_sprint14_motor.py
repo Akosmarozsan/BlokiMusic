@@ -1,0 +1,326 @@
+"""US-42: a newer yt-dlp from PyPI, without a new BlokiMusic; when it does not start, back to the built-in."""
+from __future__ import annotations
+
+import json
+import os
+import re
+import subprocess
+import sys
+import threading
+import zipfile
+
+import pytest
+from yt_dlp.version import __version__ as BUILTIN
+
+from blokimusic.core import motor
+from blokimusic.core.ffmpeg_setup import SetupError, Step
+from fake_pypi import FakePyPI, make_wheel
+
+REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+NEW = '2099.1.1'
+
+
+@pytest.fixture(scope='session')
+def wheels(tmp_path_factory):
+    d = tmp_path_factory.mktemp('wheels')
+    return {
+        'good': make_wheel(str(d / f'yt_dlp-{NEW}-py3-none-any.whl'), 'yt_dlp', NEW),
+        'broken': make_wheel(str(d / 'yt_dlp-2099.2.2-py3-none-any.whl'), 'yt_dlp', '2099.2.2',
+                             {'YoutubeDL.py': 'import egy_modul_ami_nincs\n'}),
+        'ejs': make_wheel(str(d / 'yt_dlp_ejs-0.9.0-py3-none-any.whl'), 'yt_dlp_ejs', '0.9.0'),
+    }
+
+
+@pytest.fixture
+def config(tmp_path, monkeypatch):
+    base = tmp_path / 'beallitasok'
+    base.mkdir()
+    monkeypatch.setenv('XDG_CONFIG_HOME', str(base))
+    monkeypatch.setenv('APPDATA', str(base))
+    return base / 'BlokiMusic'
+
+
+@pytest.fixture
+def pypi(tmp_path, monkeypatch):
+    p = FakePyPI(str(tmp_path))
+    monkeypatch.setattr(motor, 'PYPI', f'{p.url}/pypi')
+    monkeypatch.setattr(motor, 'FILES', f'{p.url}/files/')
+    yield p
+    p.close()
+
+
+@pytest.fixture
+def no_trial(monkeypatch):
+    """Leaves out the slow trial run in a process of its own (tested separately)."""
+    monkeypatch.setattr(motor, 'try_out', lambda folder: None)
+
+
+# ---------------------------------------------------------------- version numbers
+
+@pytest.mark.parametrize('newer, older', [
+    ('2026.12.30', '2026.12.12'), ('2027.01.05', '2026.12.30'), ('2026.12.12.1', '2026.12.12'),
+    ('2026.12.2', '2026.11.30'), (NEW, BUILTIN)])
+def test_newer_version(newer, older):
+    assert motor.version_key(newer) > motor.version_key(older)
+
+
+def test_pypi_drops_the_zeros():
+    assert motor.version_key('2026.02.05') == motor.version_key('2026.2.5')
+
+
+def test_odd_version_is_never_newer():
+    assert motor.version_key('2099.1.1.dev0') == motor.version_key('') == motor.version_key(None) == ()
+
+
+def test_builtin_version_is_read_without_starting_the_engine():
+    code = ('import sys; from blokimusic.core import motor; print(motor.builtin_version()); '
+            'print("yt_dlp" in sys.modules)')
+    out = subprocess.run([sys.executable, '-c', code], cwd=REPO, capture_output=True, text=True, timeout=60)
+    assert out.stdout.split() == [BUILTIN, 'False'], out.stderr
+
+
+# ---------------------------------------------------------------- what PyPI offers
+
+def test_latest_is_the_wheel_with_its_checksum_and_the_matching_scripts(pypi, wheels):
+    pypi.publish(wheels['good'], NEW, wheels['ejs'])
+    engine, ejs = motor.latest()
+    assert (engine.version, ejs.version) == (NEW, '0.9.0')
+    assert engine.url.endswith('.whl') and ejs.url.endswith('.whl') and len(engine.sha256) == 64
+
+
+def test_python_version_asked_by_the_engine():
+    assert motor.runs_here('>=3.11', (3, 12)) and motor.runs_here('', (3, 12)) and motor.runs_here(None, (3, 12))
+    assert not motor.runs_here('>=3.13', (3, 12))
+    assert motor.runs_here('>=3.10,!=3.11.*', (3, 12)) and not motor.runs_here('>=3.10,<3.12', (3, 12))
+
+
+def test_engine_for_a_newer_python_is_refused(pypi, wheels, config, no_trial):
+    pypi.publish(wheels['good'], NEW, wheels['ejs'], python='>=3.99')
+    with pytest.raises(SetupError, match='új BlokiMusic'):
+        motor.update()
+    assert motor.installed() is None
+
+
+@pytest.mark.parametrize('change', [
+    lambda f: f.update(url='https://example.com/yt_dlp-2099.1.1-py3-none-any.whl'),
+    lambda f: f.update(yanked=True),
+    lambda f: f.update(digests={}),
+    lambda f: f.update(size=10 ** 9),
+])
+def test_suspicious_answers_are_refused(pypi, wheels, config, no_trial, change):
+    change(pypi.publish(wheels['good'], NEW, wheels['ejs'])['urls'][1])
+    with pytest.raises(SetupError):
+        motor.update()
+    assert not (config / 'motor').exists() or os.listdir(config / 'motor') == []
+
+
+# ---------------------------------------------------------------- the update
+
+def test_update_puts_the_new_engine_in_place(pypi, wheels, config, no_trial):
+    pypi.publish(wheels['good'], NEW, wheels['ejs'])
+    steps = []
+    res = motor.update(lambda p: steps.append(p.step))
+    assert (res.version, res.changed) == (NEW, True)
+    root = config / 'motor'
+    assert sorted(os.listdir(root)) == [NEW, 'motor.json']
+    assert (root / NEW / 'yt_dlp' / 'YoutubeDL.py').is_file()
+    assert (root / NEW / 'yt_dlp_ejs' / 'yt' / 'solver' / 'core.min.js').is_file()
+    assert motor.installed().version == NEW
+    assert steps[0] is Step.DOWNLOAD and steps[-1] is Step.DONE and Step.VERIFY in steps and Step.TEST in steps
+
+
+def test_the_newest_engine_is_not_downloaded_again(pypi, wheels, config, no_trial):
+    pypi.publish(wheels['good'], BUILTIN, wheels['ejs'])
+    res = motor.update()
+    assert (res.version, res.changed) == (BUILTIN, False)
+    assert not any(p.startswith('/files/') for p in pypi.asked) and motor.installed() is None
+
+
+def test_pressing_the_button_again_before_a_restart(pypi, wheels, config, no_trial):
+    pypi.publish(wheels['good'], NEW, wheels['ejs'])
+    motor.update()
+    pypi.asked.clear()
+    assert motor.update().changed is True               # still waits for a restart
+    assert not any(p.startswith('/files/') for p in pypi.asked)
+
+
+def test_wrong_checksum_is_never_used(pypi, wheels, config, no_trial):
+    pypi.publish(wheels['good'], NEW, wheels['ejs'])['urls'][1]['digests']['sha256'] = 'a' * 64
+    with pytest.raises(SetupError, match='ellenőrzőösszeg'):
+        motor.update()
+    assert os.listdir(config / 'motor') == [] and motor.installed() is None
+
+
+def test_files_outside_the_packages_are_refused(pypi, wheels, config, no_trial, tmp_path):
+    bad = make_wheel(str(tmp_path / 'yt_dlp-2099.3.3-py3-none-any.whl'), 'yt_dlp', '2099.3.3',
+                     extra={'../../kint.py': 'x', 'yt_dlp/../../kint.py': 'x', 'mas.py': 'x', 'C:/kint.py': 'x'})
+    pypi.publish(bad, '2099.3.3', wheels['ejs'])
+    with pytest.raises(SetupError, match='Gyanús'):
+        motor.update()
+    assert os.listdir(config / 'motor') == [] and not list(tmp_path.rglob('kint.py'))
+
+
+def test_damaged_wheel(pypi, wheels, config, no_trial, tmp_path):
+    p = tmp_path / 'yt_dlp-2099.4.4-py3-none-any.whl'
+    p.write_bytes(b'PK nem zip')
+    pypi.publish(str(p), '2099.4.4', wheels['ejs'])
+    with pytest.raises(SetupError, match='sérült'):
+        motor.update()
+    assert os.listdir(config / 'motor') == []
+
+
+def test_no_internet(config, monkeypatch, no_trial):
+    monkeypatch.setattr(motor, 'PYPI', 'http://127.0.0.1:9/pypi')
+    with pytest.raises(SetupError, match='internetkapcsolat') as e:
+        motor.update()
+    assert 'GitHub' not in str(e.value) and 'FFmpeg' not in str(e.value)
+
+
+def test_update_can_be_stopped(pypi, wheels, config, no_trial):
+    pypi.publish(wheels['good'], NEW, wheels['ejs'])
+    stop = threading.Event()
+    stop.set()
+    with pytest.raises(SetupError, match='megszakítottad'):
+        motor.update(cancel=stop)
+    assert motor.installed() is None and os.listdir(config / 'motor') == []
+
+
+def test_an_older_update_is_cleaned_up(pypi, wheels, config, no_trial):
+    old = config / 'motor' / '2098.1.1' / 'yt_dlp'
+    old.mkdir(parents=True)
+    (config / 'motor' / 'motor.json').write_text(json.dumps({'version': '2098.1.1'}))
+    pypi.publish(wheels['good'], NEW, wheels['ejs'])
+    motor.update()
+    assert sorted(os.listdir(config / 'motor')) == [NEW, 'motor.json']
+
+
+# ---------------------------------------------------------------- the trial run
+
+def test_a_good_engine_passes_the_trial(pypi, wheels, config):
+    pypi.publish(wheels['good'], NEW, wheels['ejs'])
+    assert motor.update().changed is True
+    assert motor.installed().version == NEW
+
+
+def test_an_engine_that_does_not_start_is_not_kept(pypi, wheels, config):
+    pypi.publish(wheels['broken'], '2099.2.2', wheels['ejs'])
+    with pytest.raises(SetupError, match='nem működik') as e:
+        motor.update()
+    assert 'megmarad' in str(e.value)
+    assert motor.installed() is None and os.listdir(config / 'motor') == []
+
+
+def test_trial_finds_a_missing_part(wheels, tmp_path):
+    """An engine that starts, but lacks what this program builds on."""
+    folder = tmp_path / 'motor'
+    for name in ('good', 'ejs'):
+        with zipfile.ZipFile(wheels[name]) as z:
+            z.extractall(folder)
+    motor.try_out(str(folder))
+    path = folder / 'yt_dlp' / 'downloader' / 'fragment.py'
+    path.write_text(path.read_text(encoding='utf-8').replace('_write_ytdl_file', '_irj_ytdl_fajlt'), encoding='utf-8')
+    with pytest.raises(SetupError, match='nem működik'):
+        motor.try_out(str(folder))
+
+
+# ---------------------------------------------------------------- starting with it
+
+def _install(config, wheels, engine: str, version: str) -> None:
+    folder = config / 'motor' / version
+    for name in (engine, 'ejs'):
+        with zipfile.ZipFile(wheels[name]) as z:
+            z.extractall(folder)
+    (config / 'motor' / 'motor.json').write_text(json.dumps({'version': version}))
+
+
+def _self_test(tmp_path) -> str:
+    p = subprocess.run([sys.executable, '-m', 'blokimusic', '--self-test'], cwd=REPO, capture_output=True,
+                       text=True, encoding='utf-8', timeout=120,
+                       env=os.environ | {'QT_QPA_PLATFORM': 'offscreen', 'PYTHONIOENCODING': 'utf-8'})
+    assert p.returncode == 0, p.stdout + p.stderr
+    return p.stdout
+
+
+def test_program_starts_with_the_new_engine(config, wheels, tmp_path):
+    _install(config, wheels, 'good', NEW)
+    line = _self_test(tmp_path)
+    assert f'yt-dlp {NEW}' in line and 'motor frissített' in line and 'engine impersonate' in line
+
+
+def test_program_starts_with_the_builtin_engine_when_the_new_one_fails(config, wheels, tmp_path):
+    _install(config, wheels, 'broken', '2099.2.2')
+    line = _self_test(tmp_path)
+    assert f'yt-dlp {BUILTIN}' in line and 'motor beépített' in line
+    assert re.search(r'2099\.2\.2.* nem indult el', line)
+    assert not (config / 'motor' / '2099.2.2').exists()
+    line = _self_test(tmp_path)                            # told once
+    assert 'nem indult el' not in line and 'motor beépített' in line
+
+
+def test_the_builtin_engine_wins_when_it_is_newer(config, wheels, tmp_path):
+    """After a new BlokiMusic the older download is not needed any more."""
+    _install(config, wheels, 'good', '2020.1.1')
+    line = _self_test(tmp_path)
+    assert f'yt-dlp {BUILTIN}' in line and 'nem indult el' not in line
+    assert not (config / 'motor' / '2020.1.1').exists()
+
+
+@pytest.mark.parametrize('text', ['', 'nem json', '[]', '{"version": "../../masik"}', '{"version": 5}'])
+def test_damaged_note_about_the_engine(config, text):
+    (config / 'motor').mkdir(parents=True)
+    (config / 'motor' / 'motor.json').write_text(text)
+    assert motor.installed() is None
+
+
+def test_state_of_the_running_program():
+    s = motor.state()
+    assert (s.version, s.updated, s.problem) == (BUILTIN, False, '')
+    assert s.label == f'yt-dlp {BUILTIN} (beépített)'
+    assert motor.State(NEW, True).label == f'yt-dlp {NEW} (frissített)'
+
+
+# ---------------------------------------------------------------- the button and the build
+
+def test_the_button_updates_the_engine(config, tmp_path, monkeypatch):
+    monkeypatch.setenv('QT_QPA_PLATFORM', 'offscreen')
+    from PySide6.QtTest import QTest
+    from PySide6.QtWidgets import QApplication
+
+    from blokimusic.gui.main_window import MainWindow
+    app = QApplication.instance() or QApplication([])
+    win = MainWindow(str(tmp_path / 's.json'), str(tmp_path / 'h.json'))
+    page = win.settings_page
+    assert f'yt-dlp {BUILTIN} (beépített)' in page.engine_lbl.text()
+
+    def press(update) -> str:
+        monkeypatch.setattr(motor, 'update', update)
+        page.update_btn.click()
+        assert not page.update_btn.isEnabled()
+        for _ in range(200):
+            QTest.qWait(10)
+            if page.update_btn.isEnabled():
+                break
+        return page.note.text()
+
+    def offline():
+        raise SetupError('Nincs internetkapcsolat.')
+    text = press(lambda: motor.Result(NEW, True))
+    assert NEW in text and 'Indítsd újra' in text
+    assert BUILTIN in press(lambda: motor.Result(BUILTIN, False))
+    assert press(offline) == 'Nem sikerült: Nincs internetkapcsolat.'
+    win.hide()
+    app.processEvents()
+
+
+def test_built_program_is_checked_in_ci():
+    with open(os.path.join(REPO, '.github', 'workflows', 'release.yml'), encoding='utf-8') as f:
+        flow = f.read()
+    assert r'python packaging\test_motor.py dist\BlokiMusic\BlokiMusic.exe' in flow
+    assert 'tests/test_sprint14_motor.py' in flow
+
+
+def test_the_ci_check_itself_works():
+    p = subprocess.run([sys.executable, 'packaging/test_motor.py', sys.executable, '-m', 'blokimusic'], cwd=REPO,
+                       capture_output=True, text=True, encoding='utf-8', timeout=240,
+                       env=os.environ | {'QT_QPA_PLATFORM': 'offscreen', 'PYTHONIOENCODING': 'utf-8'})
+    assert p.returncode == 0, p.stdout + p.stderr

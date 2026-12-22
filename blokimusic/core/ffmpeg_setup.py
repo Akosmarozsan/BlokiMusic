@@ -135,9 +135,9 @@ def _open(url: str, timeout: int):
                          'Próbáld újra később, vagy telepítsd kézzel.') from e
 
 
-def fetch_text(url: str, timeout: int = 20) -> str:
+def fetch_text(url: str, timeout: int = 20, limit: int = 1024 * 1024) -> str:
     with _open(url, timeout) as r:
-        return r.read(1024 * 1024).decode('utf-8', 'replace')
+        return r.read(limit).decode('utf-8', 'replace')
 
 
 def download(url: str, dest: str, on_progress: ProgressCb | None = None,

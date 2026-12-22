@@ -13,8 +13,8 @@ from ..core.engine import Engine
 from ..core.models import Status
 from ..core.queue import DownloadQueue, Task
 from ..core.settings import History, Settings
-from ..core import links
-from ..core.system import find_ffmpeg, has_ffprobe, update_ytdlp, ytdlp_version
+from ..core import links, motor
+from ..core.system import find_ffmpeg, has_ffprobe, ytdlp_version
 from ..core.updates import check_due, check_for_update, fetch_latest
 from .pages import DownloadPage, HistoryPage, QueuePage, SettingsPage, describe_format, site_name
 from .icons import ICON_SIZE, app_icon, nav_icon
@@ -269,7 +269,8 @@ class MainWindow(QMainWindow):
         ff = 'rendben' if self.engine.ffmpeg_dir else 'hiányzik'
         self.engine_info.setText(f'yt-dlp {ytdlp_version()}\nFFmpeg: {ff}')
         self.settings_page.set_engine_text(
-            f'yt-dlp {ytdlp_version()} · FFmpeg ' + ('megtalálva' if self.engine.ffmpeg_dir else 'nem található'))
+            f'{motor.state().label} · FFmpeg ' + ('megtalálva' if self.engine.ffmpeg_dir else 'nem található')
+            + (f'\n{motor.state().problem}' if motor.state().problem else ''))
 
     def _enqueue(self, req, title: str) -> Task:
         task = self.queue.add(req, title, self.download_page.chosen_count(req))
@@ -308,17 +309,21 @@ class MainWindow(QMainWindow):
     def _update_engine(self) -> None:
         self.settings_page.update_btn.setEnabled(False)
         self.settings_page.set_engine_text('Frissítés folyamatban…')
-        job = Job(update_ytdlp)
+        job = Job(motor.update)
         job.signals.done.connect(self._engine_updated)
-        job.signals.failed.connect(lambda msg: self._engine_updated((False, msg)))
+        job.signals.failed.connect(lambda msg: self._engine_answer(f'Nem sikerült: {msg}'))
         self._jobs.append(job)
         self.pool.start(job)
 
-    def _engine_updated(self, result) -> None:
-        ok, msg = result
+    def _engine_updated(self, result: motor.Result) -> None:
+        self._engine_answer(f'A letöltőmotor frissült (yt-dlp {result.version}). Indítsd újra a BlokiMusicot, hogy '
+                            'ezt használja.' if result.changed else
+                            f'Már a legújabb letöltőmotor fut (yt-dlp {result.version}).')
+
+    def _engine_answer(self, text: str) -> None:
         self.settings_page.update_btn.setEnabled(True)
         self._refresh_engine_info()
-        self.settings_page.note.setText(('Frissítve. Indítsd újra a programot.\n' if ok else 'Nem sikerült: ') + msg)
+        self.settings_page.note.setText(text)
 
     def closeEvent(self, event) -> None:
         if self.queue_page.active_count():

@@ -10,6 +10,9 @@ def self_test() -> int:
     os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
     import tempfile
 
+    from .core import motor
+    engine = motor.activate()           # before anything imports yt_dlp
+
     import mutagen
     import PIL
     import yt_dlp
@@ -39,7 +42,8 @@ def self_test() -> int:
             f'settings {config_dir()} | output {settings.output_dir} | theme {settings.theme} | '
             f'history {len(history.items)} | '
             f'engine impersonate {feats["impersonate"]} ejs {"OK" if feats["ejs"] else "HIBA"} '
-            f'{"OK" if engine_ok else "HIBA"} | js deno {feats["deno"] or "nincs"}')
+            f'{"OK" if engine_ok else "HIBA"} | motor {"frissített" if engine.updated else "beépített"}'
+            f'{" (" + engine.problem + ")" if engine.problem else ""} | js deno {feats["deno"] or "nincs"}')
     # a windowed .exe has no console (sys.stdout is None), so CI can ask for a file instead
     out = os.environ.get('BLOKIMUSIC_SELFTEST_OUT')
     if out:
@@ -64,15 +68,19 @@ def set_windows_app_id() -> None:
 def main() -> int:
     if '--self-test' in sys.argv:
         return self_test()
+    if '--motor-proba' in sys.argv:         # a new engine tried out by the running program (US-42)
+        from .core import trial
+        return trial.run(*sys.argv[sys.argv.index('--motor-proba') + 1:][:2])
+    from .core import log, motor
+    log.start()
+    motor.activate()                        # before anything imports yt_dlp
+    log.log_versions()
     from PySide6.QtCore import QTimer
     from PySide6.QtWidgets import QApplication
 
-    from .core import log
     from .gui.icons import app_icon
     from .gui.main_window import MainWindow
 
-    log.start()
-    log.log_versions()
     set_windows_app_id()
     app = QApplication(sys.argv)
     app.setApplicationName('BlokiMusic')
