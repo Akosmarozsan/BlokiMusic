@@ -9,18 +9,24 @@ import pytest
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 pytest.importorskip('PySide6')
 from PIL import Image  # noqa: E402
-from PySide6.QtCore import Qt  # noqa: E402
-from PySide6.QtWidgets import QApplication  # noqa: E402
+from PySide6.QtCore import QPoint, QPointF, QRect, Qt  # noqa: E402
+from PySide6.QtGui import QFont, QFontMetrics  # noqa: E402
+from PySide6.QtTest import QTest  # noqa: E402
+from PySide6.QtWidgets import QApplication, QScrollArea  # noqa: E402
 
 from conftest import FF  # noqa: E402
+from test_sprint8_blokimusic import contrast  # noqa: E402
 from blokimusic.core.info import parse_info  # noqa: E402
 from blokimusic.core.models import AudioSource, DownloadRequest, Mode, Status  # noqa: E402
 from blokimusic.core.queue import Task  # noqa: E402
 from blokimusic.core.settings import Settings  # noqa: E402
 from blokimusic.core.tagger import read_tags  # noqa: E402
+from blokimusic.gui import icons  # noqa: E402
 from blokimusic.gui.main_window import MainWindow  # noqa: E402
+from blokimusic.gui.theme import palette  # noqa: E402
 
 URL = 'https://www.youtube.com/watch?v=K4DyBUG242c'
+CHEVRON = '#7f8c99'                # assets/chevron-*.svg
 SONG = {'title': 'Cartoon, Jéja - On & On (feat. Daniel Levi) | Electronic Pop | NCS - Copyright Free Music',
         'uploader': 'NoCopyrightSounds', 'upload_date': '20150709', 'duration': 208, 'extractor_key': 'Youtube',
         'webpage_url': URL,
@@ -387,3 +393,94 @@ def test_the_message_is_in_the_middle_of_the_table(win, history):
     area, text = history.table.viewport(), history.empty
     middle = text.mapTo(area, text.rect().center())
     assert abs(middle.x() - area.width() / 2) < 3 and abs(middle.y() - area.height() / 2) < 3
+
+
+# ---- US-50: the settings, and the controls of every page -------------------------------------------------
+def wheel(win, area, control) -> int:
+    """Turns the wheel over a control, the way the system tells the window; how far the page moved."""
+    area.ensureWidgetVisible(control)
+    QApplication.processEvents()
+    bar = area.verticalScrollBar()
+    before = bar.value()
+    QTest.wheelEvent(win.windowHandle(), QPointF(control.mapTo(win, control.rect().center())),
+                     QPoint(0, 120 if before == bar.maximum() else -120))
+    QApplication.processEvents()
+    return abs(bar.value() - before)
+
+
+def test_the_wheel_scrolls_the_page_not_the_numbers(win):
+    win.resize(1100, 560)
+    s, p = win.settings_page, win.download_page
+    for page, controls in ((3, (s.retries, s.retries.lineEdit(), s.fragments, s.parallel, s.list_parallel, s.theme,
+                                s.cookies)),
+                           (0, (p.aformat, p.bitrate))):
+        win.go(page)
+        QApplication.processEvents()
+        area = win.stack.currentWidget().findChild(QScrollArea)
+        for control in controls:
+            control.setFocus()
+            state = control.property('value'), control.property('currentIndex'), control.property('text')
+            assert wheel(win, area, control) > 0, 'the page did not move'
+            assert (control.property('value'), control.property('currentIndex'), control.property('text')) == state
+
+
+def test_the_numbers_can_still_be_changed(win):
+    s = win.settings_page
+    s.retries.setValue(10)
+    s.retries.stepUp()
+    assert s.retries.value() == 11
+
+
+def test_the_chosen_segment_fits(win):
+    p = win.download_page
+    p.video_btn.setChecked(True)
+    win.go(0)
+    for b in (*p.subs_btns.values(), p.video_btn, p.audio_btn):
+        b.setChecked(True)
+        QApplication.processEvents()
+        bold = QFont(b.font())
+        bold.setWeight(QFont.Bold)                                     # how the theme writes the chosen one
+        room = b.width() - 2 * (14 if b.objectName() == 'segSmall' else 22)
+        assert QFontMetrics(bold).horizontalAdvance(b.text()) <= room, b.text()
+
+
+@pytest.mark.parametrize('theme', ['dark', 'light', 'oled'])
+def test_arrows_and_scrollbars_have_the_colours_of_the_theme(win, theme):
+    win.set_theme(theme)
+    win.resize(1100, 560)
+    win.go(3)
+    QApplication.processEvents()
+    s, c = win.settings_page, palette(theme)
+
+    def colours(widget, rect=None):
+        img = widget.grab(rect or widget.rect()).toImage()
+        return {img.pixelColor(x, y).name() for x in range(img.width()) for y in range(img.height())}
+    bar = s.findChild(QScrollArea).verticalScrollBar()
+    assert bar.width() == 14 and c['field_border'].lower() in colours(bar)
+    for control in (s.retries, s.theme):
+        w, h = control.width(), control.height()
+        halves = [QRect(w - 28, 4, 22, h // 2 - 4), QRect(w - 28, h // 2, 22, h // 2 - 4)]
+        for part in halves if control is s.retries else [QRect(w - 30, 8, 24, h - 16)]:
+            assert CHEVRON in colours(control, part), part              # an arrow is drawn there
+    for ground in (c['field'], c['panel']):
+        assert contrast(CHEVRON, ground) >= 3
+
+
+@pytest.mark.parametrize('theme', ['dark', 'light'])
+def test_the_scrollbar_of_a_table_has_the_ground_of_the_table(win, theme):
+    win.set_theme(theme)
+    for i in range(30):
+        win.queue_page.update_task(music(title=f'{i}. dal', status=Status.QUEUED))
+    win.go(1)
+    QApplication.processEvents()
+    table = win.queue_page.table
+    bar, img = table.verticalScrollBar(), table.grab().toImage()
+    at = bar.mapTo(table, QPoint(0, bar.height() - 30))
+    assert img.pixelColor(at.x() + 1, at.y()).name() == palette(theme)['panel'].lower()       # beside the handle
+    assert img.pixelColor(at.x() + 7, at.y()).name() == palette(theme)['field_border'].lower()
+
+
+def test_the_build_check_looks_at_the_arrows(monkeypatch):
+    assert icons.images_ok()
+    monkeypatch.setattr('blokimusic.gui.icons.asset_path', lambda name: 'nincs/' + name)
+    assert not icons.images_ok()

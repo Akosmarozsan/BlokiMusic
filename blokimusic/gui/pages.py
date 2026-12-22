@@ -26,7 +26,7 @@ from .queue_page import QueuePage  # noqa: F401  (the main window takes it from 
 from .tag_fields import TagFields
 from .theme import THEMES
 from .track_picker import TrackPicker
-from .widgets import field, label, open_folder
+from .widgets import SegmentButton, field, guard_from_wheel, label, open_folder
 from .workers import Job, analyze
 
 SITE_NAMES = {'Youtube': 'YouTube', 'YoutubeTab': 'YouTube', 'Soundcloud': 'SoundCloud', 'Vimeo': 'Vimeo',
@@ -96,6 +96,7 @@ def page_scroll(inner: QWidget) -> QScrollArea:
     sa.setWidgetResizable(True)
     sa.setFrameShape(QFrame.NoFrame)
     sa.setWidget(inner)
+    guard_from_wheel(inner)
     return sa
 
 
@@ -189,12 +190,10 @@ class DownloadPage(QWidget):
         sl = QHBoxLayout(seg)
         sl.setContentsMargins(4, 4, 4, 4)
         sl.setSpacing(4)
-        self.video_btn = QPushButton('Videó')
-        self.audio_btn = QPushButton('Csak hang (zene)')
+        self.video_btn = SegmentButton('Videó', 'seg')
+        self.audio_btn = SegmentButton('Csak hang (zene)', 'seg')
         self.mode_group = QButtonGroup(self)
         for b in (self.video_btn, self.audio_btn):
-            b.setObjectName('seg')
-            b.setCheckable(True)
             self.mode_group.addButton(b)
             sl.addWidget(b)
         self.video_btn.toggled.connect(self._mode_changed)
@@ -292,9 +291,7 @@ class DownloadPage(QWidget):
         self.subs_group = QButtonGroup(self)
         self.subs_btns: dict[str, QPushButton] = {}
         for text, key in SUB_MODES:
-            b = QPushButton(text)
-            b.setObjectName('segSmall')
-            b.setCheckable(True)
+            b = SegmentButton(text, 'segSmall')
             b.setProperty('subMode', key)
             self.subs_group.addButton(b)
             self.subs_btns[key] = b

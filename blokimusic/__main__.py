@@ -19,14 +19,14 @@ def self_test() -> int:
     from . import __version__
     from .core.settings import History, Settings, config_dir
     from .core.system import engine_features
-    from .gui.icons import app_icon
+    from .gui.icons import images_ok
     from .gui.main_window import MainWindow
 
     app = QApplication.instance() or QApplication(sys.argv)
     app.setApplicationName('BlokiMusic')
     tmp = tempfile.mkdtemp()
     win = MainWindow(os.path.join(tmp, 's.json'), os.path.join(tmp, 'h.json'))
-    ok = not app_icon().isNull() and win.stack.count() == 4
+    ok = images_ok() and win.stack.count() == 4
     # US-41: the engine must be complete in the .exe too (Bandcamp needs curl_cffi, YouTube yt-dlp-ejs)
     feats = engine_features()
     # ...and the installed program carries deno, the JavaScript runtime YouTube needs (US-41)

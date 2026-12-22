@@ -3,9 +3,9 @@ from __future__ import annotations
 
 import os
 
-from PySide6.QtCore import Qt, QUrl
-from PySide6.QtGui import QDesktopServices
-from PySide6.QtWidgets import QLabel, QVBoxLayout, QWidget
+from PySide6.QtCore import QEvent, QObject, QSize, Qt, QUrl
+from PySide6.QtGui import QDesktopServices, QFont, QFontMetrics
+from PySide6.QtWidgets import QComboBox, QLabel, QPushButton, QSpinBox, QVBoxLayout, QWidget
 
 
 def label(text: str, name: str = '', wrap: bool = False) -> QLabel:
@@ -50,6 +50,39 @@ class Elided(QLabel):
 
     def _fit(self) -> None:
         super().setText(self.fontMetrics().elidedText(self._full, Qt.ElideRight, self.width()))
+
+
+class SegmentButton(QPushButton):
+    """One choice of a segment control: wide enough for the bold letters it gets when it is chosen."""
+
+    def __init__(self, text: str, name: str):
+        super().__init__(text)
+        self.setObjectName(name)
+        self.setCheckable(True)
+
+    def sizeHint(self) -> QSize:
+        bold = QFont(self.font())
+        bold.setWeight(QFont.Bold)
+        more = QFontMetrics(bold).horizontalAdvance(self.text()) - self.fontMetrics().horizontalAdvance(self.text())
+        return super().sizeHint() + QSize(max(0, more), 0)
+
+    minimumSizeHint = sizeHint
+
+
+class _WheelGuard(QObject):
+    """The wheel over a list or a number moves the page; it does not change the value on the way."""
+
+    def eventFilter(self, _control, event) -> bool:
+        if event.type() != QEvent.Wheel:
+            return False
+        event.ignore()                       # goes on to the page behind
+        return True
+
+
+def guard_from_wheel(page: QWidget) -> None:
+    guard = _WheelGuard(page)
+    for control in page.findChildren(QComboBox) + page.findChildren(QSpinBox):
+        control.installEventFilter(guard)
 
 
 def open_folder(path: str) -> None:
