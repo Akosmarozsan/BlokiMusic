@@ -177,6 +177,37 @@ def test_no_internet(config, monkeypatch, no_trial):
     assert 'GitHub' not in str(e.value) and 'FFmpeg' not in str(e.value)
 
 
+@pytest.mark.parametrize('half', [False, True], ids=['no-answer', 'half-answer'])
+@pytest.mark.parametrize('path', ['/pypi/yt-dlp/json', '/files/'], ids=['page', 'file'])
+def test_one_lost_connection_does_not_stop_the_update(pypi, wheels, config, no_trial, path, half):
+    """It happened on GitHub: PyPI's file server did not answer once, and was fine a moment later."""
+    pypi.publish(wheels['good'], NEW, wheels['ejs'])
+    path = path if path in pypi.pages else next(p for p in pypi.files if 'ejs' not in p)
+    pypi.faults, pypi.half = {path: 1}, half
+    assert motor.update().changed is True and motor.installed().version == NEW
+    assert pypi.asked.count(path) == 2
+
+
+@pytest.mark.parametrize('half', [False, True], ids=['no-answer', 'half-answer'])
+@pytest.mark.parametrize('path', ['/pypi/yt-dlp/json', '/files/'], ids=['page', 'file'])
+def test_a_bad_connection_is_told(pypi, wheels, config, no_trial, path, half):
+    pypi.publish(wheels['good'], NEW, wheels['ejs'])
+    path = path if path in pypi.pages else next(p for p in pypi.files if 'ejs' not in p)
+    pypi.faults, pypi.half = {path: 9}, half
+    with pytest.raises(SetupError, match='Próbáld újra') as e:
+        motor.update()
+    assert pypi.asked.count(path) == 2 and 'GitHub' not in str(e.value)
+    assert motor.installed() is None and (not (config / 'motor').exists() or os.listdir(config / 'motor') == [])
+
+
+def test_an_answer_of_the_server_is_not_asked_twice(pypi, wheels, config, no_trial):
+    pypi.publish(wheels['good'], NEW, wheels['ejs'])
+    del pypi.pages['/pypi/yt-dlp/json']
+    with pytest.raises(SetupError, match='404'):
+        motor.update()
+    assert pypi.asked == ['/pypi/yt-dlp/json']
+
+
 def test_update_can_be_stopped(pypi, wheels, config, no_trial):
     pypi.publish(wheels['good'], NEW, wheels['ejs'])
     stop = threading.Event()

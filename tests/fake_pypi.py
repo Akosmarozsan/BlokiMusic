@@ -41,10 +41,12 @@ def make_wheel(path: str, package: str, version: str, replace: dict[str, str] | 
 
 
 class FakePyPI:
-    """`pages`: path -> JSON of PyPI's API, `files`: path -> file on the disk."""
+    """`pages`: path -> JSON of PyPI's API, `files`: path -> file on the disk, `faults`: path -> how many requests
+    end with a lost connection first; `half`: after half of the answer."""
 
     def __init__(self, folder: str):
         self.folder, self.pages, self.files, self.asked = folder, {}, {}, []
+        self.faults, self.half = {}, False
         outer = self
 
         class Handler(http.server.BaseHTTPRequestHandler):
@@ -61,10 +63,16 @@ class FakePyPI:
                 else:
                     self.send_error(404)
                     return
+                fault = outer.faults.get(self.path, 0)
+                if fault:
+                    outer.faults[self.path] = fault - 1
+                    if not outer.half:
+                        self.close_connection = True
+                        return
                 self.send_response(200)
                 self.send_header('Content-Length', str(len(body)))
                 self.end_headers()
-                self.wfile.write(body)
+                self.wfile.write(body[:len(body) // 2] if fault else body)
 
         self.httpd = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Handler)
         threading.Thread(target=self.httpd.serve_forever, daemon=True).start()

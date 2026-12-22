@@ -33,8 +33,10 @@ import urllib.error
 import zipfile
 from dataclasses import dataclass
 from importlib.machinery import PathFinder
+from typing import Callable, TypeVar
 
-from .ffmpeg_setup import ProgressCb, SetupError, SetupProgress, Step, download, fetch_text, sha256_file
+from .ffmpeg_setup import (
+    ConnectionLost, ProgressCb, SetupError, SetupProgress, Step, download, fetch_text, sha256_file)
 from .log import log
 from .settings import _atomic_write, config_dir
 
@@ -47,6 +49,7 @@ MAX_UNPACKED = 200 * 1024 * 1024
 MAX_PAGE = 20 * 1024 * 1024                 # PyPI lists every old version too (about 1.3 MB for yt-dlp)
 TRIAL_TIMEOUT = 180                         # s; a slow disk and a virus scanner reading 1900 new files
 
+T = TypeVar('T')
 _VERSION = re.compile(r'\d{1,6}(\.\d{1,6}){1,5}')
 
 
@@ -222,10 +225,19 @@ def _offline(e: SetupError) -> SetupError:
     return e
 
 
+def _twice(get: Callable[[], T]) -> T:
+    """One more try after a lost connection: that often helps, and the user need not press the button again."""
+    try:
+        return get()
+    except ConnectionLost as e:
+        log.warning('Megszakadt a kapcsolat a PyPI-val, még egy próba: %s', e.__cause__ or e)
+        return get()
+
+
 def _page(project: str, version: str = '') -> dict:
     url = f'{PYPI}/{project}/{version}/json' if version else f'{PYPI}/{project}/json'
     try:
-        data = json.loads(fetch_text(url, limit=MAX_PAGE))
+        data = json.loads(_twice(lambda: fetch_text(url, limit=MAX_PAGE)))
         if isinstance(data['info'], dict) and isinstance(data['urls'], list):
             return data
     except SetupError as e:
@@ -316,7 +328,7 @@ def _unpack(archive: str, package: str, target: str) -> None:
 def _get(wheel: Wheel, work: str, target: str, emit: ProgressCb, cancel: threading.Event) -> None:
     archive = os.path.join(work, f'{wheel.package}.whl')
     try:
-        download(wheel.url, archive, emit, cancel)
+        _twice(lambda: download(wheel.url, archive, emit, cancel))
     except SetupError as e:
         raise _offline(e) from e
     emit(SetupProgress(Step.VERIFY))
