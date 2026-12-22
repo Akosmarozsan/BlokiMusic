@@ -30,8 +30,8 @@ A tanúsítvány a SignPath Foundation nevére szól, ezért a Windows kiadóké
 - Csak a fenti munkafolyamat által, ebből a repóból épített fájl kerül aláírásra.
 - Minden aláírási kérést a karbantartó hagy jóvá a SignPath felületén (kiadásonként kettőt: a programot és a telepítőt).
 - A karbantartó GitHub- és SignPath-fiókján kétlépcsős azonosítás (MFA) van bekapcsolva.
-- Harmadik féltől származó fájlokat (a programmappában lévő Python- és Qt-könyvtárakat, az első
-  indításkor letöltött FFmpeg-et) nem írunk alá a projekt nevében.
+- Harmadik féltől származó fájlokat (a programmappában lévő Python- és Qt-könyvtárakat, a program
+  mellé tett `deno\deno.exe`-t, az első indításkor letöltött FFmpeg-et) nem írunk alá a projekt nevében.
 
 ## Adatvédelem
 
@@ -43,6 +43,8 @@ naponta legfeljebb egyszer lekéri a GitHub Releases API-tól
 csak a program verzióját tartalmazza (`User-Agent: BlokiMusic/<verzió>`); a GitHub a szokásos
 kapcsolatadatokat, például az IP-címet látja. Kikapcsolható: Beállítások → Értesítések és vágólap.
 A vágólapot a program csak helyben nézi meg (link-ajánlat), a tartalma nem hagyja el a gépet.
+A YouTube-hoz használt deno JavaScript-futtatót a yt-dlp engedélyek nélkül indítja: nem csatlakozhat
+az internetre, és nem fér hozzá a fájlokhoz.
 
 ## Bekapcsolás (a karbantartó teendői, a SignPath elfogadása után)
 

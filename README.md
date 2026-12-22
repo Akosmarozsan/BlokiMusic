@@ -40,13 +40,14 @@
 
 | | |
 | --- | --- |
-| 🌐 **Sok forrás** | Több mint 1000 oldal a [yt-dlp](https://github.com/yt-dlp/yt-dlp) motorral: YouTube, SoundCloud, Vimeo, TikTok, Bandcamp, X, Facebook, Twitch… |
-| 🎬 **Videó** | MP4, MKV, WEBM, MOV, AVI · felbontás: Legjobb, 4K, 1440p, 1080p, 720p, 480p, 360p (a lista csak az elérhetőket mutatja) · max. 30 fps opció · borító beágyazása |
+| 🌐 **Sok forrás** | Több mint 1000 oldal a [yt-dlp](https://github.com/yt-dlp/yt-dlp) motorral: YouTube, SoundCloud, Vimeo, TikTok, Bandcamp, X, Facebook, Twitch… A motor böngészőként is tud kapcsolódni (curl_cffi), a YouTube-hoz pedig a telepítő hozza a [deno](https://deno.com) JavaScript-futtatót |
+| 🎬 **Videó** | MP4, MKV, WEBM, MOV (VP9/AV1 forrásból is, H.264-re kódolva), AVI · felbontás: Legjobb, 4K, 1440p, 1080p, 720p, 480p, 360p (a lista csak az elérhetőket mutatja) · max. 30 fps opció · borító beágyazása |
 | 💬 **Feliratok** | Az adatlapon látszik, milyen nyelvű feliratok vannak (a magyar és az angol elöl); nyelvenként kipipálhatók. Külön `.srt` fájlként a videó mellé (`Cím.hu.srt`), a videóba ágyazva (MP4, MKV, MOV, WEBM) vagy mindkettő; a választás megmarad |
 | 🎵 **Zene** | MP3, M4A, FLAC, OPUS, OGG, WAV · 320 / 256 / 192 / 128 kbps |
 | 🏷️ **Metaadat** | Cím, előadó, album, albumelőadó, év, műfaj, sorszám, forrás-URL és beágyazott borító (négyzetesre vágva, igény szerint JPG-ként is). Minden mező automatikusan kitöltődik, de letöltés előtt átírható. |
 | 📃 **Lejátszási listák** | Elemszám kiírása, a dalok egyenként kipipálhatók (keresés, Mind / Egyik sem), saját mappa, `01 - …` sorszámozás, a lista neve lesz az album |
-| 🛡️ **Stabilitás** | Párhuzamos sor (1–5), darabolt letöltés, 10 újrapróbálkozás, megszakítás után nem marad félkész fájl, magyar hibaüzenetek, egy gombos motorfrissítés |
+| 🛡️ **Stabilitás** | Párhuzamos sor (1–5), darabolt letöltés, 10 újrapróbálkozás, átmeneti hibánál (pl. 403) egy automatikus újraindítás, „Újra” gomb a hibás vagy megszakított letöltésnél, megszakítás után nem marad félkész fájl, magyar hibaüzenetek, egy gombos motorfrissítés |
+| 📁 **Nem ír felül** | Ha a mappában már van ugyanilyen nevű fájl, az új mellé kerül `Cím (2).mp4` néven (a feliratfájlok és a borító is). Ha egy átalakítás nem sikerül, a letöltött eredeti megmarad |
 | ✨ **Kényelem** | Ha kimásolsz egy videó- vagy zenelinket, és a BlokiMusicra váltasz, a program felajánlja: egy kattintással beilleszti és elemzi (magától semmit nem tölt le). Ha új BlokiMusic jelenik meg, egy sáv szól róla, a Letöltés gomb a böngészőben letölti a telepítőt. Mindkettő kikapcsolható a Beállításokban |
 | 🧰 **Beállító varázsló** | Első induláskor ellenőrzi a gépet, és egy kattintással letölti az FFmpeg-et (SHA-256 ellenőrzéssel) |
 | ⚙️ **Beállítások** | Sötét, világos és OLED fekete téma (azonnal vált), fájlnév-sablon, alapértelmezett formátumok, böngészős sütik korhatáros tartalomhoz, előzmények kereséssel |
@@ -113,14 +114,20 @@ Első indításkor magától megnyílik. Később a **Beállítások → Rendsze
 
 > macOS-re nincs hivatalos csomag, ott a varázsló a `brew install ffmpeg` parancsot mutatja.
 
+### Deno (JavaScript-futtató a YouTube-hoz)
+
+A yt-dlp a YouTube-hoz egy JavaScript-futtatót kér; nélküle kevesebb formátum érhető el, és több a hiba. A Windows-telepítő ezért a program mellé teszi a [deno](https://github.com/denoland/deno) rögzített verzióját (`deno\deno.exe`, MIT-licenc, a `deno\LICENSE.md` mellette). A build a hivatalos kiadást tölti le, és az SHA-256 összegét a `blokimusic/core/deno_setup.py`-ban rögzítettel veti össze (`packaging/get_deno.py`).
+
+A yt-dlp a denót engedélyek nélkül futtatja: nem csatlakozhat az internetre, és nem fér hozzá a fájlokhoz, csak a YouTube lejátszójának feladványait oldja meg. Forrásból futtatva a program a PATH-on lévő denót használja, ha van (`deno --version` 2.3 vagy újabb).
+
 ## Kiadás és Windows-telepítő
 
 Egy `v*` címke (pl. `v2.0.0`) vagy egy main-ágra érkező push után a GitHub Actions előbb Linuxon lefuttatja a **teljes tesztcsomagot** (`tests.yml`, a GUI-teszteket offscreen Qt-vel). Csak ha ez zöld, egy Windows-gépen:
 
 1. lefuttatja a gyors teszteket;
-2. megépíti a `BlokiMusic.exe`-t (PyInstaller, terméknévvel és verzióval a fájl tulajdonságaiban), és lefuttatja az önellenőrzését;
+2. megépíti a `BlokiMusic.exe`-t (PyInstaller, terméknévvel és verzióval a fájl tulajdonságaiban), mellé teszi a denót, és lefuttatja az önellenőrzését (motor: curl_cffi, yt-dlp-ejs, deno);
 3. megépíti a `BlokiMusic-Setup.exe`-t (Inno Setup);
-4. **teszteli a telepítőt**: csendes telepítés, eltávolítási bejegyzés, asztali és Start menü parancsikon a helyes céllal, a telepített program önellenőrzése, eltávolítás, majd ugyanez asztali ikon nélkül;
+4. **teszteli a telepítőt**: csendes telepítés, eltávolítási bejegyzés, asztali és Start menü parancsikon a helyes céllal, a deno és licence a programmappában, a telepített program önellenőrzése, eltávolítás, majd ugyanez asztali ikon nélkül;
 5. **teszteli a frissítést** a program korábbi nevén kiadott 1.2.1-es verziójáról (`packaging/test_upgrade.ps1`): a régi parancsikonok és programmappa eltűnnek, az újak BlokiMusic néven jönnek létre, a beállítások, az előzmények és a letöltött FFmpeg az első indításkor egyszer átkerülnek, eltávolítás után a beállítások megmaradnak;
 6. csak ha minden sikeres, létrehozza a GitHub-kiadást a telepítővel.
 
@@ -135,17 +142,17 @@ pip install -r requirements.txt pytest
 python -m pytest
 ```
 
-A tesztek FFmpeg-gel készítenek mintavideókat és -zenéket, és helyi szerverről töltik le őket a valódi yt-dlp + FFmpeg lánccal. Az eredményt ffprobe-bal és mutagennel ellenőrzik. A GUI-teszt offscreen Qt-vel fut. Egy teszt ténylegesen letölti az FFmpeg-et a GitHubról; ez internet nélkül kihagyódik. A letöltőoldal tesztjéhez `playwright` és Chrome kell, nélkülük kihagyódik.
+A tesztek FFmpeg-gel készítenek mintavideókat és -zenéket, és helyi szerverről töltik le őket a valódi yt-dlp + FFmpeg lánccal. Az eredményt ffprobe-bal és mutagennel ellenőrzik. A GUI-teszt offscreen Qt-vel fut. Egy teszt ténylegesen letölti az FFmpeg-et a GitHubról; ez internet nélkül kihagyódik. A deno-tesztekhez (`BLOKIMUSIC_TEST_DENO=<a deno útvonala>`) a CI a rögzített linuxos denót tölti le (`python packaging/get_deno.py <mappa>`); nélküle kimaradnak. A letöltőoldal tesztjéhez `playwright` és Chrome kell, nélkülük kihagyódik.
 
 A teljes csomag minden pushnál és pull requestnél lefut a GitHub Actionsben (`.github/workflows/tests.yml`, Ubuntu, `QT_QPA_PLATFORM=offscreen`). Linuxon a GUI-tesztekhez a `libegl1`, `libgl1`, `libxkbcommon0` és `libfontconfig1` csomag kell.
 
 ```
 blokimusic/
 ├── core/        letöltés (engine, options, presets), metaadat (info, tagger, postprocess),
-│                sor (queue), beállítások, rendszerellenőrzés (checks), FFmpeg-telepítő
+│                sor (queue), beállítások, rendszerellenőrzés (checks), FFmpeg-telepítő, deno (deno_setup)
 └── gui/         főablak, oldalak, beállító varázsló, téma
 tests/           sprintenkénti egység-, integrációs és GUI-tesztek
-packaging/       Windows .exe build, telepítő; brand_assets.py (ikonok, képek), screenshots.py (képernyőképek)
+packaging/       Windows .exe build, telepítő, get_deno.py; brand_assets.py (ikonok, képek), screenshots.py (képernyőképek)
 docs/            letöltőoldal és képernyőképek
 ```
 

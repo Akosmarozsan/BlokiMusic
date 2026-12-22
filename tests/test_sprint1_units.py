@@ -12,11 +12,11 @@ def req(**kw):
 
 
 def test_selector_best_and_limited():
-    assert format_selector(req()) == 'bv*+ba/b'
+    assert format_selector(req()) == 'bv*+(ba[audio_channels<=?2]/ba)/b'
     s = format_selector(req(max_height=1080))
-    assert s == 'bv*[height<=?1080]+ba/b[height<=?1080]/bv*+ba/b'
+    assert s == 'bv*[height<=?1080]+(ba[audio_channels<=?2]/ba)/b[height<=?1080]/bv*+(ba[audio_channels<=?2]/ba)/b'
     assert '[fps<=?30]' in format_selector(req(max_height=720, max_fps=30))
-    assert format_selector(req(mode=Mode.AUDIO, max_height=720)) == 'ba/b'
+    assert format_selector(req(mode=Mode.AUDIO, max_height=720)) == 'ba[audio_channels<=?2]/ba/b'
 
 
 @pytest.mark.parametrize('fmt', list(VIDEO_FORMATS))
@@ -31,9 +31,10 @@ def test_video_postprocessors_per_container():
     for key, vf in VIDEO_FORMATS.items():
         o = build_ydl_opts(req(video_format=key, embed_subtitles=True), '/tmp/t')
         keys = [p['key'] for p in o['postprocessors']]
-        final = 'FFmpegVideoRemuxer' if vf.final_pp == 'remux' else 'FFmpegVideoConvertor'
+        final = {'remux': 'FFmpegVideoRemuxer', 'convert': 'FFmpegVideoConvertor', 'mov': 'BlokiMov'}[vf.final_pp]
         assert final in keys
-        assert next(p for p in o['postprocessors'] if p['key'] == final)['preferedformat'] == key
+        if vf.final_pp != 'mov':      # MOV has its own step (US-45), it always writes .mov
+            assert next(p for p in o['postprocessors'] if p['key'] == final)['preferedformat'] == key
         assert ('EmbedThumbnail' in keys) == vf.embeds_thumbnail
         assert ('FFmpegEmbedSubtitle' in keys) == vf.embeds_subtitles
         assert o['merge_output_format'] == vf.merge

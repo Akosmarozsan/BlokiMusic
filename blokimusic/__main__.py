@@ -18,6 +18,7 @@ def self_test() -> int:
 
     from . import __version__
     from .core.settings import History, Settings, config_dir
+    from .core.system import engine_features
     from .gui.icons import app_icon
     from .gui.main_window import MainWindow
 
@@ -26,13 +27,19 @@ def self_test() -> int:
     tmp = tempfile.mkdtemp()
     win = MainWindow(os.path.join(tmp, 's.json'), os.path.join(tmp, 'h.json'))
     ok = not app_icon().isNull() and win.stack.count() == 4
+    # US-41: the engine must be complete in the .exe too (Bandcamp needs curl_cffi, YouTube yt-dlp-ejs)
+    feats = engine_features()
+    # ...and the installed program carries deno, the JavaScript runtime YouTube needs (US-41)
+    engine_ok = feats['impersonate'] > 0 and feats['ejs'] and (feats['deno'] or not getattr(sys, 'frozen', False))
     # the user's real settings, read the way a normal start reads them (an update from an older name
     # moves its folder here once); the update test of the installer checks this line
     settings, history = Settings.load(), History()
     line = (f'BlokiMusic {__version__} | yt-dlp {yt_dlp.version.__version__} | PySide6 {qt_version} | '
             f'mutagen {mutagen.version_string} | Pillow {PIL.__version__} | icon+window {"OK" if ok else "HIBA"} | '
             f'settings {config_dir()} | output {settings.output_dir} | theme {settings.theme} | '
-            f'history {len(history.items)}')
+            f'history {len(history.items)} | '
+            f'engine impersonate {feats["impersonate"]} ejs {"OK" if feats["ejs"] else "HIBA"} '
+            f'{"OK" if engine_ok else "HIBA"} | js deno {feats["deno"] or "nincs"}')
     # a windowed .exe has no console (sys.stdout is None), so CI can ask for a file instead
     out = os.environ.get('BLOKIMUSIC_SELFTEST_OUT')
     if out:
@@ -41,7 +48,7 @@ def self_test() -> int:
     if sys.stdout is not None:
         print(line)
     win.close()
-    return 0 if ok else 1
+    return 0 if ok and engine_ok else 1
 
 
 def set_windows_app_id() -> None:

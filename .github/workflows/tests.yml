@@ -48,8 +48,16 @@ jobs:
       - name: Python-függőségek
         run: python -m pip install -r requirements.txt pytest pyyaml playwright
 
+      # US-41: ugyanaz a rögzített deno (SHA-256), ami a telepítőbe kerül, csak linuxos változatban;
+      # vele futnak a YouTube-feladványmegoldó és az önellenőrzés tesztjei
+      - name: Deno (JavaScript-futtató)
+        run: |
+          python packaging/get_deno.py "$RUNNER_TEMP/deno"
+          echo "BLOKIMUSIC_TEST_DENO=$RUNNER_TEMP/deno/deno" >> "$GITHUB_ENV"
+
       - name: Eszközök ellenőrzése (különben a tesztek egy része csendben kimaradna)
         run: |
+          "$BLOKIMUSIC_TEST_DENO" --version | head -1
           ffmpeg -version | head -1
           ffprobe -version | head -1
           google-chrome --version

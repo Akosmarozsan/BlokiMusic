@@ -78,6 +78,7 @@ class MainWindow(QMainWindow):
 
         self.download_page.download_requested.connect(self._enqueue)
         self.queue_page.cancel_requested.connect(self.queue.cancel)
+        self.queue_page.retry_requested.connect(self.queue.retry)
         self.queue_page.clear_requested.connect(self._clear_finished)
         self.settings_page.saved.connect(self._settings_saved)
         self.settings_page.theme_changed.connect(self.set_theme)
