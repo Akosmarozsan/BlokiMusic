@@ -8,6 +8,7 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 import threading
 
 import pytest
@@ -34,6 +35,23 @@ def _make_hls(root: str, height: int, width: int) -> None:
          '-g', '25', '-c:a', 'aac', '-b:a', '96k', '-shortest', '-f', 'hls', '-hls_time', '1',
          '-hls_playlist_type', 'vod', '-hls_segment_filename', os.path.join(d, 'seg%02d.ts'),
          os.path.join(d, 'index.m3u8')])
+
+
+@pytest.fixture(autouse=True, scope='module')
+def _no_old_windows():
+    """Deletes the windows a GUI test file leaves behind: each theme change repaints every one of them, so
+    the later files became slower and slower (13 minutes for all the tests on GitHub)."""
+    yield
+    if 'PySide6.QtWidgets' not in sys.modules:
+        return
+    from PySide6.QtCore import QCoreApplication, QEvent
+    from PySide6.QtWidgets import QApplication
+    if QApplication.instance():
+        for w in QApplication.topLevelWidgets():
+            w.hide()
+            w.deleteLater()
+        QApplication.processEvents()
+        QCoreApplication.sendPostedEvents(None, QEvent.DeferredDelete)
 
 
 @pytest.fixture(scope='session')

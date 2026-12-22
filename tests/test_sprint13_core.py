@@ -182,6 +182,8 @@ def youtube(media_root, tmp_path, monkeypatch):
     real = site.serve
 
     def serve(h, body=True):
+        if 'dal.m4a' in h.path:
+            tube.ways.add('gyors' if '&quick=1' in h.path else 'teljes')
         if '&refuse=1' in h.path and 'range=0-' not in h.path:
             tube.refusals += 1                       # like YouTube: the first piece comes, the rest is a 403
             h.send_response(403)
@@ -197,6 +199,10 @@ def youtube(media_root, tmp_path, monkeypatch):
         gone: set[str] = set()                   # videos nobody finds
         refused: set[str] = set()                # videos whose quick stream answers 403 after the first piece
         busy: dict[str, int] = {}                # videos that are refused in every way, this many times
+        bot_check = False                        # ... with the question whether this is a bot
+        took = 0.0                               # s: the complete way's lookup
+        ways: set[str] = set()                   # in which way the streams were found that were downloaded
+        wait = 0                                 # s: how long its streams have to wait then
         refusals = 0                             # number of 403 answers
 
         def names(self):
@@ -204,6 +210,7 @@ def youtube(media_root, tmp_path, monkeypatch):
 
     tube = Tube()
     tube.asked, tube.quick_fails, tube.gone, tube.refused, tube.busy = [], set(), set(), set(), {}
+    tube.ways = set()
 
     def extract(ie, url):
         vid = url.split('v=')[1]
@@ -213,14 +220,29 @@ def youtube(media_root, tmp_path, monkeypatch):
             raise ExtractorError('This video is not available', expected=True, video_id=vid)
         if tube.busy.get(vid, 0) > 0:
             tube.busy[vid] -= 1
-            raise ExtractorError('Sign in to confirm you’re not a bot.', expected=True, video_id=vid)
+            raise ExtractorError('Sign in to confirm you’re not a bot.' if tube.bot_check else
+                                 'HTTP Error 429: Too Many Requests', expected=True, video_id=vid)
+        if not quick:
+            time.sleep(tube.took)
         refuse = '&refuse=1' if quick and vid in tube.refused else ''
         return {'id': vid, 'title': f'Dal {vid}', 'webpage_url': url, 'formats': [
-            {'format_id': '140', 'ext': 'm4a', 'url': f'{site.url}/dal.m4a?itag=140{refuse}', 'vcodec': 'none',
+            {'format_id': '140', 'ext': 'm4a', 'url': f'{site.url}/dal.m4a?itag=140{"&quick=1" if quick else ""}{refuse}', 'vcodec': 'none',
              'acodec': 'mp4a.40.2', 'abr': 129, 'filesize': os.path.getsize(www / 'dal.m4a'),
-             'downloader_options': {'http_chunk_size': 10 << 20}}]}
+             'downloader_options': {'http_chunk_size': 10 << 20},
+             **({} if quick else {'available_at': int(time.time()) + tube.wait})}]}
     monkeypatch.setattr(YoutubeIE, '_real_extract', extract)
     yield tube
+    site.close()
+
+
+@pytest.fixture
+def site_page(media_root, tmp_path):
+    root = tmp_path / 'lap'
+    root.mkdir()
+    for name in ('page.html', 'song.m4a'):
+        shutil.copy(os.path.join(media_root, name), root)
+    site = RangeServer(root)
+    yield f'{site.url}/page.html'
     site.close()
 
 
@@ -242,12 +264,65 @@ def _list_job(vids):
 
 
 def test_youtube_is_asked_in_the_quick_way(youtube, tmp_path):
-    eng = Engine()
-    req = _song(_id(1), tmp_path / 'ki')
+    assert Engine().download(_song(_id(1), tmp_path / 'ki')).files
+    assert youtube.names() == [(_id(1), 'gyors')]                                    # and only once
+
+
+BOTH = [(_id(1), 'gyors'), (_id(1), 'teljes')]
+
+
+def test_the_complete_analysis_is_made_while_the_info_card_is_shown(youtube, tmp_path):
+    youtube.took = 0.6
+    eng, req = Engine(), _song(_id(1), tmp_path / 'ki')
+    t0 = time.monotonic()
     assert eng.fetch_info(req.url).title == f'Dal {_id(1)}'
-    assert eng.download(req).files and youtube.names() == [(_id(1), 'gyors')]        # and only once
-    assert eng.download(_song(_id(2), tmp_path / 'ki')).files
-    assert youtube.names()[1:] == [(_id(2), 'gyors')]
+    assert time.monotonic() - t0 < 0.5                                               # the card does not wait for it
+    assert _until(lambda: youtube.names() == BOTH and not eng._looking)
+    eng.fetch_info(f'{req.url}&masik=1')
+    assert eng.download(req).files and youtube.ways == {'teljes'}
+    assert youtube.names()[:2] == BOTH and youtube.names().count((_id(1), 'teljes')) == 1
+
+
+@pytest.mark.parametrize('took, wait', [(3, 0), (0, 5)])        # not known yet; known, but YouTube makes it wait
+def test_a_click_at_once_does_not_wait_for_the_complete_analysis(youtube, tmp_path, took, wait):
+    youtube.took, youtube.wait = took, wait
+    eng, req = Engine(), _song(_id(1), tmp_path / 'ki')
+    eng.fetch_info(req.url)
+    assert _until(lambda: took or not eng._looking)
+    t0 = time.monotonic()
+    assert eng.download(req).files and time.monotonic() - t0 < 2.5
+    assert youtube.ways == {'gyors'}
+
+
+def test_a_refused_stream_goes_on_with_the_analysis_being_made(youtube, tmp_path):
+    youtube.took = 1.5
+    youtube.refused.add(_id(1))
+    eng, req = Engine(), _song(_id(1), tmp_path / 'ki')
+    eng.fetch_info(req.url)
+    assert eng.download(req).files and youtube.names() == BOTH                       # not a third time
+    assert youtube.ways == {'gyors', 'teljes'}
+
+
+def test_the_complete_analysis_may_fail_in_the_background(youtube, tmp_path, monkeypatch):
+    eng, req = Engine(), _song(_id(1), tmp_path / 'ki')
+    real = eng._analyse
+
+    def analyse(*a, quick=None, **k):
+        if quick is False:
+            raise BlokiMusicError('nem megy')
+        return real(*a, **k)
+    monkeypatch.setattr(eng, '_analyse', analyse)
+    eng.fetch_info(req.url)
+    assert _until(lambda: not eng._looking)
+    assert eng.download(req).files and youtube.names() == [(_id(1), 'gyors')]
+
+
+def test_a_list_or_another_site_is_not_analysed_twice(youtube, site_page, tmp_path):
+    eng = Engine()
+    assert eng.fetch_info(site_page).title and not eng._looking and youtube.asked == []
+    youtube.quick_fails.add(_id(1))
+    eng.fetch_info(_song(_id(1), tmp_path).url)                                      # that was the complete way
+    assert not eng._looking and youtube.names() == BOTH
 
 
 def test_what_the_quick_way_does_not_know_is_asked_completely(youtube, tmp_path):
@@ -263,18 +338,13 @@ def test_what_the_quick_way_does_not_know_is_asked_completely(youtube, tmp_path)
 
 
 def test_a_refused_quick_stream_is_fetched_in_the_complete_way(youtube, tmp_path):
-    youtube.refused |= {_id(1), _id(2)}
+    youtube.refused.add(_id(1))
     seen = []
     eng = Engine()
     assert eng.download(_song(_id(1), tmp_path / 'ki'), seen.append).files
     assert youtube.names() == [(_id(1), 'gyors'), (_id(1), 'teljes')]
     assert youtube.refusals <= 4 * (QUICK_PIECE_RETRIES + 1)       # not asked again and again
     assert not any(p.retry for p in seen)
-    youtube.asked.clear()                                           # the same with the info card's analysis
-    req = _song(_id(2), tmp_path / 'ki')
-    eng.fetch_info(req.url)
-    assert eng.download(req).files
-    assert youtube.names() == [(_id(2), 'gyors'), (_id(2), 'teljes')]
 
 
 def test_a_video_nobody_finds_gives_the_usual_message(youtube, tmp_path):
@@ -340,7 +410,7 @@ def test_now_and_then_a_refusal_does_not_switch_the_quick_way_off():
 def test_a_song_youtube_was_too_busy_for_gets_another_chance_at_the_end(youtube, tmp_path, monkeypatch):
     monkeypatch.setattr(engine, 'LATER_WAIT', 0.2)
     vids = [_id(n) for n in range(1, 6)]
-    youtube.busy[vids[1]] = 2                                       # neither way works the first time
+    youtube.busy[vids[1]] = 3                                       # nothing works the first time
     job, seen = _list_job(vids), []
     res = Engine().download(_song('lista', tmp_path / 'ki', playlist=True), seen.append, job=job)
     assert len(res.files) == 5 and res.failed == [] and job.failed == {}
@@ -357,15 +427,24 @@ def test_the_second_round_stops_when_youtube_still_refuses(youtube, tmp_path, mo
         youtube.busy[v] = 99
     res = Engine().download(_song('lista', tmp_path / 'ki', playlist=True), job=_list_job(vids))
     assert len(res.files) == 2 and [t for t, _ in res.failed] == vids[2:]
-    assert all('YouTube' in why and 'percet' in why for _, why in res.failed)
     tries = [v for v, _ in youtube.names()]
     assert tries.count(vids[2]) > tries.count(vids[3]) == tries.count(vids[6])      # only the first one was tried again
+
+
+def test_no_second_round_after_a_bot_check(youtube, tmp_path):
+    vids = [_id(n) for n in range(1, 4)]
+    youtube.bot_check, youtube.busy = True, {vids[1]: 2}            # it would work the third time
+    t0 = time.monotonic()
+    res = Engine().download(_song('lista', tmp_path / 'ki', playlist=True), job=_list_job(vids))
+    assert len(res.files) == 2 and time.monotonic() - t0 < engine.LATER_WAIT
+    (title, why), = res.failed
+    assert title == vids[1] and 'YouTube' in why and 'percet' in why
 
 
 def test_a_pause_before_the_second_round_keeps_the_song_for_later(youtube, tmp_path, monkeypatch):
     monkeypatch.setattr(engine, 'LATER_WAIT', 30)
     vids = [_id(n) for n in range(1, 4)]
-    youtube.busy[vids[0]] = 2
+    youtube.busy[vids[0]] = 3
     job, eng, req = _list_job(vids), Engine(), _song('lista', tmp_path / 'ki', playlist=True)
     threading.Timer(1.5, job.pause.set).start()
     t0 = time.monotonic()
