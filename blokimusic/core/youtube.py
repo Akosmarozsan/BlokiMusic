@@ -11,13 +11,15 @@ from __future__ import annotations
 
 import re
 import threading
+import time
 from typing import Any
 
 # without the '-' ones yt-dlp would ask other players for a video made for children, and be content with
 # the fewer qualities those know
 QUICK = {'youtube': {'player_client': ['visionos', '-ios_producer', '-web_embedded']}}
 _YOUTUBE = re.compile(r'(?:(?:https?:)?//)?(?:[\w-]+\.)*(?:youtube(?:-nocookie)?\.com|youtu\.be)(?::\d+)?/', re.I)
-QUICK_PIECE_RETRIES = 2      # a refused piece stays refused: go on to the complete way soon
+QUICK_PIECE_RETRIES = 0      # a refused piece stays refused (98 retries, none of them helped): on to the complete way
+QUICK_MARK = '_blokimusic_quick'         # in an analysis made in the quick way; yt-dlp drops '_' keys
 
 
 def lookup_failed(exc: BaseException) -> bool:
@@ -29,6 +31,11 @@ def lookup_failed(exc: BaseException) -> bool:
             return True
         e, seen = e.__cause__ or e.__context__, seen + 1
     return False
+
+
+def starts_in(info: dict[str, Any]) -> float:
+    """How many seconds YouTube still makes the streams of this analysis wait (until its ad could be skipped)."""
+    return max([f.get('available_at') or 0 for f in info.get('formats') or []], default=0) - time.time()
 
 
 class QuickLookup:
