@@ -9,6 +9,7 @@ Ha a Windows azt írja, hogy „A Windows megvédte a számítógépet”, katti
 - **Gyorsabb nagy fájlok:** egy YouTube-videó alapból 8 kapcsolaton töltődik (eddig 4-en). Ha a Beállításokban más számot választottál, az marad.
 - **Javítva, szünet utáni hibás fájl:** egy videó megsérülhetett, ha röviddel egymás után kétszer szüneteltetted, vagy ha a YouTube-letöltés a szünet után más számú kapcsolaton folytatódott. Néhány oldal darabokban érkező videójánál egyetlen szünet is elég volt hozzá. Ez a 2.2.0-ban is előfordulhatott.
 - **Nincs hiányos YouTube-videó:** ha a YouTube egy videó néhány darabját visszautasítja, a program nem hagyja ki őket szó nélkül, hanem újra megpróbálja, és ha úgy sem megy, hibát jelez.
+- **Pontos százalék:** a több kapcsolaton érkező YouTube-fájloknál a sor eddig jóval kevesebbet mutatott a valóságnál, és szünet után visszaugrott. Mostantól a fájl valódi méretéből számol.
 - **Külön számlálók a sorban:** lejátszási listánál új „Elemek” oszlop mutatja, hány elem van kész, és hány töltődik éppen most (például „4 / 12 kész”, „6 töltődik most”). A várakozó lista már kezdés előtt kiírja, hány eleme van, a kész lista pedig azt, ha valami kimaradt.
 - A hosszú címek a sorban „…” jellel végződnek, nem félbevágva.
 

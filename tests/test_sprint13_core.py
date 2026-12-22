@@ -212,6 +212,7 @@ def youtube(media_root, tmp_path, monkeypatch):
             return [(v, 'gyors' if q else 'teljes') for v, q in self.asked]
 
     tube = Tube()
+    tube.site = site
     tube.asked, tube.quick_fails, tube.gone, tube.refused, tube.busy = [], set(), set(), set(), {}
     tube.ways, tube.other = set(), set()
 
@@ -493,3 +494,78 @@ def test_the_quick_player_exists_in_this_yt_dlp():
     quick, *without = QUICK['youtube']['player_client']
     assert INNERTUBE_CLIENTS[quick]['REQUIRE_JS_PLAYER'] is False
     assert all(name.startswith('-') and name[1:] in INNERTUBE_CLIENTS for name in without)
+
+
+# ---------------------------------------------------------------- continuing: the same stream, the true percentage
+def _as_it_came(monkeypatch) -> None:
+    """No conversion and no tags, so the result can be compared byte by byte."""
+    monkeypatch.setattr('blokimusic.core.options.postprocessors', lambda req: [])
+    monkeypatch.setattr('blokimusic.core.engine.finish_file', lambda *a: None)
+
+
+def _same(path, original):
+    with open(path, 'rb') as f, open(original, 'rb') as g:
+        return f.read() == g.read()
+
+
+def test_a_paused_song_of_a_list_goes_on_in_the_way_it_was_begun(youtube, tmp_path, monkeypatch):
+    """The two ways may choose different streams; what is here is of use for one of them only."""
+    _as_it_came(monkeypatch)
+    youtube.other.add(_id(1))
+    youtube.refused.add(_id(1))                  # so it comes in the complete way
+    youtube.site.rate = 1_000_000
+    job, req = _list_job([_id(1)]), _song('lista', tmp_path / 'ki', playlist=True, embed_thumbnail=False)
+
+    def stop(p):
+        if 'teljes' in youtube.ways and p.percent > 40:
+            job.pause.set()
+    with pytest.raises(DownloadPaused):
+        Engine().download(req, stop, job=job, on_file=lambda *a: None)
+    job.pause.clear()
+    youtube.asked.clear()
+    res = Engine().download(req, job=job, on_file=lambda *a: None)
+    assert youtube.names() == [(_id(1), 'teljes')]
+    assert _same(res.files[0], tmp_path / 'www' / 'dal.m4a')
+
+
+def test_the_percentage_of_a_file_in_pieces_is_what_is_here_of_it(youtube, tmp_path, monkeypatch):
+    """yt-dlp showed 15% when 82% was here."""
+    _as_it_came(monkeypatch)
+    youtube.site.rate = rate = 150_000
+    q = DownloadQueue(Engine(), max_parallel=1)
+    task = q.add(_song(_id(1), tmp_path / 'ki', embed_thumbnail=False, concurrent_fragments=4))
+    size = os.path.getsize(tmp_path / 'www' / 'dal.m4a')
+
+    def here():
+        folder, _, names = next(iter(os.walk(task.job.folder)))
+        return 100.0 * sum(os.path.getsize(os.path.join(folder, n)) for n in names if '.part' in n) / size
+    for goal in (15, 45, 95):                    # none of the first pieces is ready, some are, all are
+        assert _until(lambda: task.percent > goal, 20)
+        q.pause(task.id)
+        assert q.wait(10) and task.status is Status.PAUSED
+        # each connection wrote about a second's worth that it could not report any more
+        assert here() - 100 * 4 * 1.5 * rate / size < task.percent < here() + 1
+        q.resume(task.id)
+    assert q.wait(30) and task.status is Status.DONE, task.error
+    assert _same(task.files[0], tmp_path / 'www' / 'dal.m4a')
+
+
+def test_the_percentage_does_not_step_back_after_a_pause(youtube, tmp_path, monkeypatch):
+    _as_it_came(monkeypatch)
+    youtube.site.rate = 400_000
+    q = DownloadQueue(Engine(), max_parallel=1)
+    task = q.add(_song(_id(1), tmp_path / 'ki', embed_thumbnail=False, concurrent_fragments=4))
+    assert _until(lambda: task.percent > 20, 20)
+    q.pause(task.id)
+    assert q.wait(10) and task.status is Status.PAUSED
+    before, seen, show = task.percent, [], q._progress
+    youtube.site.rate = 1_500_000
+
+    def progress(t, p):
+        show(t, p)
+        seen.append(t.percent)
+    q._progress = progress
+    q.resume(task.id)
+    assert q.wait(30) and task.status is Status.DONE, task.error
+    assert before > 20 and min(seen) >= before
+    assert len(set(seen)) > 5                    # it does not stand still either
