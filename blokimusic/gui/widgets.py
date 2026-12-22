@@ -49,7 +49,7 @@ class Elided(QLabel):
         self._fit()
 
     def _fit(self) -> None:
-        super().setText(self.fontMetrics().elidedText(self._full, Qt.ElideRight, self.width()))
+        super().setText(self.fontMetrics().elidedText(self._full, Qt.ElideRight, self.contentsRect().width()))
 
 
 class Panels(QWidget):

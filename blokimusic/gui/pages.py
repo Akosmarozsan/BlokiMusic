@@ -26,7 +26,7 @@ from .queue_page import QueuePage  # noqa: F401  (the main window takes it from 
 from .tag_fields import TagFields
 from .theme import THEMES
 from .track_picker import TrackPicker
-from .widgets import Panels, SegmentButton, field, guard_from_wheel, label, open_folder
+from .widgets import Elided, Panels, SegmentButton, field, guard_from_wheel, label, open_folder
 from .workers import Job, analyze
 
 SITE_NAMES = {'Youtube': 'YouTube', 'YoutubeTab': 'YouTube', 'Soundcloud': 'SoundCloud', 'Vimeo': 'Vimeo',
@@ -784,8 +784,9 @@ class HistoryPage(QWidget):
             when = dt.datetime.fromtimestamp(it.get('time', 0)).strftime('%Y.%m.%d. %H:%M')
             for c, text in enumerate((it.get('title', ''), it.get('site', ''), it.get('format', ''),
                                       human_size(it.get('size', 0)), when)):
-                lb = label(text, 'h3' if c == 0 else '')
+                lb = Elided('h3' if c == 0 else '')
                 lb.setContentsMargins(10 if c == 0 else 8, 0, 4, 0)
+                lb.setText(text)
                 lb.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
                 lb.setToolTip(text)
                 self.table.setCellWidget(r, c, lb)

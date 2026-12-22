@@ -12,7 +12,7 @@ from PIL import Image  # noqa: E402
 from PySide6.QtCore import QCoreApplication, QEvent, QPoint, QPointF, QRect, Qt  # noqa: E402
 from PySide6.QtGui import QFont, QFontMetrics  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
-from PySide6.QtWidgets import QApplication, QScrollArea  # noqa: E402
+from PySide6.QtWidgets import QApplication, QLabel, QScrollArea  # noqa: E402
 
 from conftest import FF  # noqa: E402
 from test_sprint8_blokimusic import contrast  # noqa: E402
@@ -408,6 +408,19 @@ def test_no_match_is_not_an_empty_history(win, history):
     history.search.clear()
     history.clear_btn.click()
     assert history.empty.text() == 'Még nincs befejezett letöltés.'
+
+
+def test_a_long_title_ends_with_dots_in_the_history(win):
+    long = 'Cartoon, Jéja - On & On (feat. Daniel Levi) | Electronic Pop | NCS - Copyright Free Music'
+    win.history.items = [{'title': long, 'site': 'HTML5MediaEmbed', 'format': 'MP3 · 320 kbps', 'time': 0},
+                         {'title': 'Rövid', 'site': 'YouTube', 'format': 'FLAC', 'time': 0}]
+    win.go(2)
+    QApplication.processEvents()
+    cell = win.history_page.table.cellWidget
+    shown = [[QLabel.text(cell(r, c)) for c in (0, 1)] for r in (0, 1)]
+    assert shown[0][0].endswith('…') and long.startswith(shown[0][0][:-1])
+    assert shown[0][1].endswith('…') and shown[1] == ['Rövid', 'YouTube']
+    assert cell(0, 0).text() == cell(0, 0).toolTip() == long
 
 
 def test_a_long_history_opens_quickly(win):
