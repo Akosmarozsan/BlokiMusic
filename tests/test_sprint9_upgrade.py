@@ -67,7 +67,7 @@ def test_first_start_moves_settings_history_and_ffmpeg(old_install):
     s = Settings.load()
     assert not (base / OLD).exists()
     assert (base / 'BlokiMusic' / 'ffmpeg' / 'bin' / 'ffmpeg.exe').read_bytes() == b'MZ'
-    want = old_1_2_1_settings(str(home))
+    want = old_1_2_1_settings(str(home)) | {'concurrent_fragments': 8}       # 4 was the default until 2.3
     for key, value in want.items():
         if key != 'output_dir':
             assert getattr(s, key) == value, key

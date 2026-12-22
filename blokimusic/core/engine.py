@@ -14,7 +14,7 @@ from yt_dlp.utils import DownloadCancelled, DownloadError
 
 from .conversion import stoppable
 from .files import move_into_place
-from .fragments import PiecesPP
+from .fragments import PiecesPP, pieces_per_item
 from .info import parse_info
 from .job import DownloadPaused, Job, release
 from . import movpp  # noqa: F401  (registers the MOV step with yt-dlp before any download)
@@ -24,7 +24,7 @@ from .playlist import Item, ListProgress, is_playlist, playlist_fields, playlist
 from .postprocess import finish_file
 from .subtitles import SUB_EXTS
 from .system import find_deno, find_ffmpeg, js_runtimes
-from .youtube import QuickLookup, lookup_failed
+from .youtube import QUICK_PIECE_RETRIES, QuickLookup, lookup_failed
 
 ProgressCb = Callable[[Progress], None]
 FileCb = Callable[[str, dict[str, Any], DownloadRequest], None]
@@ -45,6 +45,8 @@ _FRIENDLY = [
     ('Private video', 'Ez egy privát videó.'),
     ('not available in your country', 'A tartalom nem érhető el ebben az országban.'),
     ('Sign in to confirm your age', 'Korhatáros tartalom: a Beállításokban válassz böngészőt a sütikhez.'),
+    ('not a bot', 'A YouTube most túl sok kérést lát erről a gépről. Várj néhány percet, és próbáld újra; '
+                  'segít, ha a Beállításokban kevesebb elem jön egyszerre.'),
     ('Sign in', 'Bejelentkezés szükséges: a Beállításokban válassz böngészőt a sütikhez.'),
     ('HTTP Error 404', 'A tartalom nem található (404).'),
     # no 'update the engine' advice: the installed .exe cannot do that yet (B5, US-42)
@@ -52,6 +54,8 @@ _FRIENDLY = [
     ('ffmpeg not found', 'Az FFmpeg nem található. Telepítsd: winget install ffmpeg'),
     ('ffprobe and ffmpeg not found', 'Az FFmpeg nem található. Telepítsd: winget install ffmpeg'),
     ('Requested format is not available', 'A kért formátum nem érhető el ennél a tartalomnál.'),
+    ('write to closed file', 'A szerver a fájl egy részét újrapróbálás után sem adta oda. Próbáld újra kicsit később.'),
+    ('unable to continue', 'A szerver a fájl egy részét újrapróbálás után sem adta oda. Próbáld újra kicsit később.'),
     ('timed out', 'A kapcsolat időtúllépés miatt megszakadt.'),
     ('Conversion failed', 'Az átalakítás nem sikerült.'),
     ('Unable to download', 'A letöltés nem sikerült (hálózati hiba).'),
@@ -63,7 +67,12 @@ _FRIENDLY = [
 AUTO_RETRIES = 1
 _TRANSIENT = ('http error 403', 'http error 429', 'http error 500', 'http error 502', 'http error 503',
               'http error 504', 'timed out', 'connection reset', 'connection aborted', 'remote end closed',
-              'incompleteread', 'unable to download', 'got error')
+              'incompleteread', 'unable to download', 'got error',
+              # a piece of the file was refused, even when asked again. yt-dlp closes the file then, and a
+              # piece arriving on another connection may run into that first
+              'not found, unable to continue', 'write to closed file')
+
+LATER_WAIT = 5.0        # s: before the songs a site was too busy for get another chance, at the end of a list
 
 
 def is_transient(exc: BaseException) -> bool:
@@ -74,6 +83,13 @@ def is_transient(exc: BaseException) -> bool:
         e = e.__cause__ or e.__context__
     text = ' | '.join(chain)
     return 'postprocessing' not in text and any(t in text for t in _TRANSIENT)
+
+
+def _too_busy(text: str) -> bool:
+    """True for an error that may be gone when nothing else is loading any more."""
+    text = text.lower()
+    return 'not a bot' in text or (is_transient(Exception(text)) and not any(
+        gone in text for gone in ('http error 404', 'http error 410')))
 
 
 def _before_processing(exc: BaseException) -> bool:
@@ -194,7 +210,7 @@ class _Downloader:
 
     def __init__(self, base: dict[str, Any], req: DownloadRequest, cancel: threading.Event, job: Job,
                  on_file: FileCb, attempt: int):
-        self._cancel, self._job, self._attempt = cancel, job, attempt
+        self._cancel, self._job, self._attempt, self._retries = cancel, job, attempt, req.retries
         self._emit: ProgressCb = lambda p: None
         self._index = self._count = None
         self._arrived = False                   # some media of the current item is here
@@ -216,9 +232,13 @@ class _Downloader:
         self.ydl.__exit__(*exc)
 
     def run(self, folder: str, start: Callable[[yt_dlp.YoutubeDL], dict | None],
-            emit: ProgressCb, quick: bool = False) -> tuple[dict | None, list[str]]:
-        """Downloads what `start(ydl)` starts, with its half-finished files in `folder`."""
+            emit: ProgressCb, quick: bool = False, pieces: int = 0) -> tuple[dict | None, list[str]]:
+        """Downloads what `start(ydl)` starts, with its half-finished files in `folder`; `pieces`: over
+        this many connections, when not as the request says."""
         self.ydl.params['extractor_args'] = QuickLookup.args(quick)
+        self.ydl.params['fragment_retries'] = min(self._retries, QUICK_PIECE_RETRIES) if quick else self._retries
+        if pieces:
+            self.ydl.params['concurrent_fragment_downloads'] = pieces
         self._final.staging = os.path.join(folder, 'kesz')
         self._final.collected = files = []
         self._emit, self._arrived = emit, False
@@ -325,7 +345,7 @@ class Engine:
             opts['cookiesfrombrowser'] = (cookies_browser.lower(),)
         if items:
             opts['playlist_items'] = ','.join(str(i) for i in sorted(set(items)))
-        quick = self._quick.wanted(cookies_browser)
+        quick = self._quick.wanted(url, cookies_browser)
         while True:
             try:
                 with yt_dlp.YoutubeDL(opts | {'extractor_args': QuickLookup.args(quick)}) as ydl:
@@ -377,7 +397,7 @@ class Engine:
         # playlist are looked up one by one when their turn comes, so those are always fresh
         job.reused = job.info is not None and not is_playlist(job.info)
         attempt = 0
-        quick = self._quick.wanted(req.cookies_browser)
+        quick = self._quick.wanted(req.url, req.cookies_browser)
         while True:
             try:
                 result = self._download_once(req, emit, cancel, on_file or finish_file, attempt, job, quick)
@@ -390,14 +410,13 @@ class Engine:
                 failure = DownloadCancelled('cancelled')
             except BlokiMusicError as e:
                 stale, transient = job.reused and _before_processing(e), is_transient(e)
-                unknown = quick and lookup_failed(e)
+                refused = quick and (transient or lookup_failed(e))
                 release(e)
                 failure = e
-                if not cancel.is_set() and (stale or unknown or (transient and attempt < AUTO_RETRIES)):
-                    job.info, job.reused = None, False          # once more, with a fresh analysis,
-                    job.make_continuable()                      # going on with what has arrived so far
-                    quick = quick and stale and not unknown     # and, unless it was only old, a complete one
-                    if not stale and not unknown:
+                if not cancel.is_set() and (stale or refused or (transient and attempt < AUTO_RETRIES)):
+                    job.info, job.reused, quick = None, False, False    # once more, with a fresh and complete
+                    job.make_continuable()                      # analysis, going on with what has arrived so far
+                    if not stale and not refused:
                         attempt += 1
                         emit(Progress(Status.DOWNLOADING, 0.0, message='Újrapróbálás…', retry=attempt))
                     continue
@@ -463,14 +482,31 @@ class Engine:
         progress = ListProgress(len(items), sum(1 for i in items if i.index in job.finished), attempt, emit,
                                 job.percents)
 
+        together = min(len(items), job.slots.most if job.slots else 1)
+        pieces = 1 if attempt else pieces_per_item(together, int(req.concurrent_fragments))
+        later: list[Item] = []                   # the site was too busy for these
+
         def worker(next_item: Callable[[], Item | None]) -> None:
             with _Downloader(self._base(), req, cancel, job, on_file, attempt) as d:
                 while (item := next_item()) is not None:
-                    self._download_item(d, item, playlist_fields(info, item, len(items)), req, job,
-                                        os.path.join(folder, f'{item.index:04d}'), progress)
+                    if self._download_item(d, item, playlist_fields(info, item, len(items)), req, job,
+                                           os.path.join(folder, f'{item.index:04d}'), progress, pieces):
+                        later.append(item)
 
-        run_items([i for i in items if i.index not in job.finished], worker, job.slots,
-                  lambda: cancel.is_set() or job.pause.is_set())
+        def stopped() -> bool:
+            return cancel.is_set() or job.pause.is_set()
+
+        run_items([i for i in items if i.index not in job.finished], worker, job.slots, stopped)
+        if later:                                # one by one, and only as long as it helps
+            again, later = sorted(later, key=lambda i: i.order), []
+            end = time.monotonic() + LATER_WAIT
+            while time.monotonic() < end and not stopped():
+                time.sleep(0.1)
+            run_items(again, worker, None, lambda: stopped() or bool(later))
+            if job.pause.is_set():
+                for item in again:               # those not tried yet get their chance when the list continues
+                    if item not in later:
+                        job.failed.pop(item.index, None)
         if cancel.is_set():
             raise DownloadCancelled('cancelled')
         left = [i for i in items if i.index not in job.finished and i.index not in job.failed]
@@ -481,7 +517,8 @@ class Engine:
         return DownloadResult(job.files, info.get('title') or '', [job.failed[i] for i in sorted(job.failed)])
 
     def _download_item(self, d: _Downloader, item: Item, fields: dict[str, Any], req: DownloadRequest,
-                       job: Job, folder: str, progress: ListProgress) -> None:
+                       job: Job, folder: str, progress: ListProgress, pieces: int) -> bool:
+        """True: it did not work now, but may when the rest of the list is ready."""
         os.makedirs(folder, exist_ok=True)
 
         def start(ydl: yt_dlp.YoutubeDL) -> dict | None:
@@ -491,38 +528,43 @@ class Engine:
             return ydl.process_ie_result(entry, download=True, extra_info=dict(fields))
 
         progress.item(item.order, Progress(Status.DOWNLOADING))
-        quick = self._quick.wanted(req.cookies_browser)
-        retried = False
+        quick = self._quick.wanted(str(item.entry.get('url') or ''), req.cookies_browser)
+        retried = busy = False
         while True:
             try:
-                info, files = d.run(folder, start, lambda p: progress.item(item.order, p), quick)
+                info, files = d.run(folder, start, lambda p: progress.item(item.order, p), quick,
+                                    1 if retried else pieces)
                 error = d.logger.errors[-1] if d.logger.errors else 'A letöltés nem hozott létre fájlt.'
             except DownloadCancelled as e:       # paused or cancelled: run_items stops the others
                 release(e)
                 progress.dropped(item.order)
-                return
+                return False
             except Exception as e:
                 files, error = [], str(e)
                 release(e)
             if files:
                 self._quick.learn(quick, info, req.cookies_browser)
+                job.failed.pop(item.index, None)
                 break
-            if quick and lookup_failed(Exception(error)):
-                quick = False                    # YouTube's quick way does not know it: the complete one
-            elif is_transient(Exception(error)) and not retried:
-                retried, quick = True, False
+            transient = is_transient(Exception(error))
+            if quick and (transient or lookup_failed(Exception(error))):
+                quick = False                    # YouTube's quick way did not work: the complete one
+            elif transient and not retried:
+                retried = True
             else:
                 message = friendly_error(Exception(error))
                 kept = self._keep_original(folder, req.output_dir) if 'postprocessing' in error.lower() else None
                 if kept:
                     files = [kept]
                     message = 'Az átalakítás nem sikerült, az eredeti fájl megmaradt.'
+                busy = not files and _too_busy(error)
                 job.failed[item.index] = (item.title, message)
                 break
         if files:
             job.finished[item.index] = files
         shutil.rmtree(folder, ignore_errors=True)
         progress.finished(item.order, bool(files))
+        return busy
 
     @staticmethod
     def _keep_original(temp_dir: str, output_dir: str) -> str | None:

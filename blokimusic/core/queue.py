@@ -70,6 +70,10 @@ class _Places:
     def __init__(self, queue: 'DownloadQueue'):
         self._queue, self.lent = queue, 0
 
+    @property
+    def most(self) -> int:
+        return self._queue.list_parallel
+
     def borrow(self) -> bool:
         return self._queue._lend(self)
 

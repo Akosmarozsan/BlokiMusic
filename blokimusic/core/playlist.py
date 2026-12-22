@@ -62,14 +62,17 @@ class ListProgress:
         self.total, self.retry, self._emit, self._percents = max(1, total), retry, emit, percents
         self._lock = threading.Lock()
         self._active: dict[int, Progress] = {}
-        self._done, self._failed = done, 0
+        self._done = done
+        self._failed: set[int] = set()
         self._order = done                       # the furthest item started, "4/12"
         self._start = (time.monotonic(), self._percent())
 
     def item(self, order: int, p: Progress) -> None:
         with self._lock:
             # a video's sound starts from 0% again: do not step back
-            self._percents[order] = p.percent = max(p.percent, self._percents.get(order, 0.0))
+            p.percent = max(p.percent, self._percents.get(order, 0.0))
+            if order not in self._failed:
+                self._percents[order] = p.percent
             self._active[order] = p
             self._order = max(self._order, order)
             out = self._sum()
@@ -79,8 +82,12 @@ class ListProgress:
         with self._lock:
             self._active.pop(order, None)
             self._percents.pop(order, None)
-            self._done += 1
-            self._failed += not ok
+            if order not in self._failed:        # else it is done already, this was its second chance
+                self._done += 1
+            if ok:
+                self._failed.discard(order)
+            else:
+                self._failed.add(order)
             out = self._sum()
         self._emit(out)
 
@@ -100,7 +107,7 @@ class ListProgress:
         return Progress(Status.DOWNLOADING if loading or not parts else Status.PROCESSING, percent,
                         sum(p.speed or 0 for p in loading) or None, eta,
                         playlist_index=self._order, playlist_count=self.total, playlist_done=self._done,
-                        playlist_active=len(parts), playlist_failed=self._failed, retry=self.retry)
+                        playlist_active=len(parts), playlist_failed=len(self._failed), retry=self.retry)
 
 
 def run_items(items: list[Item], worker: Callable[[Callable[[], Item | None]], None], slots=None,

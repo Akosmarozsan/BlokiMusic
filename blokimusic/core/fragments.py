@@ -18,6 +18,7 @@ from yt_dlp.postprocessor.common import PostProcessor
 from yt_dlp.utils import update_url_query
 
 MIN_PIECE = 1 << 20
+MAX_CONNECTIONS = 16         # of a whole playlist
 
 _PIECE = re.compile(r'-Frag(\d+)$')
 _write_ytdl_file = getattr(FragmentFD, '_write_ytdl_file', None)
@@ -32,6 +33,11 @@ def _write_true_index(self, ctx):
 
 if _write_ytdl_file is not None and _write_ytdl_file.__name__ != '_write_true_index':
     FragmentFD._write_ytdl_file = _write_true_index
+
+
+def pieces_per_item(items: int, chosen: int) -> int:
+    """How many connections one of `items` parallel downloads may use, when `chosen` is the setting."""
+    return max(1, min(chosen, MAX_CONNECTIONS // max(1, items)))
 
 
 def cut_into_pieces(fmt: dict[str, Any], connections: int) -> bool:

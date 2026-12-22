@@ -15,6 +15,7 @@ ROW_HEIGHT = 64
 ITEMS, FORMAT, PROGRESS, ACTIONS = 1, 2, 3, 4                   # columns; the titles get what is left
 WIDTHS = {ITEMS: 128, FORMAT: 132, PROGRESS: 200, ACTIONS: 222}
 TIGHT = WIDTHS | {ITEMS: 126, PROGRESS: 138}                    # a playlist in a narrow window
+CELL = 12                 # px: what the theme keeps free beside the contents of a cell
 NARROW = 800              # px: below this the format column gives its place to the titles
 MOVABLE = (Status.QUEUED, Status.PAUSED)
 
@@ -147,7 +148,7 @@ class Row:
         fl.addLayout(texts, 1)
         table.setCellWidget(row, 0, first)
 
-        items = QWidget()
+        self.counts = items = QWidget()
         il = QVBoxLayout(items)
         il.setContentsMargins(8, 8, 4, 8)
         il.setSpacing(2)
@@ -486,7 +487,10 @@ class QueuePage(QWidget):
         narrow = self.table.width() < NARROW
         self.table.setColumnHidden(ITEMS, not lists)
         self.table.setColumnHidden(FORMAT, narrow)
-        for i, w in (TIGHT if lists and narrow else WIDTHS).items():
+        widths = dict(TIGHT if lists and narrow else WIDTHS)
+        # the counters are never cut off, also when Windows shows larger or other letters
+        widths[ITEMS] = max([widths[ITEMS], *(r.counts.sizeHint().width() + CELL for r in self.widgets.values())])
+        for i, w in widths.items():
             if self.table.columnWidth(i) != w:
                 self.table.setColumnWidth(i, w)
 

@@ -109,8 +109,20 @@ def test_narrow_window_still_shows_the_items(win, tmp_path):
     assert page.table.isColumnHidden(FORMAT) and not page.table.isColumnHidden(ITEMS)
     row = page.widgets[next(iter(page.widgets))]
     assert row.active.sizeHint().width() <= row.active.width()
-    assert page.table.columnWidth(0) >= 180
+    assert page.table.columnWidth(0) >= 150       # 180 with the program's own letters, less with wider ones
     assert row.pause.geometry().right() < row.main.geometry().left()      # the buttons do not touch
+
+
+@pytest.mark.parametrize('width', [1280, 980])
+def test_the_counters_fit_with_larger_letters_too(win, tmp_path, width):
+    page, album = win.queue_page, _album(tmp_path)
+    win.resize(width, 680)
+    page.update_task(album)
+    row = page.widgets[album.id]
+    row.active.setStyleSheet('font-size: 15pt')
+    page.update_task(album)
+    QApplication.processEvents()
+    assert 128 < row.active.sizeHint().width() <= row.active.width()
 
 
 @pytest.mark.parametrize('theme', [t for _, t in THEMES])

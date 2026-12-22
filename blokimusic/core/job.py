@@ -25,6 +25,10 @@ class DownloadPaused(DownloadCancelled):
 class Slots(Protocol):
     """How a playlist asks the queue for more parallel downloads than the one it already has."""
 
+    @property
+    def most(self) -> int:
+        """At most this many at once."""
+
     def borrow(self) -> bool:
         """True: one more download may start now (give it back when it ends)."""
 

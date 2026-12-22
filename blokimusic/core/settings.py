@@ -93,7 +93,7 @@ class Settings:
     save_cover_jpg: bool = False
     split_artist_title: bool = True
     retries: int = 10
-    concurrent_fragments: int = 4
+    concurrent_fragments: int = 8
     cookies_browser: str = ''
     last_mode: str = 'video'
     setup_done: bool = False
@@ -115,8 +115,11 @@ class Settings:
         known = {f.name for f in fields(cls)}
         s = cls(**{k: v for k, v in raw.items() if k in known})
         s.max_parallel = max(1, min(8, int(s.max_parallel or 3)))
-        if 'list_parallel' not in raw and s.max_parallel != cls.max_parallel:
-            s.list_parallel = s.max_parallel    # before 2.3 one number meant both; a chosen one stays
+        if 'list_parallel' not in raw:          # saved before 2.3
+            if s.max_parallel != cls.max_parallel:
+                s.list_parallel = s.max_parallel        # one number meant both; a chosen one stays
+            if s.concurrent_fragments == 4:             # the default then
+                s.concurrent_fragments = cls.concurrent_fragments
         s.list_parallel = max(1, min(8, int(s.list_parallel or 1)))
         s.retries = max(0, min(50, int(s.retries or 0)))
         s.concurrent_fragments = max(1, min(16, int(s.concurrent_fragments or 1)))

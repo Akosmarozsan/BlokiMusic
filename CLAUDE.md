@@ -31,7 +31,8 @@ blokimusic/
     info.py  engine.py  postprocess.py  tagger.py  queue.py
     job.py (szünet/folytatás állapota)  playlist.py (lista elemei egymás mellett)
     fragments.py (YouTube darabokban; javítja a yt-dlp darabszámlálóját, enélkül a folytatott fájl sérülhet)
-    youtube.py (gyors YouTube-lekérdezés a deno-rejtvény nélküli lejátszóval; ha nem ismeri a videót, jön a teljes)
+    youtube.py (gyors YouTube-lekérdezés a deno-rejtvény nélküli lejátszóval; ha nem ismeri a videót, vagy a YouTube 403-mal
+                visszautasítja a darabjait, jön a teljes)
     conversion.py (a „Mégse” a futó FFmpeget is leállítja)
     settings.py (%APPDATA%\BlokiMusic; a régi BlokiToki- vagy MediaGrab-mappát egyszer átköltözteti)
     checks.py  ffmpeg_setup.py (SHA-256, biztonságos kicsomagolás)  system.py
