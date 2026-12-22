@@ -126,3 +126,25 @@ def test_screenshots(win, tmp_path, theme):
         win.resize(w, 560)
         QApplication.processEvents()
         assert win.grab().save(os.path.join(out, f'sor-{theme}-{w}.png'))
+
+
+# ---------------------------------------------------------------- US-55: how many items of a list at once
+def test_items_at_once_can_be_chosen(win):
+    s = win.settings_page
+    assert win.queue.list_parallel == 8 and s.list_parallel.currentData() == 8
+    assert [s.list_parallel.itemData(i) for i in range(s.list_parallel.count())] == list(range(1, 9))
+    s.list_parallel.setCurrentIndex(s.list_parallel.findData(5))
+    s.save_btn.click()
+    assert (win.queue.max_parallel, win.queue.list_parallel) == (3, 5)
+    saved = Settings.load(win.settings_path)
+    assert (saved.max_parallel, saved.list_parallel) == (3, 5)
+
+
+@pytest.mark.parametrize('theme', [t for _, t in THEMES])
+def test_settings_screenshots(win, tmp_path, theme):
+    win.go(3)
+    win.set_theme(theme)
+    win.resize(1100, 680)
+    QApplication.processEvents()
+    out = os.environ.get('BLOKI_SHOTS') or str(tmp_path)
+    assert win.grab().save(os.path.join(out, f'beall-{theme}.png'))

@@ -815,9 +815,12 @@ class SettingsPage(QWidget):
         self.template = QLineEdit(settings.filename_template)
         self.template.setToolTip('yt-dlp sablon, pl. %(artist,uploader)s - %(title)s')
         self.parallel = combo([(str(i), i) for i in range(1, MAX_PARALLEL + 1)])
-        self.parallel.setToolTip('Ennyi letöltés fut egyszerre. Lejátszási listából is ennyi elem jöhet egymás '
-                                 'mellett, ha a sorban más nem vár.')
+        self.parallel.setToolTip('A sorból ennyi letöltés fut egyszerre.')
         select_data(self.parallel, settings.max_parallel)
+        self.list_parallel = combo([(str(i), i) for i in range(1, MAX_PARALLEL + 1)])
+        self.list_parallel.setToolTip('Egy lejátszási lista ennyi elemét tölti egymás mellett. Ha a sorban más is fut, '
+                                      'a lista kevesebbet kap.')
+        select_data(self.list_parallel, settings.list_parallel)
         self.theme = combo(list(THEMES))
         select_data(self.theme, settings.theme)
         self.theme.setToolTip('Az OLED fekete téma valódi fekete hátteret használ: OLED-kijelzőn kíméli az '
@@ -826,7 +829,8 @@ class SettingsPage(QWidget):
         g.addWidget(field('Alapértelmezett mappa', self.out_dir), 0, 0)
         g.addWidget(field('Fájlnév-sablon', self.template), 0, 1)
         g.addWidget(field('Egyszerre futó letöltések', self.parallel), 1, 0)
-        g.addWidget(field('Téma', self.theme), 1, 1)
+        g.addWidget(field('Egy listából egyszerre', self.list_parallel), 1, 1)
+        g.addWidget(field('Téma', self.theme), 2, 0)
         l1.addLayout(g)
         root.addWidget(c1)
 
@@ -899,7 +903,7 @@ class SettingsPage(QWidget):
         s = self.settings
         s.output_dir = self.out_dir.text().strip() or s.output_dir
         s.filename_template = self.template.text().strip() or '%(title)s'
-        s.max_parallel = self.parallel.currentData()
+        s.max_parallel, s.list_parallel = self.parallel.currentData(), self.list_parallel.currentData()
         s.theme = self.theme.currentData()
         s.retries = self.retries.value()
         s.concurrent_fragments = self.fragments.value()
