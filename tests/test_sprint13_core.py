@@ -280,9 +280,10 @@ def test_a_refused_quick_stream_is_fetched_in_the_complete_way(youtube, tmp_path
 def test_a_video_nobody_finds_gives_the_usual_message(youtube, tmp_path):
     youtube.gone.add(_id(1))
     eng = Engine()
-    with pytest.raises(BlokiMusicError, match='not available'):
+    with pytest.raises(BlokiMusicError, match='nem érhető el') as e:
         eng.fetch_info(f'https://www.youtube.com/watch?v={_id(1)}')
-    with pytest.raises(BlokiMusicError, match='not available'):
+    assert 'not available' in e.value.detail
+    with pytest.raises(BlokiMusicError, match='nem érhető el'):
         eng.download(_song(_id(1), tmp_path / 'ki'))
     assert youtube.names() == [(_id(1), 'gyors'), (_id(1), 'teljes')] * 2
     assert os.listdir(tmp_path / 'ki') == []

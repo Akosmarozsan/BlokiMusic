@@ -5,7 +5,8 @@ import urllib.request
 
 from PySide6.QtCore import QObject, QRunnable, Signal
 
-from ..core.engine import Engine, BlokiMusicError, friendly_error
+from ..core.engine import Engine
+from ..core.errors import BlokiMusicError, friendly_error
 
 
 class JobSignals(QObject):

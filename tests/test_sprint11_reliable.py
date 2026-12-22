@@ -298,7 +298,8 @@ import threading  # noqa: E402
 
 from yt_dlp.utils import DownloadError  # noqa: E402
 
-from blokimusic.core.engine import AUTO_RETRIES, friendly_error, is_transient  # noqa: E402
+from blokimusic.core.engine import AUTO_RETRIES  # noqa: E402
+from blokimusic.core.errors import friendly_error, is_transient  # noqa: E402
 from blokimusic.core.models import DownloadResult, Status  # noqa: E402
 from blokimusic.core.queue import DownloadQueue  # noqa: E402
 

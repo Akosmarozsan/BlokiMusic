@@ -67,9 +67,12 @@ def main() -> int:
     from PySide6.QtCore import QTimer
     from PySide6.QtWidgets import QApplication
 
+    from .core import log
     from .gui.icons import app_icon
     from .gui.main_window import MainWindow
 
+    log.start()
+    log.log_versions()
     set_windows_app_id()
     app = QApplication(sys.argv)
     app.setApplicationName('BlokiMusic')
