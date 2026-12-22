@@ -3,7 +3,7 @@ from yt_dlp.utils import FormatSorter
 
 from blokimusic.core.info import available_heights, clean_title, parse_info, split_artist_title, tags_from_info
 from blokimusic.core.models import DownloadRequest, MediaInfo, Mode
-from blokimusic.core.options import build_ydl_opts, format_selector, format_sort, output_template
+from blokimusic.core.options import STEREO, build_ydl_opts, format_selector, format_sort, output_template
 from blokimusic.core.presets import AUDIO_FORMATS, VIDEO_FORMATS, qualities_for
 
 
@@ -12,11 +12,11 @@ def req(**kw):
 
 
 def test_selector_best_and_limited():
-    assert format_selector(req()) == 'bv*+(ba[audio_channels<=?2]/ba)/b'
+    assert format_selector(req()) == f'bv*+({STEREO}/ba)/b'
     s = format_selector(req(max_height=1080))
-    assert s == 'bv*[height<=?1080]+(ba[audio_channels<=?2]/ba)/b[height<=?1080]/bv*+(ba[audio_channels<=?2]/ba)/b'
+    assert s == f'bv*[height<=?1080]+({STEREO}/ba)/b[height<=?1080]/bv*+({STEREO}/ba)/b'
     assert '[fps<=?30]' in format_selector(req(max_height=720, max_fps=30))
-    assert format_selector(req(mode=Mode.AUDIO, max_height=720)) == 'ba[audio_channels<=?2]/ba/b'
+    assert format_selector(req(mode=Mode.AUDIO, max_height=720)) == f'{STEREO}/ba/b'
 
 
 @pytest.mark.parametrize('fmt', list(VIDEO_FORMATS))

@@ -8,8 +8,9 @@ from .models import DownloadRequest, Mode
 from .presets import AUDIO_FORMATS, MOV_PP_KEY, MOV_TAGS_PP_KEY, VIDEO_FORMATS
 
 # with deno (US-41) YouTube also offers 5.1 sound at a higher bitrate; stereo plays everywhere, so
-# surround is only taken when there is nothing else ('<=?': unknown channel counts qualify)
-STEREO = 'ba[audio_channels<=?2]'
+# surround is only taken when there is nothing else ('<=?': unknown channel counts qualify). The same goes
+# for YouTube's '251-drc' kind: that is the sound with its volume levelled, not the original
+STEREO = 'ba[audio_channels<=?2][format_id!*="-drc"]'
 SUB_LANGS = ['hu', 'hu-HU', 'en', 'en-US', 'en-GB']   # when no language was picked on the info card
 
 
@@ -48,7 +49,7 @@ def format_selector(req: DownloadRequest) -> str:
 
 def format_sort(req: DownloadRequest) -> list[str]:
     if req.mode is Mode.AUDIO:
-        return ['abr', 'asr']
+        return ['lang', 'abr', 'asr']       # the original language first: a dubbed track may have more bits
     vf = VIDEO_FORMATS[req.video_format]
     if req.video_format == 'mov':
         # US-45: MOV holds H.264/HEVC only. The chosen quality counts first; at the same size H.264 wins

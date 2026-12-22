@@ -10,6 +10,7 @@ Ha a Windows azt írja, hogy „A Windows megvédte a számítógépet”, katti
 - Egyszerre legfeljebb 8 letöltés futhat (eddig 5), az alapérték 3 maradt.
 - A „Mégse” a már futó átalakítást is azonnal leállítja (eddig végigvárta).
 - Átmeneti hiba után az automatikus újrapróbálás nem kezdi elölről a fájlt, hanem folytatja.
+- **Az eredeti hang:** a program mostantól nem a hangerő-kiegyenlített (DRC) vagy szinkronizált YouTube-hangsávot tölti le, ha annak kicsit nagyobb a bitrátája, hanem az eredetit.
 
 A 2.1.1 verzió újdonságai (javítások a windowsos próba után):
 - **Nem marad ki semmi csendben:** ha a mappában már van ugyanilyen nevű fájl, az új mellé kerül „Cím (2)” néven, a régi megmarad. Ugyanez igaz a feliratfájlokra és a borítóképre.

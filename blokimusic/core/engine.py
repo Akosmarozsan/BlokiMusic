@@ -148,6 +148,22 @@ class _FinalFilePP(PostProcessor):
         return [], info
 
 
+class _WaitPP(PostProcessor):
+    """YouTube lets a download start only when the ad before the video could be skipped ('available_at').
+    yt-dlp sleeps through that in one go; waiting here, before it, keeps pause and cancel quick."""
+
+    def __init__(self, downloader, stop_if_asked: Callable[[], None]):
+        super().__init__(downloader)
+        self._stop_if_asked = stop_if_asked
+
+    def run(self, info):
+        at = max(f.get('available_at') or 0 for f in info.get('requested_formats') or [info])
+        while (left := at - time.time()) > 0:
+            self._stop_if_asked()
+            time.sleep(min(left, 0.1))
+        return [], info
+
+
 def subtitle_files(info: dict[str, Any], media_path: str) -> list[str]:
     """The subtitle files yt-dlp moved next to the media (they keep the media's name: Title.hu.srt)."""
     folder = os.path.dirname(media_path)
@@ -184,6 +200,7 @@ class _Downloader:
             opts.pop('playlist_items', None)     # the items are picked already
         self.ydl = yt_dlp.YoutubeDL(opts)
         self.ydl.add_post_processor(PiecesPP(self.ydl), when='before_dl')
+        self.ydl.add_post_processor(_WaitPP(self.ydl, self._stop_if_asked), when='before_dl')
         self._final = _FinalFilePP(self.ydl, req, on_file, cancel)
         self.ydl.add_post_processor(self._final, when='after_move')
 

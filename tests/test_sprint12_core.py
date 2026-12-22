@@ -8,6 +8,7 @@ import time
 import pytest
 from conftest import FF, ffprobe, run
 from range_server import RangeServer, write_feed
+from test_sprint11_reliable import _pick, _v
 from yt_dlp.downloader.fragment import FragmentFD
 from yt_dlp.utils import DownloadCancelled
 
@@ -67,11 +68,11 @@ def _left_over(folder) -> list[str]:
 # ---------------------------------------------------------------- US-51: items side by side
 def test_playlist_uses_the_free_places(site, tmp_path):
     feed = write_feed(site.root, site.url, SONGS)
-    q = DownloadQueue(Engine(), max_parallel=3)
+    seen = set()                                         # every change, so a quick one is not missed
+    q = DownloadQueue(Engine(), max_parallel=3, on_update=lambda t: seen.add(
+        (t.playlist_active, t.playlist_done, t.playlist_count)))
     task = q.add(_music(feed, tmp_path / 'ki', playlist=True), 'Lista')
-    seen = set()
-    while not q.wait(0.02):
-        seen.add((task.playlist_active, task.playlist_done, task.playlist_count))
+    assert q.wait(40)
     assert task.status is Status.DONE and task.error == '' and task.skipped == []
     assert site.peak_files == 3 and max(a for a, _, _ in seen) == 3
     assert {c for _, _, c in seen} <= {None, 6} and max(d for _, d, _ in seen) >= 4
@@ -435,3 +436,47 @@ def test_cancel_stops_a_running_conversion(site, tmp_path):
     assert q.wait(20) and task.status is Status.CANCELLED
     assert time.monotonic() - t < 2 and passed == []
     assert os.listdir(tmp_path / 'ki') == []
+
+
+# ---------------------------------------------------------------- the right sound of a YouTube video
+def _a(fid, codec, abr, lang=None, **kw):
+    return {'format_id': fid, 'ext': 'webm' if codec == 'opus' else 'm4a', 'vcodec': 'none', 'acodec': codec,
+            'abr': abr, 'asr': 48000, 'audio_channels': 2, 'language_preference': lang, **kw}
+
+
+def test_the_volume_levelled_sound_is_not_taken():
+    """Test on the owner's PC: 251-drc won with 137.840 kbit/s against the original's 137.823."""
+    fmts = [_a('140', 'mp4a.40.2', 129.5), _a('251', 'opus', 137.823), _a('251-drc', 'opus', 137.840, quality=-.5)]
+    assert _pick(fmts, mode=Mode.AUDIO) == '251'
+    video = _v('vp9-720', 'vp9', 720)
+    assert _pick([*fmts, video], video_format='mkv') == 'vp9-720+251'
+    assert _pick([*(f for f in fmts if f['format_id'] != '251'), video], video_format='mkv') == 'vp9-720+140'
+    assert _pick(fmts[-1:], mode=Mode.AUDIO) == '251-drc'                 # nothing else: better than an error
+
+
+def test_a_dubbed_sound_does_not_win_with_its_bitrate():
+    fmts = [_a('251-en', 'opus', 140, -1), _a('251-hu', 'opus', 121, 10), _a('140-hu', 'mp4a.40.2', 129, 10),
+            _a('140-en', 'mp4a.40.2', 130, -1)]
+    assert _pick(fmts, mode=Mode.AUDIO) == '140-hu'                       # the best of the original language
+    assert _pick([*fmts, _v('avc-720', 'avc1.640028', 720)], video_format='mp4').endswith('-hu')
+
+
+# ---------------------------------------------------------------- the wait before a YouTube download
+def test_pause_and_cancel_do_not_sit_out_the_sites_wait(site, big_file, tmp_path, monkeypatch):
+    """YouTube starts a download only when the ad before the video could be skipped."""
+    _raw(monkeypatch)
+    info = _youtube_info(site)
+    info['formats'][0]['available_at'] = int(time.time()) + 4
+    eng = Engine()
+    monkeypatch.setattr(eng, '_kept_info', lambda req: info)
+    q = DownloadQueue(eng, max_parallel=2)
+    paused, cancelled = (q.add(_youtube_req(site, tmp_path / n)) for n in ('a', 'b'))
+    time.sleep(1)
+    asked = time.time()
+    q.pause(paused.id)
+    q.cancel(cancelled.id)
+    assert _until(lambda: paused.status is Status.PAUSED and cancelled.finished) and time.time() - asked < 1.5
+    assert site.requests('nagy.mp4') == []                                # and it did wait until then
+    q.resume(paused.id)
+    assert q.wait(30) and paused.status is Status.DONE
+    assert open(paused.files[0], 'rb').read() == open(big_file, 'rb').read()
