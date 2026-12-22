@@ -13,6 +13,8 @@ from yt_dlp.utils import DownloadCancelled
 
 
 TRIM = 1024      # bytes
+FOLDER_PREFIX = '.blokimusic-'
+RUNNING = 'fut'  # a file in the temp folder while a download writes there; still there = it was not stopped properly
 
 
 class DownloadPaused(DownloadCancelled):
@@ -46,10 +48,12 @@ class Job:
     `failed`    position -> (title, message) of the playlist items that could not be downloaded
     `percents`  how far the half-finished items of a playlist are (ListProgress keeps it)
     `info`      the analysis, so continuing does not analyse again; `reused` = it may be out of date
+    `leave`     the program is closing: a pause does not wait for the end of a conversion either
     """
 
     def __init__(self) -> None:
         self.pause = threading.Event()
+        self.leave = threading.Event()
         self.folder: str | None = None
         self.finished: dict[int, list[str]] = {}
         self.failed: dict[int, tuple[str, str]] = {}
@@ -66,7 +70,9 @@ class Job:
         """The temp folder; the same one after a pause, so yt-dlp finds its half-finished files."""
         if not (self.folder and os.path.isdir(self.folder)):
             os.makedirs(output_dir, exist_ok=True)
-            self.folder = tempfile.mkdtemp(prefix='.blokimusic-', dir=output_dir)
+            self.folder = tempfile.mkdtemp(prefix=FOLDER_PREFIX, dir=output_dir)
+        with open(os.path.join(self.folder, RUNNING), 'w'):
+            pass
         return self.folder
 
     def make_continuable(self) -> None:
@@ -76,6 +82,11 @@ class Job:
         then asks the server for nothing, the server answers with an error (416), and yt-dlp leaves
         out that piece of the stream.
         """
+        if self.leave.is_set():                  # a conversion was cut off: its half file looks like a finished one
+            shutil.rmtree(self.folder or '', ignore_errors=True)
+            self.folder = None
+            self.percents.clear()
+            return
         for folder, _, names in os.walk(self.folder or ''):
             for name in names:
                 path = os.path.join(folder, name)
@@ -87,6 +98,8 @@ class Job:
                     os.truncate(path, size - TRIM)
                 else:
                     os.remove(path)
+        if self.folder and os.path.exists(mark := os.path.join(self.folder, RUNNING)):
+            os.remove(mark)
 
     def discard(self) -> None:
         """Deletes the temp folder (after a finished, failed or cancelled download)."""

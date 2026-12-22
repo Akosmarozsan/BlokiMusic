@@ -14,19 +14,21 @@ from contextlib import contextmanager
 from yt_dlp.postprocessor import ffmpeg
 from yt_dlp.utils import DownloadCancelled, Popen
 
+from .job import DownloadPaused
+
 CHECK_EVERY = 0.25      # s
 _current = threading.local()
 
 
 @contextmanager
-def stoppable(cancel: threading.Event) -> Iterator[None]:
-    """FFmpeg started by this thread inside the block is killed when `cancel` is set."""
-    before = getattr(_current, 'cancel', None)
-    _current.cancel = cancel
+def stoppable(cancel: threading.Event, leave: threading.Event | None = None) -> Iterator[None]:
+    """FFmpeg started by this thread inside the block is killed when `cancel` or `leave` (job.Job) is set."""
+    before = getattr(_current, 'cancel', None), getattr(_current, 'leave', None)
+    _current.cancel, _current.leave = cancel, leave
     try:
         yield
     finally:
-        _current.cancel = before
+        _current.cancel, _current.leave = before
 
 
 class StoppablePopen(Popen):
@@ -42,6 +44,9 @@ class StoppablePopen(Popen):
                 if cancel.is_set():
                     self.kill(timeout=None)
                     raise DownloadCancelled('cancelled') from None
+                if _current.leave and _current.leave.is_set():
+                    self.kill(timeout=None)
+                    raise DownloadPaused from None
             except BaseException:
                 self.kill(timeout=None)
                 raise
