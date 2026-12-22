@@ -9,6 +9,7 @@ import yt_dlp
 from PIL import Image, ImageDraw
 
 from conftest import FF, ffprobe, run
+from blokimusic.core.audiopp import bitrate_options
 from blokimusic.core.engine import Engine
 from blokimusic.core.info import parse_info, suggested_tags, tags_from_info
 from blokimusic.core.models import DownloadRequest, Mode, Status
@@ -315,6 +316,34 @@ def test_a_24_bit_lossless_source_keeps_its_bits(server, media_root, tmp_path):
     path = Engine().download(DownloadRequest(url=f'{server}/studio.wav', output_dir=str(tmp_path), mode=Mode.AUDIO,
                                              audio_format='flac')).files[0]
     assert int(_audio(path)['bits_per_raw_sample']) == 24
+
+
+@pytest.mark.parametrize('ext, codec', [('opus', 'opus'), ('ogg', 'vorbis'), ('mp3', 'mp3'), ('m4a', 'aac')])
+@pytest.mark.parametrize('rate, channels', [(44100, 1), (22050, 2), (8000, 1), (96000, 2)])
+def test_the_highest_bitrate_works_with_every_sound(server, media_root, tmp_path, ext, codec, rate, channels):
+    """Opus and Vorbis refuse 320 kbps for a mono or an old recording, and the download ended with an error."""
+    name = f'felvetel-{rate}-{channels}.wav'
+    run([FF, '-y', '-f', 'lavfi', '-i', f'anoisesrc=duration=1:sample_rate={rate}', '-ac', str(channels),
+         os.path.join(media_root, name)])
+    files = Engine().download(DownloadRequest(url=f'{server}/{name}', output_dir=str(tmp_path), mode=Mode.AUDIO,
+                                              audio_format=ext, audio_bitrate=320)).files
+    s = _audio(files[0])
+    assert (s['codec_name'], s['channels']) == (codec, channels)
+
+
+@pytest.mark.parametrize('codec, kbps, rate, channels, options', [
+    ('libopus', 320, 48000, 2, ['-b:a', '320k']),
+    ('libopus', 320, 48000, 1, ['-b:a', '256k']),
+    ('libopus', 192, 8000, 1, ['-b:a', '192k']),
+    ('libvorbis', 320, 44100, 2, ['-b:a', '320k']),
+    ('libvorbis', 192, 44100, 1, ['-b:a', '192k']),
+    ('libvorbis', 256, 44100, 1, ['-q:a', '10']),                      # its best quality
+    ('libvorbis', 320, 22050, 2, ['-q:a', '10']),
+    ('libvorbis', 320, 96000, 2, ['-ar', '48000', '-b:a', '320k']),
+    ('libmp3lame', 320, 8000, 1, ['-b:a', '320k']),                    # lame picks what it can do by itself
+])
+def test_a_bitrate_the_encoder_refuses_becomes_its_best(codec, kbps, rate, channels, options):
+    assert bitrate_options(codec, kbps, rate, channels) == options
 
 
 @pytest.mark.parametrize('info, source', [
