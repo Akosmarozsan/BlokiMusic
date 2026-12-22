@@ -30,7 +30,8 @@ blokimusic/
     presets.py  models.py  options.py (DownloadRequest -> yt-dlp opciók, tiszta függvény)
     info.py  engine.py  postprocess.py  tagger.py  queue.py
     job.py (szünet/folytatás állapota)  playlist.py (lista elemei egymás mellett)
-    fragments.py (YouTube darabokban; javítja a yt-dlp darabszámlálóját, enélkül a folytatott fájl sérülhet)
+    fragments.py (YouTube darabokban; javítja a yt-dlp darabszámlálóját, enélkül a folytatott fájl sérülhet;
+                a félkész fájl darabolását a mellette lévő .pieces őrzi)
     youtube.py (gyors YouTube-lekérdezés a deno-rejtvény nélküli lejátszóval; ha nem ismeri a videót, vagy a YouTube 403-mal
                 visszautasítja a darabjait, jön a teljes; egyetlen videónál az infókártya alatt a háttérben készül)
     conversion.py (a „Mégse” a futó FFmpeget is leállítja)
