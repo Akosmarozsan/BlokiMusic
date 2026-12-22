@@ -165,7 +165,7 @@ def test_hdr_stays_hdr_in_an_mkv(clips, tmp_path, media_root, server):
     path = os.path.join(media_root, 'hdr60.mkv')
     run([FF, '-y', '-f', 'lavfi', '-i', 'testsrc2=size=320x180:rate=60:duration=1', '-f', 'lavfi',
          '-i', 'sine=frequency=440:duration=1', '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p10le',
-         '-color_primaries', 'bt2020', '-color_trc', 'smpte2084', '-colorspace', 'bt2020nc', '-c:a', 'aac', path])
+         '-vf', 'setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc', '-c:a', 'aac', path])
     req = DownloadRequest(url=f'{server}/hdr60.mkv', output_dir=str(tmp_path), video_format='mkv', max_fps=30)
     video = ffprobe(Engine().download(req).files[0])['streams'][0]
     assert (video['avg_frame_rate'], video['pix_fmt'], video['color_transfer']) == ('30/1', 'yuv420p10le', 'smpte2084')
