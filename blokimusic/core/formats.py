@@ -1,0 +1,54 @@
+"""What a download is going to give, told before it starts (US-47).
+
+YouTube has H.264 only up to 1080p, so "MP4 (H.264 / AAC)" in 4K means either another codec or a conversion.
+The answer comes from yt-dlp itself, with the same options the download uses, so it is not a guess.
+"""
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+from typing import Any
+
+import yt_dlp
+
+from .models import DownloadRequest
+from .options import format_selector, format_sort
+from .videopp import FPS_SLACK
+
+_NAMES = [(r'avc|[hx]264', 'H.264'), (r'av0?1', 'AV1'), (r'vp0?9', 'VP9'), (r'hev|hvc|[hx]265|bytevc1', 'H.265'),
+          (r'vp0?8', 'VP8'), (r'mp4v|mpeg4|h263', 'MPEG-4'), (r'theora', 'Theora')]
+
+
+def codec_name(vcodec: str | None) -> str:
+    """'avc1.64002a' -> 'H.264'; '' when the site did not tell."""
+    raw = (vcodec or '').lower()
+    if raw in ('', 'none'):
+        return ''
+    return next((name for pattern, name in _NAMES if re.match(pattern, raw)), vcodec)
+
+
+@dataclass(frozen=True)
+class VideoPreview:
+    width: int | None
+    height: int | None
+    fps: float | None
+    codec: str                  # 'AV1'; '' = unknown
+    h264: bool | None           # None = unknown
+    h264_height: int | None     # the largest size within the chosen limit that exists in H.264
+    slower_fps: bool            # the frame rate has to be lowered by conversion
+
+
+def preview(info: dict[str, Any], req: DownloadRequest) -> VideoPreview | None:
+    """The streams yt-dlp takes for `req` from an analysed video. No network; None when there is no picture."""
+    opts = {'quiet': True, 'no_warnings': True, 'simulate': True, 'format': format_selector(req),
+            'format_sort': format_sort(req)}
+    with yt_dlp.YoutubeDL(opts) as ydl:
+        got = ydl.process_ie_result(ydl.sanitize_info(info, True), download=False)
+    video = next((f for f in got.get('requested_formats') or [got] if f.get('vcodec') != 'none'), None)
+    if video is None:
+        return None
+    codec, fps = codec_name(video.get('vcodec')), video.get('fps')
+    sizes = [f['height'] for f in info.get('formats') or [] if f.get('height')
+             and codec_name(f.get('vcodec')) == 'H.264' and (not req.max_height or f['height'] <= req.max_height)]
+    return VideoPreview(video.get('width'), video.get('height'), fps, codec, codec == 'H.264' if codec else None,
+                        max(sizes, default=None), bool(req.max_fps and fps and fps > req.max_fps + FPS_SLACK))

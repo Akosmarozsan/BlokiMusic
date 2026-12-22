@@ -15,11 +15,12 @@ from yt_dlp.utils import DownloadCancelled, DownloadError
 from .conversion import failed_output, stoppable
 from .errors import BlokiMusicError, before_processing, cause_of, explain, is_transient, too_busy
 from .files import move_into_place
+from .formats import VideoPreview, preview
 from .fragments import PiecesPP, pieces_per_item
 from .info import parse_info
 from .job import DownloadPaused, Job, release
 from .log import log
-from . import movpp  # noqa: F401  (registers the MOV step with yt-dlp before any download)
+from . import videopp  # noqa: F401  (registers our steps with yt-dlp before any download)
 from .models import DownloadRequest, DownloadResult, MediaInfo, Mode, Progress, Status
 from .options import build_ydl_opts
 from .playlist import Item, ListProgress, is_playlist, playlist_fields, playlist_items, run_items
@@ -386,6 +387,17 @@ class Engine:
         while looking and not stopped() and not looking[0].wait(0.1):
             pass
         return self._kept_info(req, quick=False)
+
+    def preview(self, req: DownloadRequest) -> VideoPreview | None:
+        """US-47: what the download will give, for an analysed video; None = nothing to tell."""
+        info = self._kept_info(req) if req.mode is Mode.VIDEO else None
+        if not info or is_playlist(info):
+            return None
+        try:
+            return preview(info, req)
+        except Exception:                       # it is only a hint, the download tells what is wrong
+            log.exception('Az előnézet nem sikerült')
+            return None
 
     # ---- download ---------------------------------------------------------------
     def download(self, req: DownloadRequest, on_progress: ProgressCb | None = None,

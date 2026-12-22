@@ -5,7 +5,7 @@ import os
 from typing import Any, Callable
 
 from .models import DownloadRequest, Mode
-from .presets import AUDIO_FORMATS, MOV_PP_KEY, MOV_TAGS_PP_KEY, VIDEO_FORMATS
+from .presets import AUDIO_FORMATS, FPS_PP_KEY, MOV_TAGS_PP_KEY, VIDEO_FORMATS, VIDEO_PP_KEY
 
 # with deno (US-41) YouTube also offers 5.1 sound at a higher bitrate; stereo plays everywhere, so
 # surround is only taken when there is nothing else ('<=?': unknown channel counts qualify). The same goes
@@ -35,14 +35,13 @@ def subtitle_langs(req: DownloadRequest) -> list[str]:
 def format_selector(req: DownloadRequest) -> str:
     """yt-dlp format selector. Filters use '<=?' so formats with unknown size still qualify,
     and the last alternatives fall back to 'whatever is best' so a download never fails
-    just because the exact limit is not available."""
+    just because the exact limit is not available. The frame rate is no filter: a size that exists only with
+    60 fps would be lost (US-47, B8); format_sort prefers a lower rate, and videopp.py makes one if needed."""
     if req.mode is Mode.AUDIO:
         return f'{STEREO}/ba/b'
     flt = ''
     if req.max_height:
         flt += f'[height<=?{int(req.max_height)}]'
-    if req.max_fps:
-        flt += f'[fps<=?{int(req.max_fps)}]'
     tiers = [flt, ''] if flt else ['']
     return '/'.join(f'bv*{t}+({STEREO}/ba)/b{t}' for t in tiers)
 
@@ -51,14 +50,12 @@ def format_sort(req: DownloadRequest) -> list[str]:
     if req.mode is Mode.AUDIO:
         return ['lang', 'abr', 'asr']       # the original language first: a dubbed track may have more bits
     vf = VIDEO_FORMATS[req.video_format]
-    if req.video_format == 'mov':
-        # US-45: MOV holds H.264/HEVC only. The chosen quality counts first; at the same size H.264 wins
-        # (even at a lower frame rate), so VP9/AV1 is taken, and re-encoded by movpp, only when needed
-        return ['res', *vf.sort, 'fps']
-    sort = ['res', 'fps', *vf.sort]
-    if req.prefer_h264 and 'vcodec:h264' not in sort:
-        sort += ['vcodec:h264', 'acodec:aac']
-    return sort
+    fps = f'fps:{int(req.max_fps) + 1}' if req.max_fps else 'fps'      # +1: 30.02 is still 30
+    if vf.final_pp == 'own':
+        # MP4 and MOV promise H.264. The chosen size counts first; at the same size H.264 wins (even at a
+        # lower frame rate), so VP9/AV1 is taken only when the size has nothing else (US-45, US-47)
+        return ['res', *vf.sort, fps]
+    return ['res', fps, *vf.sort]
 
 
 def output_template(req: DownloadRequest) -> str:
@@ -88,8 +85,10 @@ def postprocessors(req: DownloadRequest) -> list[dict[str, Any]]:
         pps.append({'key': 'FFmpegSubtitlesConvertor', 'format': subtitle_format(req), 'when': 'before_dl'})
     if req.embed_thumbnail and vf.embeds_thumbnail:
         pps.append({'key': 'FFmpegThumbnailsConvertor', 'format': 'jpg', 'when': 'before_dl'})
-    if vf.final_pp == 'mov':
-        pps.append({'key': MOV_PP_KEY})
+    if req.max_fps:
+        pps.append({'key': FPS_PP_KEY, 'limit': int(req.max_fps)})
+    if vf.final_pp == 'own':
+        pps.append({'key': VIDEO_PP_KEY, 'container': vf.key, 'h264': req.to_h264})
     else:
         key = 'FFmpegVideoRemuxer' if vf.final_pp == 'remux' else 'FFmpegVideoConvertor'
         pps.append({'key': key, 'preferedformat': vf.key})
@@ -98,7 +97,7 @@ def postprocessors(req: DownloadRequest) -> list[dict[str, Any]]:
         pps.append({'key': 'FFmpegEmbedSubtitle', 'already_have_subtitle': keep_subs})
     pps.append({'key': 'FFmpegMetadata', 'add_metadata': True, 'add_chapters': True, 'add_infojson': False})
     if req.embed_thumbnail and vf.embeds_thumbnail:
-        if vf.final_pp == 'mov':
+        if vf.key == 'mov':
             pps.append({'key': MOV_TAGS_PP_KEY})      # EmbedThumbnail needs a tag block to put the cover in
         pps.append({'key': 'EmbedThumbnail', 'already_have_thumbnail': False})
     return pps

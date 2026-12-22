@@ -15,7 +15,7 @@ def test_selector_best_and_limited():
     assert format_selector(req()) == f'bv*+({STEREO}/ba)/b'
     s = format_selector(req(max_height=1080))
     assert s == f'bv*[height<=?1080]+({STEREO}/ba)/b[height<=?1080]/bv*+({STEREO}/ba)/b'
-    assert '[fps<=?30]' in format_selector(req(max_height=720, max_fps=30))
+    assert format_selector(req(max_height=720, max_fps=30)) == format_selector(req(max_height=720))    # US-47
     assert format_selector(req(mode=Mode.AUDIO, max_height=720)) == f'{STEREO}/ba/b'
 
 
@@ -23,7 +23,7 @@ def test_selector_best_and_limited():
 def test_format_sort_fields_are_valid_for_ytdlp(fmt):
     # FormatSorter raises on unknown sort fields, so this proves yt-dlp accepts them
     # yt-dlp silently ignores unknown sort fields, so check against its own field table
-    for item in format_sort(req(video_format=fmt, prefer_h264=True)) + format_sort(req(mode=Mode.AUDIO)):
+    for item in format_sort(req(video_format=fmt, to_h264=True)) + format_sort(req(mode=Mode.AUDIO)):
         assert item.split(':')[0].lstrip('+') in FormatSorter.settings, item
 
 
@@ -31,10 +31,10 @@ def test_video_postprocessors_per_container():
     for key, vf in VIDEO_FORMATS.items():
         o = build_ydl_opts(req(video_format=key, embed_subtitles=True), '/tmp/t')
         keys = [p['key'] for p in o['postprocessors']]
-        final = {'remux': 'FFmpegVideoRemuxer', 'convert': 'FFmpegVideoConvertor', 'mov': 'BlokiMov'}[vf.final_pp]
+        final = {'remux': 'FFmpegVideoRemuxer', 'convert': 'FFmpegVideoConvertor', 'own': 'BlokiVideo'}[vf.final_pp]
         assert final in keys
-        if vf.final_pp != 'mov':      # MOV has its own step (US-45), it always writes .mov
-            assert next(p for p in o['postprocessors'] if p['key'] == final)['preferedformat'] == key
+        assert next(p for p in o['postprocessors'] if p['key'] == final)[
+            'container' if vf.final_pp == 'own' else 'preferedformat'] == key
         assert ('EmbedThumbnail' in keys) == vf.embeds_thumbnail
         assert ('FFmpegEmbedSubtitle' in keys) == vf.embeds_subtitles
         assert o['merge_output_format'] == vf.merge
@@ -90,7 +90,7 @@ def test_heights_and_quality_list():
             {'height': 360, 'vcodec': 'avc1'}, {'vcodec': 'none', 'height': None}]
     assert available_heights(fmts) == [1080, 720, 360]
     labels = [h for _, h in qualities_for([1080, 720, 360])]
-    assert labels == [None, 720, 480, 360]
+    assert labels == [None, 720, 360]      # 480p would give the 360p file (US-47)
     assert len(qualities_for([])) == 7
 
 

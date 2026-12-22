@@ -11,7 +11,7 @@ import pytest
 from yt_dlp.postprocessor.common import PostProcessingError
 
 from blokimusic.core import log as applog
-from blokimusic.core import movpp
+from blokimusic.core import videopp
 from blokimusic.core.conversion import StoppablePopen, failed_output, stoppable
 from blokimusic.core.engine import BlokiMusicError, Engine
 from blokimusic.core.models import DownloadRequest, Mode, Status
@@ -169,7 +169,7 @@ def test_a_full_disk_during_conversion_is_told(server, tmp_path, monkeypatch, lo
                             'left on device\\nConversion failed!")'], text=True,
                            stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         raise PostProcessingError('Conversion failed!')
-    monkeypatch.setattr(movpp.BlokiMovPP, 'run', full)
+    monkeypatch.setattr(videopp.BlokiVideoPP, 'run', full)
     monkeypatch.setattr(Engine, '_keep_original', staticmethod(lambda *a: None))
     with pytest.raises(BlokiMusicError) as e:
         Engine().download(DownloadRequest(url=f'{server}/clip.mp4', output_dir=str(tmp_path / 'ki'),

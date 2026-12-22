@@ -25,16 +25,25 @@ def split_artist_title(title: str) -> tuple[str, str] | None:
     return m.group('artist').strip(), m.group('title').strip()
 
 
+_VIDEO_EXTS = frozenset({'mp4', 'm4v', 'webm', 'mkv', 'mov', 'avi', 'ogv', 'flv', 'mpg', 'mpeg', 'wmv', '3gp', 'ts'})
+
+
+def _is_video(fmt: dict[str, Any]) -> bool:
+    """Some sites (Internet Archive, B13) do not tell the codec: then the kind of file decides."""
+    vcodec = fmt.get('vcodec')
+    if vcodec is None:
+        return (fmt.get('ext') or '').lower() in _VIDEO_EXTS
+    return vcodec != 'none'
+
+
 def available_heights(formats: list[dict[str, Any]] | None) -> list[int]:
-    hs = {int(f['height']) for f in (formats or [])
-          if f.get('height') and f.get('vcodec') not in (None, 'none')}
-    return sorted(hs, reverse=True)
+    return sorted({int(f['height']) for f in formats or [] if f.get('height') and _is_video(f)}, reverse=True)
 
 
 def _has_video(info: dict[str, Any]) -> bool:
     fmts = info.get('formats') or []
     if fmts:
-        return any(f.get('vcodec') not in (None, 'none') for f in fmts)
+        return any(_is_video(f) for f in fmts)
     return info.get('vcodec') not in ('none',)
 
 

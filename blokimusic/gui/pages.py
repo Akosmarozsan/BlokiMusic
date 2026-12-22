@@ -13,7 +13,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QButtonGroup, QCheckBox, QComb
 from ..core.engine import Engine
 from ..core.links import ClipboardOffer
 from ..core.models import DownloadRequest, MediaInfo, Mode
-from ..core.presets import AUDIO_BITRATES, AUDIO_FORMATS, VIDEO_FORMATS, qualities_for
+from ..core.presets import AUDIO_BITRATES, AUDIO_FORMATS, VIDEO_FORMATS, nearest_quality, qualities_for
 from ..core.queue import MAX_PARALLEL
 from ..core.settings import SUBTITLE_LANGS, History, Settings, human_size
 from ..core.subtitles import SubtitleLang, default_choice
@@ -539,9 +539,10 @@ class DownloadPage(QWidget):
     def _fill_qualities(self, heights: list[int]):
         keep = self.quality.currentData() if self.quality.count() else self.settings.max_height
         self.quality.clear()
-        for text, h in qualities_for(heights):
+        offered = qualities_for(heights)
+        for text, h in offered:
             self.quality.addItem(text, h)
-        select_data(self.quality, keep)
+        select_data(self.quality, nearest_quality([h for _, h in offered], keep))
 
     def paste(self):
         text = QGuiApplication.clipboard().text().strip()
