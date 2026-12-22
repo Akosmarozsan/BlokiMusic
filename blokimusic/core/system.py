@@ -1,9 +1,8 @@
-"""Environment checks: FFmpeg location, yt-dlp version, updating the engine."""
+"""Environment checks: where FFmpeg and deno are, what the engine can do (updating it: core/motor.py)."""
 from __future__ import annotations
 
 import os
 import shutil
-import subprocess
 import sys
 
 
@@ -63,11 +62,6 @@ def has_ffprobe(ffmpeg_dir: str | None) -> bool:
     return shutil.which('ffprobe') is not None
 
 
-# yt-dlp with its default extras and curl_cffi: some sites (Bandcamp, US-41) only answer a browser-like
-# client ("impersonation"), which yt-dlp can only do through curl_cffi
-ENGINE_PACKAGE = 'yt-dlp[default,curl-cffi]'
-
-
 def engine_features() -> dict[str, object]:
     """What the bundled engine can do: browser impersonation targets (curl_cffi), the YouTube
     challenge scripts (yt-dlp-ejs) and the JavaScript runtime that runs them (deno version or None).
@@ -85,16 +79,3 @@ def ytdlp_version() -> str:
         return __version__
     except Exception:  # pragma: no cover
         return 'ismeretlen'
-
-
-def update_ytdlp(timeout: int = 300) -> tuple[bool, str]:
-    """Upgrade yt-dlp with pip. A frozen .exe cannot pip-install into itself, so it reports that."""
-    if getattr(sys, 'frozen', False):
-        return False, 'A telepített (.exe) változatban a motor az új BlokiMusic kiadással frissül.'
-    cmd = [sys.executable, '-m', 'pip', 'install', '-U', ENGINE_PACKAGE]
-    try:
-        p = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
-    except Exception as e:  # pragma: no cover
-        return False, str(e)
-    tail = (p.stdout + p.stderr).strip().splitlines()[-3:]
-    return p.returncode == 0, '\n'.join(tail)

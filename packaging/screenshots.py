@@ -161,7 +161,7 @@ def main() -> int:
         task('https://www.youtube.com/watch?v=Pd42xQ', 'Podcast – 42. rész', Mode.AUDIO, audio_format='mp3',
              status=Status.DONE, percent=100),
         task('https://pelda.hu/nem-letezo', 'https://pelda.hu/nem-letezo', status=Status.ERROR,
-             error='A tartalom nem található (404).'),
+             error='A tartalom nem található (404). Nézd meg, jó-e a link.', detail='HTTP Error 404: Not Found'),
     ]
     for t in tasks:
         win.queue_page.update_task(t)

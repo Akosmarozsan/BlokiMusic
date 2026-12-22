@@ -132,7 +132,7 @@ class SetupDialog(QDialog):
         self.primary.setEnabled(False)
         job = Job(lambda: self.checker(self.output_dir))
         job.signals.done.connect(self.show_checks)
-        job.signals.failed.connect(lambda m: self.show_checks([]))
+        job.signals.failed.connect(lambda _msg, _detail: self.show_checks([]))
         self._jobs.append(job)
         QThreadPool.globalInstance().start(job)
 

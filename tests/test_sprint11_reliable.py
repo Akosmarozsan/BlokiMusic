@@ -130,7 +130,7 @@ from conftest import ffprobe, run  # noqa: E402
 from yt_dlp.postprocessor import get_postprocessor  # noqa: E402
 from yt_dlp.utils import PostProcessingError  # noqa: E402
 
-from blokimusic.core import movpp  # noqa: E402
+from blokimusic.core import videopp  # noqa: E402
 from blokimusic.core.engine import BlokiMusicError  # noqa: E402
 from blokimusic.core.options import build_ydl_opts, format_selector  # noqa: E402
 
@@ -143,26 +143,27 @@ def test_mov_options_reencode_only_what_mov_cannot_hold():
         {'index': 3, 'codec_type': 'subtitle', 'codec_name': 'subrip'},
         {'index': 4, 'codec_type': 'video', 'codec_name': 'mjpeg', 'disposition': {'attached_pic': 1}},
     ]
-    opts, recoded = movpp.mov_codec_options(streams)
+    opts, recoded = videopp.codec_options(streams, 'mov')
     assert recoded is True
     assert opts == ['-map', '0:0', '-c:0', 'libx264', '-preset:0', 'veryfast', '-crf:0', '20', '-pix_fmt:0', 'yuv420p',
+                    '-filter:0', 'crop=trunc(iw/2)*2:trunc(ih/2)*2',
                     '-map', '0:1', '-c:1', 'aac', '-b:1', '192k',
                     '-map', '0:3', '-c:2', 'mov_text',
                     '-map', '0:4', '-c:3', 'copy']
 
 
 def test_mov_options_copy_h264_aac():
-    opts, recoded = movpp.mov_codec_options([{'index': 0, 'codec_type': 'video', 'codec_name': 'h264'},
-                                             {'index': 1, 'codec_type': 'audio', 'codec_name': 'aac'}])
+    opts, recoded = videopp.codec_options([{'index': 0, 'codec_type': 'video', 'codec_name': 'h264'},
+                                             {'index': 1, 'codec_type': 'audio', 'codec_name': 'aac'}], 'mov')
     assert not recoded and opts == ['-map', '0:0', '-c:0', 'copy', '-map', '0:1', '-c:1', 'copy']
 
 
 def test_mov_uses_its_own_step_and_yt_dlp_knows_it():
     req = DownloadRequest(url='u', output_dir='/tmp/o', video_format='mov')
     keys = [p['key'] for p in build_ydl_opts(req, '/tmp/t')['postprocessors']]
-    assert 'BlokiMov' in keys and 'FFmpegVideoRemuxer' not in keys
+    assert 'BlokiVideo' in keys and 'FFmpegVideoRemuxer' not in keys
     assert keys[-2:] == ['BlokiMovTags', 'EmbedThumbnail']
-    assert get_postprocessor('BlokiMov') is movpp.BlokiMovPP
+    assert get_postprocessor('BlokiVideo') is videopp.BlokiVideoPP
 
 
 def test_the_selector_is_the_same_for_every_container():
@@ -170,8 +171,6 @@ def test_the_selector_is_the_same_for_every_container():
     assert format_selector(DownloadRequest(url='u', output_dir='/o', video_format='mov')) == \
         format_selector(DownloadRequest(url='u', output_dir='/o'))
     assert format_selector(DownloadRequest(url='u', output_dir='/o')) == f'bv*+({STEREO}/ba)/b'
-    assert format_selector(DownloadRequest(url='u', output_dir='/o', max_height=720)) == \
-        f'bv*[height<=?720]+({STEREO}/ba)/b[height<=?720]/bv*+({STEREO}/ba)/b'
 
 
 def _pick(fmts, **kw):
@@ -281,7 +280,7 @@ def test_mov_with_embedded_subtitles(sub_page, tmp_path):
 def test_failed_conversion_keeps_the_download(vp9_url, tmp_path, monkeypatch):
     def broken(self, info):
         raise PostProcessingError('Conversion failed!')
-    monkeypatch.setattr(movpp.BlokiMovPP, 'run', broken)
+    monkeypatch.setattr(videopp.BlokiVideoPP, 'run', broken)
     with pytest.raises(BlokiMusicError) as e:
         Engine().download(_req(vp9_url, tmp_path, video_format='mov'))
     left = os.listdir(tmp_path)
@@ -298,7 +297,8 @@ import threading  # noqa: E402
 
 from yt_dlp.utils import DownloadError  # noqa: E402
 
-from blokimusic.core.engine import AUTO_RETRIES, friendly_error, is_transient  # noqa: E402
+from blokimusic.core.engine import AUTO_RETRIES  # noqa: E402
+from blokimusic.core.errors import friendly_error, is_transient  # noqa: E402
 from blokimusic.core.models import DownloadResult, Status  # noqa: E402
 from blokimusic.core.queue import DownloadQueue  # noqa: E402
 

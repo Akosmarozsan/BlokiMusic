@@ -14,8 +14,10 @@ from typing import Callable
 
 from yt_dlp.utils import DownloadCancelled
 
-from .engine import Engine, BlokiMusicError, friendly_error
+from .engine import Engine
+from .errors import BlokiMusicError, explain
 from .job import DownloadPaused, Job
+from .log import log
 from .models import DownloadRequest, Progress, Status
 
 _ids = itertools.count(1)
@@ -34,6 +36,7 @@ class Task:
     speed: float | None = None
     eta: int | None = None
     error: str = ''
+    detail: str = ''                # the raw text behind the error (US-46)
     files: list[str] = field(default_factory=list)
     playlist_index: int | None = None
     playlist_count: int | None = None
@@ -298,10 +301,11 @@ class DownloadQueue:
             status = Status.PAUSED
         except DownloadCancelled:
             status = Status.CANCELLED
-        except BlokiMusicError as e:
-            task.error = str(e)
         except Exception as e:  # never let a worker thread die silently
-            task.error = friendly_error(e)
+            if not isinstance(e, BlokiMusicError):
+                log.exception('Váratlan hiba letöltés közben')
+            shown = explain(e)
+            task.error, task.detail = str(shown), shown.detail
         with self._lock:
             if status is Status.PAUSED:
                 if task.cancel_event.is_set():

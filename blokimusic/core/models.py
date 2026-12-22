@@ -49,7 +49,7 @@ class DownloadRequest:
     retries: int = 10
     concurrent_fragments: int = 4
     cookies_browser: str | None = None
-    prefer_h264: bool = False
+    to_h264: bool = False                     # MP4: convert a picture that is not H.264 (US-47)
 
 
 def format_duration(seconds: float | None) -> str:
