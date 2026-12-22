@@ -17,6 +17,10 @@ uses one, a playlist's share depends on the settings), and with it the size of t
 half-finished file keeps the pieces it was begun with; they are noted down next to it ('.pieces').
 With the size, that also tells when another stream comes under the same name (US-57: the quick and the
 complete lookup may choose differently): what is there of the first one is not continued then.
+
+How far it is: yt-dlp guesses the size of such a file from the pieces, and with several coming at once it
+guesses too much (15% was shown when 82% was here). It also leaves out the pieces that were here before a
+pause. The size is known, so arrived() works it out from that.
 """
 from __future__ import annotations
 
@@ -33,6 +37,8 @@ from yt_dlp.utils import update_url_query
 
 MIN_PIECE = 1 << 20
 MAX_CONNECTIONS = 16         # of a whole playlist
+
+SIZE, HERE = '_blokimusic_size', '_blokimusic_here'      # of a file cut up here: all of it; its pieces from before
 
 _PIECE = re.compile(r'-Frag(\d+)$')
 _write_ytdl_file = getattr(FragmentFD, '_write_ytdl_file', None)
@@ -143,7 +149,18 @@ def cut_into_pieces(fmt: dict[str, Any], connections: int, path: str = '') -> bo
         for start, end in zip(starts, [*starts[1:], size])]
     fmt['protocol'] = 'http_dash_segments'
     fmt.pop('downloader_options')
+    fmt[SIZE] = size
+    # one that is still on its way ('.part' at the end too) is counted by yt-dlp when it goes on
+    fmt[HERE] = sum(os.path.getsize(p) for p in glob.glob(glob.escape(path) + '.part-Frag*') if not p.endswith('.part')) if path else 0
     return True
+
+
+def arrived(report: dict[str, Any]) -> tuple[int, int | None]:
+    """(bytes here, bytes in all or None) out of a progress report of yt-dlp."""
+    info, done = report.get('info_dict') or {}, report.get('downloaded_bytes') or 0
+    if info.get(SIZE):
+        return min(done + info[HERE], info[SIZE]), info[SIZE]
+    return done, report.get('total_bytes') or report.get('total_bytes_estimate')
 
 
 class PiecesPP(PostProcessor):
