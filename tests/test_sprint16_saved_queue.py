@@ -5,6 +5,7 @@ import os
 import subprocess
 import sys
 import textwrap
+import threading
 import time
 
 import pytest
@@ -370,6 +371,22 @@ def test_many_changes_are_written_together(tmp_path, path, monkeypatch):
     assert len(writes) < 20
     tasks.clear()
     saved.close()                                                  # the last state, without waiting
+    assert not os.path.exists(path)
+
+
+def test_an_older_state_is_not_written_over_the_last_one(tmp_path, path, monkeypatch):
+    """The program is closed while the background save is still busy."""
+    from blokimusic.core import saved_queue
+    saved, tasks, busy, go = SavedQueue(path), [Task(_req('x', tmp_path), 'x')], threading.Event(), threading.Event()
+    real = saved_queue._to_dict
+    monkeypatch.setattr(saved_queue, '_to_dict', lambda t: busy.set() or go.wait(5) and real(t))
+    saved.follow(lambda: list(tasks))
+    saved.changed()
+    assert busy.wait(5)
+    tasks.clear()
+    threading.Timer(0.3, go.set).start()
+    saved.close()
+    time.sleep(0.5)
     assert not os.path.exists(path)
 
 

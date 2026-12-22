@@ -35,6 +35,8 @@ blokimusic/
     youtube.py (gyors YouTube-lekérdezés a deno-rejtvény nélküli lejátszóval; ha nem ismeri a videót, vagy a YouTube 403-mal
                 visszautasítja a darabjait, jön a teljes; egyetlen videónál az infókártya alatt a háttérben készül)
     conversion.py (a „Mégse” a futó FFmpeget is leállítja)
+    saved_queue.py (US-35: queue.json, a be nem fejezett letöltések minden változás után; a queue.lock miatt csak az elsőként
+                indított program őrzi; a temp mappában a „fut” fájl jelzi, hogy a letöltést nem rendben állították le)
     settings.py (%APPDATA%\BlokiMusic; a régi BlokiToki- vagy MediaGrab-mappát egyszer átköltözteti)
     checks.py  ffmpeg_setup.py (SHA-256, biztonságos kicsomagolás)  system.py
   gui/             PySide6: main_window, pages, queue_page, setup_dialog, tip_dialog, track_picker, theme, icons, workers

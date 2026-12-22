@@ -115,7 +115,7 @@ class SavedQueue:
         self._held = _lock(os.path.splitext(self.path)[0] + '.lock')
         self._tasks: Callable[[], list[Task]] | None = None
         self._changed, self._closed = threading.Event(), threading.Event()
-        self._writing = threading.Lock()
+        self._writing = threading.RLock()
 
     @property
     def ours(self) -> bool:
@@ -139,18 +139,18 @@ class SavedQueue:
         return tasks
 
     def save(self, tasks: list[Task]) -> bool:
-        if not self.ours:
-            return False
-        left = [_to_dict(t) for t in tasks if not t.finished]
-        try:
-            with self._writing:
+        with self._writing:
+            if not self.ours:
+                return False
+            left = [_to_dict(t) for t in tasks if not t.finished]
+            try:
                 if left:
                     _atomic_write(self.path, {'version': VERSION, 'tasks': left})
                 elif os.path.exists(self.path):
                     os.remove(self.path)
-        except OSError:                          # a full disk: the downloads go on, the next change tries again
-            return False
-        return True
+            except OSError:                      # a full disk: the downloads go on, the next change tries again
+                return False
+            return True
 
     # ---- kept up to date
     def follow(self, tasks: Callable[[], list[Task]]) -> None:
@@ -180,8 +180,8 @@ class SavedQueue:
             return
         self._closed.set()
         self._changed.set()
-        if self._tasks:
-            self.save(self._tasks())
         with self._writing:
+            if self._tasks:
+                self.save(self._tasks())
             held, self._held = self._held, None
             held.close()
