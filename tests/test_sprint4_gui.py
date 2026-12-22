@@ -120,7 +120,7 @@ def test_full_flow_playlist_audio(win, server, media_root):
     assert task.status is Status.DONE, task.error
     assert len(task.files) == 2
     assert wait_until(lambda: win.queue_page.table.rowCount() == 1)
-    assert '2/2' in win.queue_page.table.cellWidget(0, 0).findChildren(type(p.title_lbl))[0].text()
+    assert next(iter(win.queue_page.widgets.values())).items.text() == '2 / 2 kész'
     shot(win, '3_sor.png')
     assert win.history.items and win.history.items[0]['title'] == 'GUI Album'
     win.go(2)

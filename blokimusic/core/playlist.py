@@ -62,7 +62,7 @@ class ListProgress:
         self.total, self.retry, self._emit, self._percents = max(1, total), retry, emit, percents
         self._lock = threading.Lock()
         self._active: dict[int, Progress] = {}
-        self._done = done
+        self._done, self._failed = done, 0
         self._order = done                       # the furthest item started, "4/12"
         self._start = (time.monotonic(), self._percent())
 
@@ -75,11 +75,12 @@ class ListProgress:
             out = self._sum()
         self._emit(out)
 
-    def finished(self, order: int) -> None:
+    def finished(self, order: int, ok: bool = True) -> None:
         with self._lock:
             self._active.pop(order, None)
             self._percents.pop(order, None)
             self._done += 1
+            self._failed += not ok
             out = self._sum()
         self._emit(out)
 
@@ -99,7 +100,7 @@ class ListProgress:
         return Progress(Status.DOWNLOADING if loading or not parts else Status.PROCESSING, percent,
                         sum(p.speed or 0 for p in loading) or None, eta,
                         playlist_index=self._order, playlist_count=self.total, playlist_done=self._done,
-                        playlist_active=len(parts), retry=self.retry)
+                        playlist_active=len(parts), playlist_failed=self._failed, retry=self.retry)
 
 
 def run_items(items: list[Item], worker: Callable[[Callable[[], Item | None]], None], slots=None,

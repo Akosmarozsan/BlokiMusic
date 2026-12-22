@@ -500,7 +500,7 @@ class Engine:
         if files:
             job.finished[item.index] = files
         shutil.rmtree(folder, ignore_errors=True)
-        progress.finished(item.order)
+        progress.finished(item.order, bool(files))
 
     @staticmethod
     def _keep_original(temp_dir: str, output_dir: str) -> str | None:

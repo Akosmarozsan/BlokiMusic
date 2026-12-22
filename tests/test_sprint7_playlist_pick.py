@@ -211,4 +211,4 @@ def test_full_flow_pick_one_song(win, three_songs):
     assert task.status is Status.DONE, task.error
     assert len(task.files) == 1 and os.path.basename(task.files[0]).startswith('02 - ')
     assert wait_until(lambda: win.queue_page.table.rowCount() == 1)
-    assert '1/1' in win.queue_page.table.cellWidget(0, 0).findChildren(type(p.title_lbl))[0].text()
+    assert next(iter(win.queue_page.widgets.values())).items.text() == '1 / 1 kész'

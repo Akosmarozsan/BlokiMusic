@@ -686,6 +686,12 @@ class DownloadPage(QWidget):
                                  if self.tag_edits[k].text().strip()}
         return req
 
+    def chosen_count(self, req: DownloadRequest) -> int | None:
+        """How many items a playlist request downloads, when the list was analysed."""
+        if not req.playlist or not self._picker_active():
+            return None
+        return len(req.playlist_items or []) or self.track_picker.total()
+
     def start_download(self):
         req = self.build_request()
         if not req.url:

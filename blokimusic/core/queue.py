@@ -36,6 +36,7 @@ class Task:
     playlist_count: int | None = None
     playlist_done: int = 0          # finished items of a playlist
     playlist_active: int = 0        # items of a playlist downloading right now
+    playlist_failed: int = 0        # finished items that were left out (their reasons: `skipped`, at the end)
     skipped: list[tuple[str, str]] = field(default_factory=list)   # playlist items left out: (title, why)
     retry: int = 0                  # automatic retries so far (US-43)
     created: float = field(default_factory=time.time)
@@ -86,8 +87,9 @@ class DownloadQueue:
             self._max = max(1, min(MAX_PARALLEL, int(n)))
         self._pump()
 
-    def add(self, request: DownloadRequest, title: str = '') -> Task:
-        task = Task(request=request, title=title or request.url)
+    def add(self, request: DownloadRequest, title: str = '', count: int | None = None) -> Task:
+        """`count`: how many items a playlist has, when it is known already."""
+        task = Task(request=request, title=title or request.url, playlist_count=count)
         with self._lock:
             self._tasks.append(task)
         self._on_update(task)
@@ -163,8 +165,8 @@ class DownloadQueue:
                 return False
             task.status, task.error, task.files = Status.QUEUED, '', []
             task.percent, task.speed, task.eta, task.retry = 0.0, None, None, 0
-            task.playlist_index = task.playlist_count = None
-            task.playlist_done = task.playlist_active = 0
+            task.playlist_index = None
+            task.playlist_done = task.playlist_active = task.playlist_failed = 0
             task.skipped = []
             task.cancel_event, task.job = threading.Event(), Job()
         self._on_update(task)
@@ -237,6 +239,7 @@ class DownloadQueue:
         if p.playlist_index:
             task.playlist_index, task.playlist_count = p.playlist_index, p.playlist_count
         task.playlist_done, task.playlist_active = p.playlist_done, p.playlist_active
+        task.playlist_failed = p.playlist_failed
         if same and now - task.updated < UPDATE_EVERY:
             return
         task.updated = now
