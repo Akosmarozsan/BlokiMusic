@@ -78,6 +78,23 @@ def _inside(path: Any, folder: str) -> bool:
         return False
 
 
+def _noted(folder: str) -> dict[int, list[str]]:
+    """What a download that was not stopped properly had finished (Job.finish)."""
+    try:
+        with open(os.path.join(folder, RUNNING), encoding='utf-8', errors='replace') as f:
+            lines = f.readlines()
+    except OSError:
+        return {}
+    found = {}
+    for line in lines:
+        try:
+            position, files = json.loads(line)
+            found[int(position)] = [str(p) for p in files]
+        except (TypeError, ValueError):          # a power cut can leave anything in it
+            pass
+    return found
+
+
 def _to_task(raw: dict[str, Any]) -> Task:
     known = {f.name for f in fields(DownloadRequest)}
     req = DownloadRequest(**{k: v for k, v in raw['request'].items() if k in known})
@@ -88,15 +105,17 @@ def _to_task(raw: dict[str, Any]) -> Task:
     job: Job = task.job
     job.pause.set()
     job.info = raw.get('list')
-    job.finished = {int(i): files for i, paths in (raw.get('finished') or {}).items()
-                    if (files := [p for p in paths if _inside(p, req.output_dir)])}
+    finished = {int(i): paths for i, paths in (raw.get('finished') or {}).items()}
     folder = raw.get('folder')
     if folder and os.path.basename(folder).startswith(FOLDER_PREFIX) and _inside(folder, req.output_dir):
         if os.path.exists(os.path.join(folder, RUNNING)):
+            finished |= _noted(folder)
             shutil.rmtree(folder, ignore_errors=True)
         elif os.path.isdir(folder):
             job.folder = folder
             job.percents = {int(i): float(p) for i, p in (raw.get('percents') or {}).items()}
+    job.finished = {i: files for i, paths in finished.items()
+                    if (files := [p for p in paths if _inside(p, req.output_dir)])}
     if req.playlist:
         task.playlist_done = len(job.finished)
         task.percent = min(100.0, (100.0 * len(job.finished) + sum(job.percents.values()))
@@ -109,14 +128,16 @@ def _to_task(raw: dict[str, Any]) -> Task:
 class SavedQueue:
     """`ours`: False when another BlokiMusic is running already; that one keeps the queue then."""
 
-    EVERY = 1.0             # s: the file is written at most this often
+    EVERY = 1.0             # s: the file is written at most this often, except when a download ends
 
     def __init__(self, path: str | None = None):
         self.path = path or os.path.join(config_dir(), 'queue.json')
         self._held: IO | None = None
         self._tasks: Callable[[], list[Task]] | None = None
         self._changed, self._closed = threading.Event(), threading.Event()
+        self._hurry = threading.Event()
         self._writing = threading.RLock()
+        self._written: set[int] = set()
         self.take_over()
 
     @property
@@ -141,7 +162,9 @@ class SavedQueue:
         tasks = []
         for raw in saved:
             try:
-                tasks.append(_to_task(raw))
+                task = _to_task(raw)
+                if 0 not in task.job.finished:   # else its file is ready, only the program did not get further
+                    tasks.append(task)
             except (AttributeError, KeyError, TypeError, ValueError):
                 pass                             # damaged, or from a version that knew more
         return tasks
@@ -150,7 +173,8 @@ class SavedQueue:
         with self._writing:
             if not self.ours:
                 return False
-            left = [_to_dict(t) for t in tasks if not t.finished]
+            tasks = [t for t in tasks if not t.finished]
+            left = [_to_dict(t) for t in tasks]
             try:
                 if left:
                     _atomic_write(self.path, {'version': VERSION, 'tasks': left})
@@ -158,6 +182,7 @@ class SavedQueue:
                     os.remove(self.path)
             except OSError:                      # a full disk, or on Windows something is reading the file just now
                 return False
+            self._written = {t.id for t in tasks}
             return True
 
     # ---- kept up to date
@@ -171,6 +196,8 @@ class SavedQueue:
 
     def changed(self) -> None:
         self._changed.set()
+        if self._tasks and self._written - {t.id for t in self._tasks() if not t.finished}:
+            self._hurry.set()                    # a download has ended: it must not come back after a power cut
 
     def _keep_saving(self) -> None:
         while True:
@@ -178,11 +205,12 @@ class SavedQueue:
             if self._closed.is_set():
                 return
             self._changed.clear()
+            self._hurry.clear()
             tasks = self._tasks()
             starting = any(t.running and not t.job.folder for t in tasks)    # its temp folder is not known yet
             if not self.save(tasks) or starting:
                 self._changed.set()
-            self._closed.wait(self.EVERY)
+            self._hurry.wait(self.EVERY)
 
     def close(self) -> None:
         """The last save; another BlokiMusic may take over the file afterwards."""
@@ -190,6 +218,7 @@ class SavedQueue:
             return
         self._closed.set()
         self._changed.set()
+        self._hurry.set()
         with self._writing:
             for _ in range(10 if self._tasks else 0):
                 if self.save(self._tasks()):

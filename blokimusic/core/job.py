@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import gc
+import json
 import os
 import shutil
 import tempfile
@@ -14,7 +15,9 @@ from yt_dlp.utils import DownloadCancelled
 
 TRIM = 1024      # bytes
 FOLDER_PREFIX = '.blokimusic-'
-RUNNING = 'fut'  # a file in the temp folder while a download writes there; still there = it was not stopped properly
+# a file in the temp folder while a download writes there; still there = it was not stopped properly. It lists
+# what is finished, a line for each: [position, files]
+RUNNING = 'fut'
 
 
 class DownloadPaused(DownloadCancelled):
@@ -61,6 +64,7 @@ class Job:
         self.info: dict[str, Any] | None = None
         self.reused = False
         self.slots: Slots | None = None
+        self._noting = threading.Lock()
 
     @property
     def files(self) -> list[str]:
@@ -71,9 +75,19 @@ class Job:
         if not (self.folder and os.path.isdir(self.folder)):
             os.makedirs(output_dir, exist_ok=True)
             self.folder = tempfile.mkdtemp(prefix=FOLDER_PREFIX, dir=output_dir)
-        with open(os.path.join(self.folder, RUNNING), 'w'):
-            pass
+        with open(os.path.join(self.folder, RUNNING), 'w', encoding='utf-8') as f:
+            f.writelines(json.dumps(x) + '\n' for x in self.finished.items())
         return self.folder
+
+    def finish(self, position: int, files: list[str]) -> None:
+        """`files` are ready in the download folder. The saved queue (US-35) hears of it up to a second later;
+        if the program is stopped before that, the note keeps the same files from being downloaded again."""
+        self.finished[position] = files
+        try:
+            with self._noting, open(os.path.join(self.folder or '', RUNNING), 'a', encoding='utf-8') as f:
+                f.write(json.dumps([position, files]) + '\n')
+        except OSError:                          # a full disk: the saved queue may still hear of it
+            pass
 
     def make_continuable(self) -> None:
         """Cuts a little off the end of the half-finished files, so that something is always missing.

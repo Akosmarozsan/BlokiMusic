@@ -37,7 +37,8 @@ blokimusic/
                 visszautasítja a darabjait, jön a teljes; egyetlen videónál az infókártya alatt a háttérben készül)
     conversion.py (a „Mégse” a futó FFmpeget is leállítja)
     saved_queue.py (US-35: queue.json, a be nem fejezett letöltések minden változás után; a queue.lock miatt csak az elsőként
-                indított program őrzi; a temp mappában a „fut” fájl jelzi, hogy a letöltést nem rendben állították le;
+                indított program őrzi; a temp mappában a „fut” fájl jelzi, hogy a letöltést nem rendben állították le,
+                és azonnal felírja a lista kész elemeit;
                 kilépéskor nincs kérdés, indításkor a `ResumeBar` ajánlja fel a folytatást)
     settings.py (%APPDATA%\BlokiMusic; a régi BlokiToki- vagy MediaGrab-mappát egyszer átköltözteti)
     checks.py  ffmpeg_setup.py (SHA-256, biztonságos kicsomagolás)  system.py

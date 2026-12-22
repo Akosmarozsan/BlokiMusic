@@ -515,8 +515,9 @@ class Engine:
                 raise BlokiMusicError('Az átalakítás nem sikerült, de a letöltött eredeti fájl megmaradt a '
                                       f'mappában: {os.path.basename(kept)}') from e
             raise BlokiMusicError(friendly_error(e)) from e
+        if files:
+            job.finish(0, files)
         if cancel.is_set():
-            job.finished[0] = files
             raise DownloadCancelled('cancelled')
         if not files:
             detail = Exception(errors[-1] if errors else 'A letöltés nem hozott létre fájlt.')
@@ -615,7 +616,7 @@ class Engine:
                 job.failed[item.index] = (item.title, message)
                 break
         if files:
-            job.finished[item.index] = files
+            job.finish(item.index, files)
         shutil.rmtree(folder, ignore_errors=True)
         progress.finished(item.order, bool(files))
         return busy

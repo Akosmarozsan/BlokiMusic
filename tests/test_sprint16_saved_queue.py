@@ -323,6 +323,75 @@ def test_a_killed_program_loses_only_the_half_finished_file(site, tmp_path, path
     assert all(_same(f, os.path.join(site.root, f's{n}.mp4')) for n, f in enumerate(songs.files, 1))
 
 
+def test_what_was_finished_in_the_last_second_does_not_come_again(site, tmp_path, path):
+    """queue.json is written at most once a second (here: not again), but at once when a download ends."""
+    site.rate, out = 400_000, tmp_path / 'ki'
+    feed = write_feed(site.root, site.url, SONGS)
+    script = textwrap.dedent('''
+        import sys, time
+        from blokimusic.core import options
+        from blokimusic.core.engine import Engine
+        from blokimusic.core.models import DownloadRequest
+        from blokimusic.core.queue import DownloadQueue
+        from blokimusic.core.saved_queue import SavedQueue
+        options.postprocessors = lambda req: []
+        path, out, feed, single = sys.argv[1:]
+        saved = SavedQueue(path)
+        saved.EVERY = 0.05
+        q = DownloadQueue(Engine(), 2, list_parallel=2, on_change=saved.changed)
+        saved.follow(lambda: q.tasks)
+        q.add(DownloadRequest(url=single, output_dir=out, embed_thumbnail=False), 'Egyedi')
+        q.add(DownloadRequest(url=feed, output_dir=out, embed_thumbnail=False, playlist=True), 'Lista')
+        while not all(t.job.folder for t in q.tasks):
+            time.sleep(0.01)
+        time.sleep(0.2)
+        saved.EVERY = 60
+        saved.changed()
+        time.sleep(60)
+    ''')
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    p = subprocess.Popen([sys.executable, '-c', script, path, str(out), feed, f'{site.url}/s6.mp4'], cwd=root)
+
+    def ready() -> list[str]:
+        return sorted(os.path.relpath(f, out) for f in out.rglob('*.mp4') if '.blokimusic-' not in str(f))
+    try:
+        assert _until(lambda: 's6.mp4' in ready(), 30)
+        time.sleep(0.2)
+        songs_then = len(ready())
+        assert _until(lambda: len(ready()) > songs_then, 30)
+        time.sleep(0.1)                                            # the last one is moved there and noted
+    finally:
+        p.kill()
+        p.wait(10)
+    with open(path, encoding='utf-8') as f:
+        written, = json.load(f)['tasks']
+    before = ready()
+    assert written['title'] == 'Lista' and len(written['finished']) < len(before) - 1
+    songs, = _after_restart(path)
+    assert len(songs.job.finished) == len(before) - 1 == songs.playlist_done
+    assert [n for n in os.listdir(out) if n.startswith('.')] == []
+    q = DownloadQueue(Engine(), max_parallel=2)
+    q.restore([songs])
+    q.resume_all()
+    assert q.wait(30) and songs.status is Status.DONE and len(songs.files) == 6
+    assert len(ready()) == 7 and not [f for f in ready() if '(2)' in f]
+
+
+def test_a_damaged_note_costs_only_what_it_says(tmp_path, path):
+    """A power cut can leave anything in the file that was being written."""
+    out = tmp_path / 'ki'
+    t = Task(_req('x', out, playlist=True), 'Lista', playlist_count=5)
+    t.job.open_folder(str(out))
+    saved = SavedQueue(path)
+    saved.save([t])
+    t.job.finish(1, [str(out / 'a.mp3')])
+    with open(os.path.join(t.job.folder, RUNNING), 'ab') as f:
+        f.write(b'[2, 5]\n\xff\xfe\x00\n[3, ["' + str(out).encode())
+    back, = saved.load()
+    saved.close()
+    assert back.job.finished == {1: [str(out / 'a.mp3')]} and back.playlist_done == 1 and back.job.folder is None
+
+
 def test_the_temp_folder_is_written_down_too(site, tmp_path, path):
     """It is made a moment after the download started; unknown, a power cut would leave it there for ever."""
     saved = SavedQueue(path)
