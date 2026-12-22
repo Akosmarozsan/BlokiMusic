@@ -17,11 +17,12 @@ from .files import move_into_place
 from .fragments import PiecesPP, pieces_per_item
 from .info import parse_info
 from .job import DownloadPaused, Job, release
-from . import movpp  # noqa: F401  (registers the MOV step with yt-dlp before any download)
+from . import audiopp, movpp  # noqa: F401  (registers our steps with yt-dlp before any download)
 from .models import DownloadRequest, DownloadResult, MediaInfo, Mode, Progress, Status
 from .options import build_ydl_opts
 from .playlist import Item, ListProgress, is_playlist, playlist_fields, playlist_items, run_items
 from .postprocess import finish_file
+from .quality import audio_source
 from .subtitles import SUB_EXTS
 from .system import find_deno, find_ffmpeg, js_runtimes
 from .youtube import QUICK_PIECE_RETRIES, QuickLookup, lookup_failed
@@ -213,6 +214,7 @@ class _Downloader:
         self._cancel, self._job, self._attempt, self._retries = cancel, job, attempt, req.retries
         self._emit: ProgressCb = lambda p: None
         self._index = self._count = None
+        self._about: dict[str, Any] = {}        # title and sound of the current item
         self._arrived = False                   # some media of the current item is here
         self.logger = _QuietLogger(self._step)
         opts = base | build_ydl_opts(req, '', self._hook, self._pp_hook, self.logger, careful=attempt > 0)
@@ -273,6 +275,7 @@ class _Downloader:
         # playlist_autonumber counts the picked ones (1/N), which is what the progress shows
         self._index = info.get('playlist_autonumber') or info.get('playlist_index') or self._index
         self._count = info.get('n_entries') or info.get('playlist_count') or self._count
+        self._about = {'title': info.get('title') or '', 'source': audio_source(info)}
         if d['status'] == 'downloading':
             total = d.get('total_bytes') or d.get('total_bytes_estimate')
             done = d.get('downloaded_bytes') or 0
@@ -295,7 +298,7 @@ class _Downloader:
 
     def _send(self, status: Status, percent: float, **kw) -> None:
         self._emit(Progress(status, percent, playlist_index=self._index, playlist_count=self._count,
-                            retry=self._attempt, **kw))
+                            retry=self._attempt, **self._about, **kw))
 
 
 def _remove(path: str) -> None:

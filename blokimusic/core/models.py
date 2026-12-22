@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from enum import Enum
+from typing import Any
 
 from .subtitles import SubtitleLang
 
@@ -74,6 +75,13 @@ class PlaylistEntry:
         return format_duration(self.duration)
 
 
+@dataclass(frozen=True)
+class AudioSource:
+    """The sound a site has: 'aac', 'opus', 'mp3'... and its bitrate when it is known."""
+    codec: str
+    kbps: int | None = None
+
+
 @dataclass
 class MediaInfo:
     url: str
@@ -94,6 +102,8 @@ class MediaInfo:
     track_number: int | None = None
     entries: list[PlaylistEntry] = field(default_factory=list)
     subtitles: list[SubtitleLang] = field(default_factory=list)   # hu and en first
+    audio: AudioSource | None = None    # the best sound on offer
+    tag_source: dict[str, Any] = field(default_factory=dict)   # what info.suggested_tags() works from
 
     @property
     def duration_text(self) -> str:
@@ -113,6 +123,8 @@ class Progress:
     playlist_active: int = 0        # ...and how many are downloading right now
     playlist_failed: int = 0        # ...and how many of the finished ones were left out
     retry: int = 0                  # US-43: which automatic retry this is (0 = the first try)
+    title: str = ''                 # of the item that is downloading
+    source: AudioSource | None = None   # ...and its sound
 
 
 @dataclass

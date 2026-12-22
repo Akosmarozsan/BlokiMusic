@@ -43,14 +43,14 @@ def test_video_postprocessors_per_container():
 
 def test_audio_postprocessors_and_bitrate():
     o = build_ydl_opts(req(mode=Mode.AUDIO, audio_format='mp3', audio_bitrate=256), '/tmp/t')
-    ex = next(p for p in o['postprocessors'] if p['key'] == 'FFmpegExtractAudio')
+    ex = next(p for p in o['postprocessors'] if p['key'] == 'BlokiAudio')
     assert ex['preferredcodec'] == 'mp3' and ex['preferredquality'] == '256'
     assert o['writethumbnail'] is True and 'merge_output_format' not in o
     o = build_ydl_opts(req(mode=Mode.AUDIO, audio_format='flac'), '/tmp/t')
-    ex = next(p for p in o['postprocessors'] if p['key'] == 'FFmpegExtractAudio')
+    ex = next(p for p in o['postprocessors'] if p['key'] == 'BlokiAudio')
     assert ex['preferredquality'] is None
     assert next(p for p in build_ydl_opts(req(mode=Mode.AUDIO, audio_format='ogg'), '/t')['postprocessors']
-                if p['key'] == 'FFmpegExtractAudio')['preferredcodec'] == 'vorbis'
+                if p['key'] == 'BlokiAudio')['preferredcodec'] == 'vorbis'
 
 
 def test_audio_codecs_exist_in_ytdlp():

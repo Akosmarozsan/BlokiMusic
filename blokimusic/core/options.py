@@ -4,13 +4,18 @@ from __future__ import annotations
 import os
 from typing import Any, Callable
 
+from yt_dlp.postprocessor.metadataparser import MetadataParserPP
+
 from .models import DownloadRequest, Mode
-from .presets import AUDIO_FORMATS, MOV_PP_KEY, MOV_TAGS_PP_KEY, VIDEO_FORMATS
+from .presets import AUDIO_FORMATS, AUDIO_PP_KEY, MOV_PP_KEY, MOV_TAGS_PP_KEY, VIDEO_FORMATS
+from .text import WIDE_COMMA
 
 # with deno (US-41) YouTube also offers 5.1 sound at a higher bitrate; stereo plays everywhere, so
 # surround is only taken when there is nothing else ('<=?': unknown channel counts qualify). The same goes
 # for YouTube's '251-drc' kind: that is the sound with its volume levelled, not the original
 STEREO = 'ba[audio_channels<=?2][format_id!*="-drc"]'
+# what a file name can be made of; yt-dlp puts wide commas inside the names ('Jim Yosef， Ivan Jamile')
+NAMES = ('title', 'artist', 'album_artist', 'creator', 'uploader', 'playlist_title')
 SUB_LANGS = ['hu', 'hu-HU', 'en', 'en-US', 'en-GB']   # when no language was picked on the info card
 
 
@@ -74,11 +79,13 @@ def postprocessors(req: DownloadRequest) -> list[dict[str, Any]]:
         af = AUDIO_FORMATS[req.audio_format]
         pps.append({'key': 'FFmpegThumbnailsConvertor', 'format': 'jpg', 'when': 'before_dl'})
         pps.append({
-            'key': 'FFmpegExtractAudio',
+            'key': AUDIO_PP_KEY,
             'preferredcodec': af.codec,
             'preferredquality': None if af.lossless else str(req.audio_bitrate),
             'nopostoverwrites': False,
         })
+        pps.append({'key': 'MetadataParser', 'when': 'pre_process', 'actions': [
+            (MetadataParserPP.Actions.REPLACE, name, WIDE_COMMA, ', ') for name in NAMES]})
         # tags + cover are written by our own Tagger after the move (see engine.py)
         return pps
 
