@@ -11,6 +11,7 @@ import time
 import pytest
 from conftest import FF, run
 from range_server import RangeServer, write_feed
+from test_sprint12_pause_files import _hls
 
 from blokimusic.core.engine import Engine
 from blokimusic.core.job import RUNNING, DownloadPaused
@@ -180,6 +181,26 @@ def test_a_half_finished_file_goes_on_after_a_restart(site, tmp_path, path):
     assert _same(back.files[0], os.path.join(site.root, 'nagy.mp4'))
     assert max(site.requests('nagy.mp4')) > 0.3 * SIZE - 2048
     assert os.listdir(out) == [os.path.basename(back.files[0])]
+
+
+@pytest.mark.parametrize('kind', ['map', 'aes', 'range'])
+def test_a_stream_in_pieces_is_whole_after_two_restarts(site, tmp_path, path, kind):
+    job, want = _hls(site, kind)
+    site.rate, task = 1_000_000, Task(_req(f'{site.url}/film.m3u8', tmp_path / 'ki'), 'Film')
+    for percent in (30, 55, None):
+        saved = SavedQueue(path)
+        saved.save([task])
+        saved.close()
+        task, = _after_restart(path)
+        task.job.info = job.info                                   # what the page says when it is asked again
+        q = DownloadQueue(Engine(), max_parallel=1)
+        q.restore([task])
+        q.resume(task.id)
+        if percent:
+            assert _until(lambda t=task, p=percent: t.percent > p) and q.suspend(10) and not task.finished
+    assert q.wait(30) and task.status is Status.DONE
+    with open(task.files[0], 'rb') as f:
+        assert f.read() == want
 
 
 def test_a_playlist_goes_on_with_the_songs_it_was_started_with(site, tmp_path, path):
