@@ -58,6 +58,8 @@ _KNOWN = [
     (r'only works when logged.in|registered users|requires authentication|authentication is required|'
      r'(need|must|have) to (be )?log(ged)? ?in|must be logged into|log into an account|login required|'
      r'redirected to the login page|cookies.* are needed|sign in\b|--cookies', _LOGIN),
+    (r'client challenge|anti-bot challenge', 'Az oldal most ellenőrzi a látogatóit, és nem engedi be a programot. '
+                                             'Ez többnyire elmúlik; próbáld újra később.'),
     (r'impersonat', 'Ez az oldal csak böngészőnek válaszol, és most nem sikerült annak látszani. Próbáld újra '
                     'kicsit később.'),
     (r'no video (could be )?found|no videos? found|there is no video|no media found|no video formats found|'

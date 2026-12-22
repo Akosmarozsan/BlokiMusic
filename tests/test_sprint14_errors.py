@@ -148,3 +148,16 @@ def test_a_title_cannot_pass_for_an_error():
     """yt-dlp quotes file names and titles: only what stands outside the quotes counts."""
     text = _text("ERROR: unable to open for writing: [Errno 22] Invalid argument: 'Private video DRM protected.mp4'")
     assert not text.startswith(('Ez egy privát', 'Másolásvédett'))
+
+
+@pytest.mark.parametrize('raw', [
+    # word for word from the owner's PC, 2026-12-22
+    '[Bandcamp] let: Got client challenge webpage response with chrome-152:windows-10; please report this issue on '
+    'https://github.com/yt-dlp/yt-dlp/issues?q= , filling out the appropriate issue template. Confirm you are on the '
+    'latest version using yt-dlp -U',
+    '[generic] Got HTTP Error 403 caused by Cloudflare anti-bot challenge; try again with --extractor-args '
+    '"generic:impersonate"'])
+def test_a_site_checking_its_visitors(raw):
+    """Nothing is wrong with the program or the link, so no 'update the engine' here; and it is not walked around."""
+    text = friendly_error(Exception(raw))
+    assert 'ellenőrzi a látogatóit' in text and 'később' in text and 'Motor frissítése' not in text
