@@ -122,9 +122,10 @@ class DownloadQueue:
             self._list = max(1, min(MAX_PARALLEL, int(items or n)))
         self._pump()
 
-    def add(self, request: DownloadRequest, title: str = '', count: int | None = None) -> Task:
-        """`count`: how many items a playlist has, when it is known already."""
-        task = Task(request=request, title=title or request.url, playlist_count=count)
+    def add(self, request: DownloadRequest, title: str = '', count: int | None = None,
+            source: AudioSource | None = None) -> Task:
+        """Known from the analysis: `count`, how many items a playlist has; `source`, the sound of a single link."""
+        task = Task(request=request, title=title or request.url, playlist_count=count, source=source)
         with self._lock:
             self._tasks.append(task)
         self._on_update(task)
@@ -202,7 +203,7 @@ class DownloadQueue:
             task.percent, task.speed, task.eta, task.retry = 0.0, None, None, 0
             task.playlist_index = None
             task.playlist_done = task.playlist_active = task.playlist_failed = 0
-            task.skipped, task.source, task.kbps = [], None, []
+            task.skipped, task.kbps = [], []
             task.cancel_event, task.job = threading.Event(), Job()
         self._on_update(task)
         self._pump()
@@ -283,7 +284,7 @@ class DownloadQueue:
             task.playlist_index, task.playlist_count = p.playlist_index, p.playlist_count
         task.playlist_done, task.playlist_active = p.playlist_done, p.playlist_active
         task.playlist_failed = p.playlist_failed
-        task.source = task.source or p.source
+        task.source = (task.source or p.source) if task.request.playlist else p.source or task.source
         self._name(task, p.title)
         if same and now - task.updated < UPDATE_EVERY:
             return

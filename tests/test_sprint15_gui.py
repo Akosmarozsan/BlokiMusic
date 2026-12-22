@@ -275,6 +275,21 @@ def test_the_queue_shows_the_real_bitrate(win):
     assert 'forrás: 133 kbps' in page.widgets[encoded.id].title.toolTip()      # a narrow window has no such column
 
 
+def test_a_copied_sound_shows_its_own_bitrate_from_the_start(win, monkeypatch):
+    p = win.download_page
+    monkeypatch.setattr(win.queue, '_pump', lambda: None)              # nothing is downloaded here
+
+    def shown():
+        p.dl_btn.click()
+        QApplication.processEvents()
+        return win.queue_page.widgets[win.queue.tasks[-1].id].format.text()
+    analysed(p, SONG | {'formats': [{'vcodec': 'none', 'acodec': 'mp4a.40.2', 'abr': 160}]})
+    p.aformat.setCurrentIndex(p.aformat.findData('m4a'))
+    assert shown() == 'M4A · 160 kbps'
+    p.url.setText('https://www.youtube.com/watch?v=masik')             # not analysed: nothing is known of its sound
+    assert shown() == 'M4A · 320 kbps'
+
+
 def test_the_format_column_is_wide_enough(win):
     page = win.queue_page
     t = music('opus', Status.DONE, kbps=[121, 160], source=AudioSource('opus', 133))

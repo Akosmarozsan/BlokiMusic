@@ -13,11 +13,12 @@ from PySide6.QtWidgets import (QAbstractItemView, QButtonGroup, QCheckBox, QComb
 from ..core.engine import Engine
 from ..core.info import suggested_tags
 from ..core.links import ClipboardOffer
-from ..core.models import DownloadRequest, MediaInfo, Mode
+from ..core.models import AudioSource, DownloadRequest, MediaInfo, Mode
 from ..core.presets import AUDIO_BITRATES, AUDIO_FORMATS, VIDEO_FORMATS, qualities_for
 from ..core.quality import quality_note
 from ..core.queue import MAX_PARALLEL
 from ..core.settings import SUBTITLE_LANGS, History, Settings, human_size
+from ..core.sites import site_name
 from ..core.subtitles import SubtitleLang, default_choice
 from ..core.tagger import prepare_cover
 from .flow_layout import FlowLayout
@@ -28,15 +29,6 @@ from .theme import THEMES
 from .track_picker import TrackPicker
 from .widgets import Elided, Panels, SegmentButton, field, guard_from_wheel, label, open_folder
 from .workers import Job, analyze
-
-SITE_NAMES = {'Youtube': 'YouTube', 'YoutubeTab': 'YouTube', 'Soundcloud': 'SoundCloud', 'Vimeo': 'Vimeo',
-              'TikTok': 'TikTok', 'Bandcamp': 'Bandcamp', 'Twitter': 'X / Twitter', 'Facebook': 'Facebook',
-              'Instagram': 'Instagram', 'TwitchVod': 'Twitch', 'Generic': 'Weboldal', 'Dailymotion': 'Dailymotion'}
-
-
-def site_name(key: str) -> str:
-    return SITE_NAMES.get(key, key or 'Weboldal')
-
 
 # subtitle choice on the video panel: (button text, key); key -> (embed into the video, separate file)
 SUB_MODES = (('Nincs', 'off'), ('A videóba', 'embed'), ('Külön .srt fájl', 'file'), ('Mindkettő', 'both'))
@@ -480,6 +472,9 @@ class DownloadPage(QWidget):
     def _info_applies(self) -> bool:
         return self.info is not None and self.url.text().strip() in (self._analyzed_url, self.info.url)
 
+    def known_sound(self) -> AudioSource | None:
+        return self.info.audio if self._info_applies() else None
+
     def subtitle_choice(self) -> tuple[bool, bool, list[str]]:
         """(embed, separate file, languages) for the request. An analysed video without subtitles, or with
         every language unticked, gets none; before analysis or for a playlist: hu + en if there are any."""
@@ -517,7 +512,7 @@ class DownloadPage(QWidget):
 
     def _aformat_changed(self, *_):
         self.bitrate.setEnabled(not AUDIO_FORMATS[self.aformat.currentData()].lossless)
-        note = quality_note(self.aformat.currentData(), self.info.audio if self._info_applies() else None)
+        note = quality_note(self.aformat.currentData(), self.known_sound())
         self.quality_lbl.setText(note)
         self.quality_lbl.setVisible(bool(note))
 

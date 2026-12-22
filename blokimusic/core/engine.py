@@ -23,6 +23,7 @@ from .options import build_ydl_opts
 from .playlist import Item, ListProgress, is_playlist, playlist_fields, playlist_items, run_items
 from .postprocess import finish_file
 from .quality import audio_source
+from .sites import TidyPP, name_tracks
 from .subtitles import SUB_EXTS
 from .system import find_deno, find_ffmpeg, js_runtimes
 from .youtube import QUICK_MARK, QUICK_PIECE_RETRIES, QuickLookup, lookup_failed, starts_in
@@ -221,6 +222,7 @@ class _Downloader:
         if job.info:
             opts.pop('playlist_items', None)     # the items are picked already
         self.ydl = yt_dlp.YoutubeDL(opts)
+        self.ydl.add_post_processor(TidyPP(self.ydl), when='pre_process')
         self.ydl.add_post_processor(PiecesPP(self.ydl), when='before_dl')
         self.ydl.add_post_processor(_WaitPP(self.ydl, self._stop_if_asked), when='before_dl')
         self._final = _FinalFilePP(self.ydl, req, on_file, cancel)
@@ -378,7 +380,9 @@ class Engine:
         while True:
             try:
                 with yt_dlp.YoutubeDL(opts | {'extractor_args': QuickLookup.args(quick)}) as ydl:
+                    ydl.add_post_processor(TidyPP(ydl), when='pre_process')
                     info = ydl.extract_info(url, download=False)
+                    name_tracks(ydl, info)
                 break
             except DownloadError as e:
                 if not (quick and lookup_failed(e)):

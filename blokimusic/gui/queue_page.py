@@ -332,7 +332,7 @@ class QueuePage(QWidget):
             w.handle.dropped.connect(lambda: self._drop(tid))
             w.handle.stepped.connect(lambda step: self._step(tid, step))
             self._new = tid
-            QTimer.singleShot(0, self._scroll_to_new)
+            QTimer.singleShot(0, self, self._scroll_to_new)
         if self._known.get(task.id) is not task.status:
             self._known[task.id] = task.status
             self._show_all()                 # somebody else's place in the line may have changed too
@@ -349,7 +349,7 @@ class QueuePage(QWidget):
 
     def showEvent(self, event) -> None:
         super().showEvent(event)
-        QTimer.singleShot(0, self._scroll_to_new)
+        QTimer.singleShot(0, self, self._scroll_to_new)
 
     def _show(self, task: Task, place: int | None = None) -> None:
         if place is None:

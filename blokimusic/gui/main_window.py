@@ -273,7 +273,7 @@ class MainWindow(QMainWindow):
             f'yt-dlp {ytdlp_version()} · FFmpeg ' + ('megtalálva' if self.engine.ffmpeg_dir else 'nem található'))
 
     def _enqueue(self, req, title: str) -> Task:
-        task = self.queue.add(req, title, self.download_page.chosen_count(req))
+        task = self.queue.add(req, title, self.download_page.chosen_count(req), self.download_page.known_sound())
         info = self.download_page.info
         self._sites[task.id] = site_name(info.site) if info else ''
         self.go(1)

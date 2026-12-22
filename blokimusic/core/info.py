@@ -4,8 +4,11 @@ from __future__ import annotations
 import re
 from typing import Any
 
+from yt_dlp.utils import MEDIA_EXTENSIONS
+
 from .models import MediaInfo, PlaylistEntry
 from .quality import audio_source
+from .sites import person
 from .subtitles import available_langs
 from .text import plain_commas
 from .titles import artist_and_title, channel_name, clean_title, without_artist
@@ -23,10 +26,9 @@ def available_heights(formats: list[dict[str, Any]] | None) -> list[int]:
 
 
 def _has_video(info: dict[str, Any]) -> bool:
-    fmts = info.get('formats') or []
-    if fmts:
-        return any(f.get('vcodec') not in (None, 'none') for f in fmts)
-    return info.get('vcodec') not in ('none',)
+    """Many sites do not tell the codecs: then the kind of the file does."""
+    return any(f.get('vcodec') != 'none' and (f.get('vcodec') or f.get('ext') not in MEDIA_EXTENSIONS.audio)
+               for f in info.get('formats') or [info])
 
 
 def playlist_entries(entries: list[dict[str, Any]] | None) -> list[PlaylistEntry]:
@@ -35,11 +37,11 @@ def playlist_entries(entries: list[dict[str, Any]] | None) -> list[PlaylistEntry
     for i, e in enumerate(entries or [], start=1):
         if not e:
             continue
-        dur = e.get('duration')
+        dur, name = e.get('duration'), str(e.get('id') or e.get('url') or '')
         out.append(PlaylistEntry(
             index=i,
-            title=str(e.get('title') or e.get('track') or e.get('id') or e.get('url') or f'{i}. elem'),
-            uploader=re.sub(r'\s*-\s*Topic$', '', e.get('artist') or e.get('uploader') or e.get('channel') or ''),
+            title=str(e.get('title') or e.get('track') or ('' if name.isdigit() else name) or f'{i}. elem'),
+            uploader=re.sub(r'\s*-\s*Topic$', '', e.get('artist') or person(e)),
             duration=int(dur) if isinstance(dur, (int, float)) and dur > 0 else None,
         ))
     return out
@@ -60,7 +62,7 @@ def parse_info(info: dict[str, Any], url: str) -> MediaInfo:
     return MediaInfo(
         url=info.get('webpage_url') or url,
         title=info.get('title') or info.get('id') or url,
-        uploader=info.get('uploader') or info.get('channel') or info.get('creator') or '',
+        uploader=person(info),
         artist=_joined(info, 'artists', 'artist'),
         album=info.get('album') or '',
         duration=int(info['duration']) if info.get('duration') else None,
@@ -93,7 +95,7 @@ def tags_from_info(info: dict[str, Any], split: bool = True,
     `overrides`: typed by the user; an empty one clears the field (but a file always has a title)."""
     title = plain_commas(clean_title(info.get('track') or info.get('title') or ''))
     artist = _joined(info, 'artists', 'artist')
-    uploader = info.get('uploader') or info.get('channel') or info.get('creator') or ''
+    uploader = person(info)
     if split and artist:
         artist, title = without_artist(title, artist)
     elif split:
