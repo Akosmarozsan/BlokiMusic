@@ -54,6 +54,7 @@ QLabel#h1 {{ font-size: 19pt; font-weight: 700; }}
 QLabel#h2 {{ font-size: 13pt; font-weight: 600; }}
 QLabel#h3 {{ font-size: 11pt; font-weight: 600; }}
 QLabel#muted, QLabel#fieldLabel {{ color: {c['muted']}; }}
+QLabel#active {{ color: {c['accent_line']}; font-weight: 700; }}
 QLabel#fieldLabel {{ font-size: 9.5pt; }}
 QLabel#chip {{ background: {c['secondary']}; color: {c['muted']}; border-radius: 10px; padding: 3px 10px; font-size: 9pt; }}
 QLabel#siteChip {{ background: {c['err_bg']}; color: {c['err']}; border-radius: 10px; padding: 3px 10px;

@@ -111,6 +111,7 @@ class Progress:
     playlist_count: int | None = None
     playlist_done: int = 0          # US-51: finished items of a list whose items download in parallel
     playlist_active: int = 0        # ...and how many are downloading right now
+    playlist_failed: int = 0        # ...and how many of the finished ones were left out
     retry: int = 0                  # US-43: which automatic retry this is (0 = the first try)
 
 

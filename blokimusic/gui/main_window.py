@@ -36,7 +36,8 @@ class MainWindow(QMainWindow):
         self.pool = QThreadPool.globalInstance()
         self.bridge = QueueBridge()
         self.bridge.task_updated.connect(self._task_updated, Qt.QueuedConnection)
-        self.queue = DownloadQueue(self.engine, self.settings.max_parallel, self.bridge)
+        self.queue = DownloadQueue(self.engine, self.settings.max_parallel, self.bridge,
+                                   self.settings.list_parallel)
         self._recorded: set[int] = set()
         self._jobs: list[Job] = []
         self._sites: dict[int, str] = {}
@@ -271,7 +272,7 @@ class MainWindow(QMainWindow):
             f'yt-dlp {ytdlp_version()} · FFmpeg ' + ('megtalálva' if self.engine.ffmpeg_dir else 'nem található'))
 
     def _enqueue(self, req, title: str) -> Task:
-        task = self.queue.add(req, title)
+        task = self.queue.add(req, title, self.download_page.chosen_count(req))
         info = self.download_page.info
         self._sites[task.id] = site_name(info.site) if info else ''
         self.go(1)
@@ -296,7 +297,7 @@ class MainWindow(QMainWindow):
 
     def _settings_saved(self) -> None:
         self.settings.save(self.settings_path)
-        self.queue.set_max_parallel(self.settings.max_parallel)
+        self.queue.set_max_parallel(self.settings.max_parallel, self.settings.list_parallel)
         self.download_page.dest_lbl.setText(self.settings.output_dir)
         if not self.settings.check_updates:
             self.update_bar.hide()

@@ -63,23 +63,31 @@ class ListProgress:
         self._lock = threading.Lock()
         self._active: dict[int, Progress] = {}
         self._done = done
+        self._failed: set[int] = set()
         self._order = done                       # the furthest item started, "4/12"
         self._start = (time.monotonic(), self._percent())
 
     def item(self, order: int, p: Progress) -> None:
         with self._lock:
             # a video's sound starts from 0% again: do not step back
-            self._percents[order] = p.percent = max(p.percent, self._percents.get(order, 0.0))
+            p.percent = max(p.percent, self._percents.get(order, 0.0))
+            if order not in self._failed:
+                self._percents[order] = p.percent
             self._active[order] = p
             self._order = max(self._order, order)
             out = self._sum()
         self._emit(out)
 
-    def finished(self, order: int) -> None:
+    def finished(self, order: int, ok: bool = True) -> None:
         with self._lock:
             self._active.pop(order, None)
             self._percents.pop(order, None)
-            self._done += 1
+            if order not in self._failed:        # else it is done already, this was its second chance
+                self._done += 1
+            if ok:
+                self._failed.discard(order)
+            else:
+                self._failed.add(order)
             out = self._sum()
         self._emit(out)
 
@@ -99,7 +107,7 @@ class ListProgress:
         return Progress(Status.DOWNLOADING if loading or not parts else Status.PROCESSING, percent,
                         sum(p.speed or 0 for p in loading) or None, eta,
                         playlist_index=self._order, playlist_count=self.total, playlist_done=self._done,
-                        playlist_active=len(parts), retry=self.retry)
+                        playlist_active=len(parts), playlist_failed=len(self._failed), retry=self.retry)
 
 
 def run_items(items: list[Item], worker: Callable[[Callable[[], Item | None]], None], slots=None,
@@ -123,6 +131,7 @@ def run_items(items: list[Item], worker: Callable[[Callable[[], Item | None]], N
             if slots and running - leaving > 1 and slots.wanted():
                 leaving += 1                     # somebody waits in the queue: one worker makes room
                 return None
+            changed.notify_all()                 # taken: the next worker may come
             return todo.popleft()
 
     def work() -> None:
@@ -149,7 +158,7 @@ def run_items(items: list[Item], worker: Callable[[Callable[[], Item | None]], N
         while running:
             while slots and running and todo and not stop() and not errors and slots.borrow():
                 start()
-                changed.wait(0.05)               # let it take its item before asking for more
+                changed.wait(0.3)                # let it take its item before asking for more
             changed.wait(0.3)
     if errors:
         raise errors[0]

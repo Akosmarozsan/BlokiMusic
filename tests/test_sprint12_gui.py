@@ -98,9 +98,7 @@ def _titles(page: QueuePage) -> list[str]:
 def test_the_second_line_says_what_is_going_on(app, tmp_path):
     t = _task(tmp_path, Status.QUEUED)
     assert state_text(t, 3) == 'Várakozik, 3. a sorban'
-    t.status, t.playlist_active = Status.DOWNLOADING, 3
-    assert state_text(t) == 'Letöltés, 3 elem egyszerre'
-    t.playlist_active = 1
+    t.status, t.playlist_active = Status.DOWNLOADING, 3       # how many at once: the Elemek column (US-56)
     assert state_text(t) == 'Letöltés'
     t.job.pause.set()
     assert state_text(t) == 'Szüneteltetés…'
@@ -120,7 +118,7 @@ def test_playlist_row_counts_the_finished_items(app, tmp_path):
               playlist_active=3, percent=41.0, speed=9.4 * 1048576, eta=74)
     page.update_task(t)
     row = page.widgets[t.id]
-    assert row.title.text() == 'Album · 4/12' and row.speed.text() == '9,4 MB/s · még 1:14'
+    assert row.title.text() == 'Album' and row.items.text() == '4 / 12 kész' and row.speed.text() == '9,4 MB/s · még 1:14'
     assert row.percent.text() == '41%'
 
 

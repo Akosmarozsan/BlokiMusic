@@ -25,6 +25,10 @@ class DownloadPaused(DownloadCancelled):
 class Slots(Protocol):
     """How a playlist asks the queue for more parallel downloads than the one it already has."""
 
+    @property
+    def most(self) -> int:
+        """At most this many at once."""
+
     def borrow(self) -> bool:
         """True: one more download may start now (give it back when it ends)."""
 
@@ -40,7 +44,9 @@ class Job:
     `folder`    the hidden temp folder with the half-finished files
     `finished`  position -> files already in the download folder (position 0: not a playlist)
     `failed`    position -> (title, message) of the playlist items that could not be downloaded
-    `percents`  how far the half-finished items of a playlist are (ListProgress keeps it)
+    `percents`  how far the half-finished items of a playlist are (ListProgress keeps it); 0: not a playlist
+    `quick`     position -> in which way its streams were looked up (US-57): the two ways may choose different
+                streams, and the half-finished file goes on with its own one only
     `info`      the analysis, so continuing does not analyse again; `reused` = it may be out of date
     """
 
@@ -50,6 +56,7 @@ class Job:
         self.finished: dict[int, list[str]] = {}
         self.failed: dict[int, tuple[str, str]] = {}
         self.percents: dict[int, float] = {}
+        self.quick: dict[int, bool] = {}
         self.info: dict[str, Any] | None = None
         self.reused = False
         self.slots: Slots | None = None

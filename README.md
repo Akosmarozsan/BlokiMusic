@@ -46,7 +46,7 @@
 | 🎵 **Zene** | MP3, M4A, FLAC, OPUS, OGG, WAV · 320 / 256 / 192 / 128 kbps |
 | 🏷️ **Metaadat** | Cím, előadó, album, albumelőadó, év, műfaj, sorszám, forrás-URL és beágyazott borító (négyzetesre vágva, igény szerint JPG-ként is). Minden mező automatikusan kitöltődik, de letöltés előtt átírható. |
 | 📃 **Lejátszási listák** | Elemszám kiírása, a dalok egyenként kipipálhatók (keresés, Mind / Egyik sem), saját mappa, `01 - …` sorszámozás, a lista neve lesz az album |
-| ⚡ **Gyors sor** | Egyszerre 1–8 letöltés; egy lejátszási listából is több szám jön egymás mellett, ha van szabad hely. Egy fájl több kapcsolaton, darabokban töltődik (YouTube, HLS, DASH) |
+| ⚡ **Gyors sor** | Egyszerre 1–8 letöltés, egy lejátszási listából pedig alapból 8 elem egymás mellett (mindkettő állítható). A sor külön mutatja, hány elem van kész, és hány töltődik éppen. Ami a listából elsőre nem jött le, azt a végén újra megpróbálja. Egy fájl több kapcsolaton, darabokban töltődik (YouTube, HLS, DASH) |
 | ⏯️ **Szünet és sorrend** | Minden letöltés szüneteltethető és onnan folytatható, ahol abbamaradt (egyenként vagy mind egyszerre, a program bezárásáig). A várakozók sorrendje húzással, jobb gombbal vagy a nyilakkal állítható |
 | 🛡️ **Stabilitás** | 10 újrapróbálkozás, átmeneti hibánál (pl. 403) egy automatikus újraindítás, „Újra” gomb a hibás vagy megszakított letöltésnél, megszakítás után nem marad félkész fájl, magyar hibaüzenetek, egy gombos motorfrissítés |
 | 📁 **Nem ír felül** | Ha a mappában már van ugyanilyen nevű fájl, az új mellé kerül `Cím (2).mp4` néven (a feliratfájlok és a borító is). Ha egy átalakítás nem sikerül, a letöltött eredeti megmarad |
@@ -152,7 +152,8 @@ A teljes csomag minden pushnál és pull requestnél lefut a GitHub Actionsben (
 blokimusic/
 ├── core/        letöltés (engine, options, presets), metaadat (info, tagger, postprocess),
 │                sor (queue), szünet és folytatás (job), párhuzamos lista (playlist),
-│                darabolt letöltés (fragments), beállítások, rendszerellenőrzés (checks), FFmpeg-telepítő, deno (deno_setup)
+│                darabolt letöltés (fragments), gyors YouTube-lekérdezés (youtube),
+│                beállítások, rendszerellenőrzés (checks), FFmpeg-telepítő, deno (deno_setup)
 └── gui/         főablak, oldalak, beállító varázsló, téma
 tests/           sprintenkénti egység-, integrációs és GUI-tesztek
 packaging/       Windows .exe build, telepítő, get_deno.py; brand_assets.py (ikonok, képek), screenshots.py (képernyőképek)

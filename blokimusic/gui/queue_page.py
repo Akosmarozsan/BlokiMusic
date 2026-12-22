@@ -9,10 +9,13 @@ from PySide6.QtWidgets import (QAbstractButton, QAbstractItemView, QFrame, QHBox
 from ..core.models import DownloadRequest, Mode, Status
 from ..core.presets import AUDIO_FORMATS
 from ..core.queue import Task
-from .widgets import label, open_folder, restyle
+from .widgets import Elided, label, open_folder, restyle
 
 ROW_HEIGHT = 64
-FORMAT = 1                # column
+ITEMS, FORMAT, PROGRESS, ACTIONS = 1, 2, 3, 4                   # columns; the titles get what is left
+WIDTHS = {ITEMS: 128, FORMAT: 132, PROGRESS: 200, ACTIONS: 222}
+TIGHT = WIDTHS | {ITEMS: 126, PROGRESS: 138}                    # a playlist in a narrow window
+CELL = 12                 # px: what the theme keeps free beside the contents of a cell
 NARROW = 800              # px: below this the format column gives its place to the titles
 MOVABLE = (Status.QUEUED, Status.PAUSED)
 
@@ -46,8 +49,6 @@ def state_text(task: Task, place: int = 0) -> str:
         return 'Újrapróbálás…'
     if task.status is Status.QUEUED and place:
         return f'Várakozik, {place}. a sorban'
-    if task.status is Status.DOWNLOADING and task.playlist_active > 1:
-        return f'Letöltés, {task.playlist_active} elem egyszerre'
     if task.status is Status.DONE and task.skipped:
         return f'Kész, {len(task.skipped)} elem kimaradt'
     return task.status.value
@@ -108,6 +109,21 @@ class Handle(QAbstractButton):
             super().keyPressEvent(event)
 
 
+def items_text(task: Task) -> tuple[str, str]:
+    """The "Elemek" column of a playlist: how many of its items are ready, and how many are downloading right now."""
+    if not task.request.playlist or not task.playlist_count:
+        return '', ''
+    left_out = len(task.skipped) or task.playlist_failed
+    ready = task.playlist_done - left_out
+    if not task.playlist_done and not task.playlist_active:
+        first = f'{task.playlist_count} elem'
+    else:
+        first = f'{ready} / {task.playlist_count} kész'
+    if task.playlist_active:
+        return first, f'{task.playlist_active} töltődik most'
+    return first, f'{left_out} kimaradt' if left_out else ''
+
+
 class Row:
     """The widgets of one row."""
 
@@ -125,16 +141,27 @@ class Row:
         fl.addWidget(self.dots)
         texts = QVBoxLayout()
         texts.setSpacing(2)
-        self.title, self.sub = label('', 'h3'), label('', 'muted')
+        self.title, self.sub = Elided('h3'), Elided('muted')
         for lb in (self.title, self.sub):
             lb.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
             texts.addWidget(lb)
         fl.addLayout(texts, 1)
         table.setCellWidget(row, 0, first)
 
+        self.counts = items = QWidget()
+        il = QVBoxLayout(items)
+        il.setContentsMargins(8, 8, 4, 8)
+        il.setSpacing(2)
+        self.items, self.active = label('', 'h3'), label('', 'active')
+        il.addStretch(1)
+        il.addWidget(self.items)
+        il.addWidget(self.active)
+        il.addStretch(1)
+        table.setCellWidget(row, ITEMS, items)
+
         self.format = label('')
         self.format.setContentsMargins(8, 0, 4, 0)
-        table.setCellWidget(row, 1, self.format)
+        table.setCellWidget(row, FORMAT, self.format)
 
         progress = QWidget()
         pl = QVBoxLayout(progress)
@@ -149,12 +176,13 @@ class Row:
         self.percent.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
         line.addWidget(self.bar, 1)
         line.addWidget(self.percent)
-        self.speed = label('', 'muted')
+        self.speed = Elided('muted')
+        self.speed.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
         pl.addStretch(1)
         pl.addLayout(line)
         pl.addWidget(self.speed)
         pl.addStretch(1)
-        table.setCellWidget(row, 2, progress)
+        table.setCellWidget(row, PROGRESS, progress)
 
         actions = QWidget()
         al = QHBoxLayout(actions)
@@ -168,14 +196,16 @@ class Row:
         al.addStretch(1)
         al.addWidget(self.pause)
         al.addWidget(self.main)
-        table.setCellWidget(row, 3, actions)
+        table.setCellWidget(row, ACTIONS, actions)
 
     def show_task(self, task: Task, place: int) -> None:
-        name = task.title
-        if task.request.playlist and task.playlist_count:
-            name = f'{task.title} · {task.playlist_done}/{task.playlist_count}'
-        self.title.setText(name)
+        self.title.setText(task.title)
         self.title.setToolTip(f'{task.title}\n{describe_format(task.request)}')
+        items, second = items_text(task)
+        self.items.setText(items)
+        self.active.setText(second)
+        self.active.setVisible(bool(second))
+        restyle(self.active, 'active' if task.playlist_active else 'muted')
         failed = task.status is Status.ERROR
         # the reason of an error matters more than the URL; else the status first, so it always shows
         self.sub.setText(f'Hiba: {task.error}' if failed
@@ -221,7 +251,7 @@ class QueuePage(QWidget):
     resume_all_requested = Signal()
     move_requested = Signal(int, object)   # task id, id of the task it goes in front of (None: to the end)
 
-    COLS = ['Cím', 'Formátum', 'Haladás', 'Művelet']
+    COLS = ['Cím', 'Elemek', 'Formátum', 'Haladás', 'Művelet']
 
     def __init__(self):
         super().__init__()
@@ -237,7 +267,9 @@ class QueuePage(QWidget):
         head.setSpacing(12)
         col = QVBoxLayout()
         col.addWidget(label('Letöltési sor', 'h1'))
-        self.summary = label('A sor üres.', 'muted')
+        self.summary = Elided('muted')
+        self.summary.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+        self.summary.setText('A sor üres.')
         col.addWidget(self.summary)
         head.addLayout(col, 1)
         self.all_btn = QPushButton('Összes szüneteltetése')
@@ -260,9 +292,10 @@ class QueuePage(QWidget):
         t.customContextMenuRequested.connect(self._menu)
         hh = t.horizontalHeader()
         hh.setSectionResizeMode(0, QHeaderView.Stretch)
-        for i, w in ((FORMAT, 140), (2, 200), (3, 222)):
+        for i, w in WIDTHS.items():
             hh.setSectionResizeMode(i, QHeaderView.Fixed)
             t.setColumnWidth(i, w)
+        t.setColumnHidden(ITEMS, True)       # only when there is a playlist in the queue
         hh.setDefaultAlignment(Qt.AlignLeft | Qt.AlignVCenter)
         root.addWidget(t, 1)
         self.drop_line = QFrame(t.viewport())
@@ -289,6 +322,7 @@ class QueuePage(QWidget):
             self._show_all()                 # somebody else's place in the line may have changed too
         else:
             self._show(task)
+        self._columns()
         self._summary()
 
     def _show(self, task: Task, place: int | None = None) -> None:
@@ -418,7 +452,9 @@ class QueuePage(QWidget):
         count = {s: sum(1 for t in ts if t.status is s) for s in Status}
         running = [t for t in ts if t.running]
         speed = fmt_speed(sum(t.speed or 0 for t in running if t.status is Status.DOWNLOADING))
+        items = sum(t.playlist_active or 1 for t in running)
         parts = [f'{len(running)} fut' if running else '',
+                 f'{items} elem egyszerre' if items > len(running) else '',
                  f'{count[Status.QUEUED]} várakozik' if count[Status.QUEUED] else '',
                  f'{count[Status.PAUSED]} szünetel' if count[Status.PAUSED] else '',
                  f'{count[Status.DONE]} kész' if count[Status.DONE] else '',
@@ -437,13 +473,26 @@ class QueuePage(QWidget):
         self.table.setRowCount(0)
         for d in (self.rows, self.widgets, self.tasks, self._known):
             d.clear()
+        self._columns()
         for t in tasks:
             self.update_task(t)
         self._summary()
 
     def resizeEvent(self, event) -> None:
         super().resizeEvent(event)
-        self.table.setColumnHidden(FORMAT, self.table.width() < NARROW)
+        self._columns()
+
+    def _columns(self) -> None:
+        lists = any(items_text(t)[0] for t in self.tasks.values())
+        narrow = self.table.width() < NARROW
+        self.table.setColumnHidden(ITEMS, not lists)
+        self.table.setColumnHidden(FORMAT, narrow)
+        widths = dict(TIGHT if lists and narrow else WIDTHS)
+        # the counters are never cut off, also when Windows shows larger or other letters
+        widths[ITEMS] = max([widths[ITEMS], *(r.counts.sizeHint().width() + CELL for r in self.widgets.values())])
+        for i, w in widths.items():
+            if self.table.columnWidth(i) != w:
+                self.table.setColumnWidth(i, w)
 
     def changeEvent(self, event) -> None:
         super().changeEvent(event)

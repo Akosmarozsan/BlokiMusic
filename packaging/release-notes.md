@@ -2,7 +2,18 @@
 
 Ha a Windows azt írja, hogy „A Windows megvédte a számítógépet”, kattints a „További információ”, majd a „Futtatás mindenképp” gombra. A program még nem rendelkezik fizetős digitális aláírással.
 
-Újdonságok a 2.2.0 verzióban:
+Újdonságok a 2.3.0 verzióban:
+- **Több elem egyszerre egy listából:** egy lejátszási lista alapból 8 elemet tölt egymás mellett (eddig 3-at). A Beállításokban az új „Egy listából egyszerre” mezővel 1 és 8 között átállítható. Ha korábban a 3 helyett más számot választottál, a listáknál is az marad érvényben.
+- **Gyorsabb kezdés YouTube-nál:** egy videó adatai hamarabb megjelennek, mert a program előbb a gyorsabb lekérdezéssel próbálkozik. Magától a teljes lekérdezésre vált, ha az nem ismeri a videót, vagy a YouTube közben visszautasítja a letöltést. A böngésző sütijeivel beállított letöltések a régi úton mennek.
+- **Kevesebb kimaradt elem:** ha egy listából valami azért nem jön le, mert az oldal épp túlterhelt, a program a lista végén egyesével újra megpróbálja.
+- **Gyorsabb nagy fájlok:** egy YouTube-videó alapból 8 kapcsolaton töltődik (eddig 4-en). Ha a Beállításokban más számot választottál, az marad.
+- **Javítva, szünet utáni hibás fájl:** egy videó megsérülhetett, ha röviddel egymás után kétszer szüneteltetted, vagy ha a YouTube-letöltés a szünet után más számú kapcsolaton folytatódott. Néhány oldal darabokban érkező videójánál egyetlen szünet is elég volt hozzá. Ez a 2.2.0-ban is előfordulhatott.
+- **Nincs hiányos YouTube-videó:** ha a YouTube egy videó néhány darabját visszautasítja, a program nem hagyja ki őket szó nélkül, hanem újra megpróbálja, és ha úgy sem megy, hibát jelez.
+- **Pontos százalék:** a több kapcsolaton érkező YouTube-fájloknál a sor eddig jóval kevesebbet mutatott a valóságnál, és szünet után visszaugrott. Mostantól a fájl valódi méretéből számol.
+- **Külön számlálók a sorban:** lejátszási listánál új „Elemek” oszlop mutatja, hány elem van kész, és hány töltődik éppen most (például „4 / 12 kész”, „6 töltődik most”). A várakozó lista már kezdés előtt kiírja, hány eleme van, a kész lista pedig azt, ha valami kimaradt.
+- A hosszú címek a sorban „…” jellel végződnek, nem félbevágva.
+
+A 2.2.0 verzió újdonságai:
 - **Gyorsabb lejátszási listák:** egy listából több szám töltődik egyszerre, annyi, ahány szabad hely van a sorban. A sorszámok, az album és a mappa ugyanolyan, mint eddig. Ha egy szám nem érhető el, a többi attól még megérkezik, és a sor megmutatja, mi maradt ki.
 - **Gyorsabb egyedi letöltések:** a program nem elemzi kétszer ugyanazt a linket, a YouTube-fájlok pedig több kapcsolaton, darabokban jönnek (Beállítások → Párhuzamos darabok; ha egy oldal emiatt hibát ad, állítsd 1-re).
 - **Szünet és folytatás:** minden letöltés mellett „Szünet” gomb van, a sor tetején pedig „Összes szüneteltetése”. A folytatás onnan indul, ahol a letöltés abbamaradt. A program bezárásáig működik; kilépéskor a félkész letöltések törlődnek.

@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import os
 
-from PySide6.QtCore import QUrl
+from PySide6.QtCore import Qt, QUrl
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import QLabel, QWidget
 
@@ -14,6 +14,30 @@ def label(text: str, name: str = '', wrap: bool = False) -> QLabel:
         lb.setObjectName(name)
     lb.setWordWrap(wrap)
     return lb
+
+
+class Elided(QLabel):
+    """One line of text that ends in "…" where its place ends; text() is still the whole text."""
+
+    def __init__(self, name: str = ''):
+        super().__init__()
+        self._full = ''
+        if name:
+            self.setObjectName(name)
+
+    def text(self) -> str:
+        return self._full
+
+    def setText(self, text: str) -> None:
+        self._full = text
+        self._fit()
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        self._fit()
+
+    def _fit(self) -> None:
+        super().setText(self.fontMetrics().elidedText(self._full, Qt.ElideRight, self.width()))
 
 
 def open_folder(path: str) -> None:
