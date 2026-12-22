@@ -66,7 +66,7 @@ def _to_dict(task: Task) -> dict[str, Any]:
     job = task.job
     return {'title': task.title, 'site': task.site, 'count': task.playlist_count, 'percent': task.percent,
             'request': asdict(task.request), 'folder': job.folder, 'finished': dict(job.finished),
-            'percents': dict(job.percents), 'list': _small_list(job.info)}
+            'percents': dict(job.percents), 'quick': dict(job.quick), 'list': _small_list(job.info)}
 
 
 def _inside(path: Any, folder: str) -> bool:
@@ -114,6 +114,7 @@ def _to_task(raw: dict[str, Any]) -> Task:
         elif os.path.isdir(folder):
             job.folder = folder
             job.percents = {int(i): float(p) for i, p in (raw.get('percents') or {}).items()}
+            job.quick = {int(i): bool(q) for i, q in (raw.get('quick') or {}).items()}
     job.finished = {i: files for i, paths in finished.items()
                     if (files := [p for p in paths if _inside(p, req.output_dir)])}
     if req.playlist:

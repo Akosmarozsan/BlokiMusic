@@ -212,6 +212,7 @@ def youtube(media_root, tmp_path, monkeypatch):
             return [(v, 'gyors' if q else 'teljes') for v, q in self.asked]
 
     tube = Tube()
+    tube.site = site
     tube.asked, tube.quick_fails, tube.gone, tube.refused, tube.busy = [], set(), set(), set(), {}
     tube.ways, tube.other = set(), set()
 

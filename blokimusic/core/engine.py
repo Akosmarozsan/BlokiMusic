@@ -14,7 +14,7 @@ from yt_dlp.utils import DownloadCancelled, DownloadError
 
 from .conversion import stoppable
 from .files import move_into_place
-from .fragments import PiecesPP, pieces_per_item
+from .fragments import SIZE, PiecesPP, arrived, pieces_per_item
 from .info import parse_info
 from .job import DownloadPaused, Job, release
 from . import movpp  # noqa: F401  (registers the MOV step with yt-dlp before any download)
@@ -274,15 +274,17 @@ class _Downloader:
         self._index = info.get('playlist_autonumber') or info.get('playlist_index') or self._index
         self._count = info.get('n_entries') or info.get('playlist_count') or self._count
         if d['status'] == 'downloading':
-            total = d.get('total_bytes') or d.get('total_bytes_estimate')
-            done = d.get('downloaded_bytes') or 0
+            done, total = arrived(d)
             if total:
                 pct = 100.0 * done / total
             elif d.get('fragment_count'):
                 pct = 100.0 * (d.get('fragment_index') or 0) / d['fragment_count']
             else:
                 pct = 0.0
-            self._send(Status.DOWNLOADING, min(pct, 100.0), speed=d.get('speed'), eta=d.get('eta'))
+            speed, eta = d.get('speed'), d.get('eta')
+            if eta is not None and speed and info.get(SIZE):
+                eta = int((info[SIZE] - done) / speed)
+            self._send(Status.DOWNLOADING, min(pct, 100.0), speed=speed, eta=eta)
         elif d['status'] == 'finished':
             self._send(Status.PROCESSING, 100.0)
 
@@ -447,8 +449,10 @@ class Engine:
         # playlist are looked up one by one when their turn comes, so those are always fresh
         job.reused = job.info is not None and not is_playlist(job.info)
         attempt = 0
-        quick = bool(job.info.get(QUICK_MARK)) if job.info else self._quick.wanted(req.url, req.cookies_browser)
+        quick = (bool(job.info.get(QUICK_MARK)) if job.info else
+                 job.quick.get(0, self._quick.wanted(req.url, req.cookies_browser)))
         while True:
+            job.quick[0] = quick
             try:
                 result = self._download_once(req, emit, cancel, on_file or finish_file, attempt, job, quick)
                 break
@@ -467,6 +471,7 @@ class Engine:
                     # once more, with a complete analysis, going on with what has arrived so far
                     job.info = self._complete_info(req, lambda: cancel.is_set() or job.pause.is_set()) if refused else None
                     job.reused, quick = job.info is not None, False
+                    job.percents.pop(0, None)    # it may be another stream
                     if job.info:
                         self._quick.learn(False, job.info, req.cookies_browser)
                     job.make_continuable()
@@ -502,9 +507,20 @@ class Engine:
                 return ydl.extract_info(req.url, download=True)
             return ydl.process_ie_result(ydl.sanitize_info(job.info, True), download=True)
 
+        before = job.percents.get(0, 0.0)        # how far it was when it stopped
+
+        def show(p: Progress) -> None:
+            """The row does not step back when it continues: a piece on its way counts again as soon as it goes on."""
+            nonlocal before
+            if p.status is Status.DOWNLOADING:
+                if p.percent >= before:
+                    before = 0.0
+                job.percents[0] = p.percent = max(p.percent, before)
+            emit(p)
+
         try:
             with _Downloader(self._base(), req, cancel, job, on_file, attempt) as d:
-                info, files = d.run(folder, start, emit, quick)
+                info, files = d.run(folder, start, show, quick)
                 errors = d.logger.errors
         except DownloadCancelled:
             raise
@@ -583,9 +599,10 @@ class Engine:
             return ydl.process_ie_result(entry, download=True, extra_info=dict(fields))
 
         progress.item(item.order, Progress(Status.DOWNLOADING))
-        quick = self._quick.wanted(str(item.entry.get('url') or ''), req.cookies_browser)
+        quick = job.quick.get(item.index, self._quick.wanted(str(item.entry.get('url') or ''), req.cookies_browser))
         retried = busy = False
         while True:
+            job.quick[item.index] = quick
             try:
                 info, files = d.run(folder, start, lambda p: progress.item(item.order, p), quick,
                                     1 if retried else pieces)

@@ -49,7 +49,9 @@ class Job:
     `folder`    the hidden temp folder with the half-finished files
     `finished`  position -> files already in the download folder (position 0: not a playlist)
     `failed`    position -> (title, message) of the playlist items that could not be downloaded
-    `percents`  how far the half-finished items of a playlist are (ListProgress keeps it)
+    `percents`  how far the half-finished items of a playlist are (ListProgress keeps it); 0: not a playlist
+    `quick`     position -> in which way its streams were looked up (US-57): the two ways may choose different
+                streams, and the half-finished file goes on with its own one only
     `info`      the analysis, so continuing does not analyse again; `reused` = it may be out of date
     `leave`     the program is closing: a pause does not wait for the end of a conversion either
     """
@@ -61,6 +63,7 @@ class Job:
         self.finished: dict[int, list[str]] = {}
         self.failed: dict[int, tuple[str, str]] = {}
         self.percents: dict[int, float] = {}
+        self.quick: dict[int, bool] = {}
         self.info: dict[str, Any] | None = None
         self.reused = False
         self.slots: Slots | None = None
@@ -100,6 +103,7 @@ class Job:
             shutil.rmtree(self.folder or '', ignore_errors=True)
             self.folder = None
             self.percents.clear()
+            self.quick.clear()
             return
         for folder, _, names in os.walk(self.folder or ''):
             for name in names:

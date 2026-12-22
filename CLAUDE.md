@@ -32,9 +32,10 @@ blokimusic/
     job.py (szünet/folytatás állapota)  playlist.py (lista elemei egymás mellett)
     fragments.py (YouTube darabokban; javítja a yt-dlp darabszámlálóját, enélkül a folytatott fájl sérülhet;
                 a félkész fájl darabolását a mellette lévő .pieces őrzi; a HLS-listát folytatáskor is elejétől olvastatja,
-                különben a bevezető darab, a kulcs és a bájthelyek elcsúsznak)
+                különben a bevezető darab, a kulcs és a bájthelyek elcsúsznak; a valódi százalékot is ez számolja, a yt-dlp becslése téves)
     youtube.py (gyors YouTube-lekérdezés a deno-rejtvény nélküli lejátszóval; ha nem ismeri a videót, vagy a YouTube 403-mal
-                visszautasítja a darabjait, jön a teljes; egyetlen videónál az infókártya alatt a háttérben készül)
+                visszautasítja a darabjait, jön a teljes; egyetlen videónál az infókártya alatt a háttérben készül;
+                a félkész fájl azzal a lekérdezéssel folytatódik, amelyikkel elkezdődött: `Job.quick`)
     conversion.py (a „Mégse” a futó FFmpeget is leállítja)
     saved_queue.py (US-35: queue.json, a be nem fejezett letöltések minden változás után; a queue.lock miatt csak az elsőként
                 indított program őrzi; a temp mappában a „fut” fájl jelzi, hogy a letöltést nem rendben állították le,

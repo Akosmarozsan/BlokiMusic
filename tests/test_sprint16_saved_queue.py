@@ -12,6 +12,7 @@ import pytest
 from conftest import FF, run
 from range_server import RangeServer, write_feed
 from test_sprint12_pause_files import _hls
+from test_sprint13_core import _id, _list_job, _song, youtube  # noqa: F401 (a fixture)
 
 from blokimusic.core.engine import Engine
 from blokimusic.core.job import RUNNING, DownloadPaused
@@ -201,6 +202,117 @@ def test_a_stream_in_pieces_is_whole_after_two_restarts(site, tmp_path, path, ki
     assert q.wait(30) and task.status is Status.DONE
     with open(task.files[0], 'rb') as f:
         assert f.read() == want
+
+
+def _restarted(q: DownloadQueue, path: str) -> tuple[DownloadQueue, Task]:
+    """The program is closed and started again."""
+    assert q.suspend(10)
+    saved = SavedQueue(path)
+    saved.save(q.tasks)
+    saved.close()
+    back, = _after_restart(path)
+    q = DownloadQueue(Engine(), max_parallel=1)
+    q.restore([back])
+    return q, back
+
+
+def _as_it_came(monkeypatch) -> None:
+    """No conversion and no tags, so the result can be compared byte by byte."""
+    monkeypatch.setattr('blokimusic.core.options.postprocessors', lambda req: [])
+    monkeypatch.setattr('blokimusic.core.engine.finish_file', lambda *a: None)
+
+
+@pytest.mark.parametrize('begun', ['teljes', 'gyors'])
+def test_a_youtube_file_goes_on_in_the_way_it_was_begun(youtube, tmp_path, path, monkeypatch, begun):  # noqa: F811
+    """The quick and the complete lookup may choose different streams; what is here is of use for one of them only."""
+    _as_it_came(monkeypatch)
+    youtube.other.add(_id(1))
+    youtube.site.rate = 1_000_000
+    eng, req = Engine(), _song(_id(1), tmp_path / 'ki', embed_thumbnail=False)
+    if begun == 'teljes':                        # the info card was there for a while
+        eng.fetch_info(req.url)
+        assert _until(lambda: not eng._looking)
+    q = DownloadQueue(eng, max_parallel=1)
+    task = q.add(req, 'Dal')
+    assert _until(lambda: task.percent > 40)
+    q, back = _restarted(q, path)
+    youtube.asked.clear()
+    youtube.site.log.clear()
+    q.resume(back.id)
+    assert q.wait(30) and back.status is Status.DONE, back.error
+    assert youtube.names() == [(_id(1), begun)] and youtube.ways == {begun}
+    name = 'dal.m4a' if begun == 'teljes' else 'masik.m4a'
+    assert min(youtube.site.requests(name)) > 0
+    assert _same(back.files[0], os.path.join(youtube.site.root, name))
+
+
+@pytest.mark.parametrize('restart', [False, True])
+def test_a_song_of_a_list_goes_on_in_the_way_it_was_begun(youtube, tmp_path, path, monkeypatch, restart):  # noqa: F811
+    _as_it_came(monkeypatch)
+    youtube.other.add(_id(1))
+    youtube.refused.add(_id(1))                  # so it comes in the complete way
+    youtube.site.rate = 1_000_000
+    q = DownloadQueue(Engine(), max_parallel=1)
+    monkeypatch.setattr(q.engine, 'picked_list', lambda req: _list_job([_id(1)]).info)
+    task = q.add(_song('lista', tmp_path / 'ki', playlist=True, playlist_items=[1], embed_thumbnail=False), 'Lista')
+    assert _until(lambda: 'teljes' in youtube.ways and task.percent > 40)
+    if restart:
+        q, task = _restarted(q, path)
+    else:
+        q.pause(task.id)
+        assert q.wait(10) and task.status is Status.PAUSED
+    youtube.asked.clear()
+    q.resume(task.id)
+    assert q.wait(30) and task.status is Status.DONE, task.error
+    assert youtube.names() == [(_id(1), 'teljes')]
+    assert _same(task.files[0], os.path.join(youtube.site.root, 'dal.m4a'))
+
+
+def test_the_percentage_of_a_file_in_pieces_is_what_is_here_of_it(youtube, tmp_path, monkeypatch):  # noqa: F811
+    _as_it_came(monkeypatch)
+    youtube.site.rate = rate = 150_000
+    q = DownloadQueue(Engine(), max_parallel=1)
+    task = q.add(_song(_id(1), tmp_path / 'ki', embed_thumbnail=False, concurrent_fragments=4), 'Dal')
+    size = os.path.getsize(os.path.join(youtube.site.root, 'dal.m4a'))
+
+    def here() -> float:
+        folder, _, names = next(iter(os.walk(task.job.folder)))
+        return 100.0 * sum(os.path.getsize(os.path.join(folder, n)) for n in names if '.part' in n) / size
+    for goal in (15, 45, 95):                    # none of the first pieces is ready, some are, all are
+        assert _until(lambda: task.percent > goal)
+        q.pause(task.id)
+        assert q.wait(10) and task.status is Status.PAUSED
+        # each connection wrote about a second's worth that it could not report any more
+        assert here() - 100 * 4 * 1.5 * rate / size < task.percent < here() + 1
+        q.resume(task.id)
+    assert q.wait(30) and task.status is Status.DONE, task.error
+    assert _same(task.files[0], os.path.join(youtube.site.root, 'dal.m4a'))
+
+
+@pytest.mark.parametrize('restart', [False, True])
+def test_the_percentage_does_not_step_back_when_it_goes_on(youtube, tmp_path, path, monkeypatch, restart):  # noqa: F811
+    _as_it_came(monkeypatch)
+    youtube.site.rate = 400_000
+    q = DownloadQueue(Engine(), max_parallel=1)
+    task = q.add(_song(_id(1), tmp_path / 'ki', embed_thumbnail=False, concurrent_fragments=4), 'Dal')
+    assert _until(lambda: task.percent > 20)
+    if restart:
+        q, task = _restarted(q, path)
+    else:
+        q.pause(task.id)
+        assert q.wait(10) and task.status is Status.PAUSED
+    before, seen = task.percent, []
+    youtube.site.rate = 1_500_000
+    show = q._progress
+
+    def progress(t, p):
+        show(t, p)
+        seen.append(t.percent)
+    q._progress = progress
+    q.resume(task.id)
+    assert q.wait(30) and task.status is Status.DONE, task.error
+    assert before > 20 and min(seen) >= before
+    assert len(set(seen)) > 5                    # it does not stand still either
 
 
 def test_a_playlist_goes_on_with_the_songs_it_was_started_with(site, tmp_path, path):
