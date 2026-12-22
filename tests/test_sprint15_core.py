@@ -2,6 +2,7 @@
 the small fixes of the queue and the history (US-50)."""
 import io
 import os
+import time
 
 import pytest
 import yt_dlp
@@ -37,6 +38,19 @@ from blokimusic.core.titles import clean_title, plain_commas, split_artist_title
     ('Dal Official Music Video', 'Dal'),
     ('Dal ｜ Official Audio', 'Dal'),
     ('Dal (Free Download)', 'Dal'),
+    # found on real videos: a bracket may hold the song's part and the upload's part, and must stay a pair
+    ('Dal (hivatalos videoklip / official music video)', 'Dal'),
+    ('Dal (Klip/Video)', 'Dal'),
+    ('Dal (Kygo Remix Official Audio)', 'Dal (Kygo Remix)'),
+    ('Dal (Kygo Remix | Official Audio)', 'Dal (Kygo Remix)'),
+    ('Dal [Kygo Remix - Official Video]', 'Dal [Kygo Remix]'),
+    ('Dal (Remix - Official 4K Video) ft. O.D.B.', 'Dal (Remix) ft. O.D.B.'),
+    ('Dal (Egyik | Másik)', 'Dal (Egyik | Másik)'),
+    ('Dal // hivatalos videóklip', 'Dal'),
+    ('Tik-Tak/ Hivatalos Videoklip', 'Tik-Tak'),
+    ('Dal| Hivatalos videóklip 2026', 'Dal'),
+    ('Dal (Poolside Remix) Official Visual', 'Dal (Poolside Remix)'),
+    ('Dal (nincs bezárva | Official Video', 'Dal (nincs bezárva'),
     # what belongs to the song stays
     ('Dal (Live at Wembley)', 'Dal (Live at Wembley)'),
     ('Dal | Live at Wembley', 'Dal (Live at Wembley)'),
@@ -65,6 +79,15 @@ def test_clean_title(raw, clean):
     ('Dal | NCS - Copyright Free Music', None),
     ('Egy cím - Official Video', None),
     ('Jay-Z', None),
+    ('ROKKÓ –Tik-Tak/ Hivatalos Videoklip', ('ROKKÓ', 'Tik-Tak')),
+    ('Magyarország, szeretlek! zenekar | Demjén Ferenc – Szeress úgy', ('Demjén Ferenc', 'Szeress úgy')),
+    # a date is not an artist
+    ('HUNGÁRIA koncertfilm | 2024.06.01. - Puskás Aréna', None),
+    ('2024.06.01. - Puskás Aréna', None),
+    ('1975 - Dal', ('1975', 'Dal')),
+    # a dash in a bracket does not follow an artist
+    ('Dal (Kygo - Remix)', None),
+    ('Queen - Dal (Kygo - Remix)', ('Queen', 'Dal (Kygo - Remix)')),
 ])
 def test_split_artist_and_title(raw, parts):
     assert split_artist_title(raw) == parts
@@ -109,6 +132,47 @@ def test_the_artist_in_front_of_the_title_goes(artist, title, result):
     assert (t['artist'], t['title']) == result
 
 
+@pytest.mark.parametrize('title, uploader, result', [
+    # the artist stands behind the dash: the channel tells
+    ('The Emptiness Machine (Official Music Video) - Linkin Park', 'Linkin Park', ('Linkin Park', 'The Emptiness Machine')),
+    ('Forever Young - Music Travel Love ft. Bugoy Drilon', 'Music Travel Love',
+     ('Music Travel Love ft. Bugoy Drilon', 'Forever Young')),
+    ('Numb - Linkin Park', 'Linkin Park Official', ('Linkin Park', 'Numb')),
+    ('Donk - Kae Kajora', 'KaeKajoraVEVO', ('Kae Kajora', 'Donk')),
+    ('Most szeress, amíg itt vagyok - KISAPUS| Hivatalos videóklip 2026', 'Kisapus',
+     ('KISAPUS', 'Most szeress, amíg itt vagyok')),
+    ('Ismerős Arcok: Nélküled (Hivatalos videoklip - 2019.)', 'Ismerős Arcok', ('Ismerős Arcok', 'Nélküled')),
+    # ...but not when the channel is in front, or is somebody else's
+    ('Raggamoffin: 2. rész', 'lljuniorofficial', ('lljuniorofficial', 'Raggamoffin: 2. rész')),
+    ('L.L. Junior - Gizda', 'lljuniorofficial', ('L.L. Junior', 'Gizda')),
+    ('Queen - Queen', 'Queen Official', ('Queen', 'Queen')),
+    ('Jim Yosef - Forces', 'NoCopyrightSounds', ('Jim Yosef', 'Forces')),
+    # the names twice
+    ('Lil Baby, GloRilla - Lil Baby & GloRilla - Redbone (Official Video)', 'Lil Baby Official ',
+     ('Lil Baby, GloRilla', 'Redbone')),
+    # no artist in the title: the channel, without what is not a name in it
+    ('Te Vagy A Gyógyszerem', 'GABI OFFICIAL ', ('GABI', 'Te Vagy A Gyógyszerem')),
+    ('Donk', 'Tyla - Topic', ('Tyla', 'Donk')),
+    ('Donk', 'Official', ('Official', 'Donk')),
+])
+def test_the_channel_tells_which_side_is_the_artist(title, uploader, result):
+    t = tags_from_info({'title': title, 'uploader': uploader})
+    assert (t['artist'], t['title']) == result
+
+
+@pytest.mark.parametrize('title', ['A - &', '- -', ' | ', '(', ')', '()', '( )', 'A - (', '& - &', ': :', '!!! - ...', '🎵 - 🎵', '// - //'])
+def test_odd_titles_give_some_title(title):
+    for uploader in ('', '&', 'A'):
+        assert tags_from_info({'title': title, 'uploader': uploader})['title']
+
+
+def test_a_very_long_title_does_not_stop_the_program():
+    start = time.perf_counter()
+    for part in ('a - ', ' | ', '- ', 'official - ', '(a | '):
+        tags_from_info({'title': part * 1500, 'uploader': 'a'})
+    assert time.perf_counter() - start < 5
+
+
 def test_without_splitting_the_title_keeps_the_artist():
     t = tags_from_info({'title': 'Jim Yosef - Forces [NCS Release]', 'artist': 'Jim Yosef'}, split=False)
     assert t['title'] == 'Jim Yosef - Forces'
@@ -127,7 +191,7 @@ def test_the_analysis_knows_the_tags_the_file_will_get():
     t = suggested_tags(media)
     assert (t['title'], t['artist'], t['album'], t['year']) == ('Bohemian Rhapsody', 'Queen', '', '2008')
     assert t == {k: v for k, v in tags_from_info(info).items() if k != 'comment'}
-    assert suggested_tags(media, split=False)['artist'] == 'Queen Official'
+    assert suggested_tags(media, split=False)['artist'] == 'Queen'      # the channel's name
 
 
 def test_for_a_playlist_only_the_fields_of_the_whole_album_are_suggested():

@@ -8,7 +8,7 @@ from .models import MediaInfo, PlaylistEntry
 from .quality import audio_source
 from .subtitles import available_langs
 from .text import plain_commas
-from .titles import clean_title, split_artist_title, without_artist
+from .titles import artist_and_title, channel_name, clean_title, without_artist
 
 # what tags_from_info() looks at; kept from the analysis for suggested_tags()
 _TAG_KEYS = ('title', 'track', 'artist', 'artists', 'album', 'album_artist', 'album_artists', 'uploader', 'channel',
@@ -93,13 +93,12 @@ def tags_from_info(info: dict[str, Any], split: bool = True,
     `overrides`: typed by the user; an empty one clears the field (but a file always has a title)."""
     title = plain_commas(clean_title(info.get('track') or info.get('title') or ''))
     artist = _joined(info, 'artists', 'artist')
+    uploader = info.get('uploader') or info.get('channel') or info.get('creator') or ''
     if split and artist:
         artist, title = without_artist(title, artist)
-    elif split and (parts := split_artist_title(info.get('title') or '')):
-        artist, title = parts[0], plain_commas(parts[1])
-    if not artist:
-        artist = info.get('uploader') or info.get('channel') or info.get('creator') or ''
-        artist = re.sub(r'\s*-\s*Topic$', '', artist)
+    elif split:
+        artist, title = artist_and_title(info.get('title') or title, uploader)
+    artist = artist or channel_name(uploader)
     date = info.get('release_date') or info.get('upload_date') or ''
     year = str(info.get('release_year') or (date[:4] if len(date) >= 4 else ''))
     track = info.get('track_number') or info.get('playlist_index') or ''

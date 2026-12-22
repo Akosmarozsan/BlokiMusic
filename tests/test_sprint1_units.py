@@ -1,10 +1,11 @@
 import pytest
 from yt_dlp.utils import FormatSorter
 
-from blokimusic.core.info import available_heights, clean_title, parse_info, split_artist_title, tags_from_info
+from blokimusic.core.info import available_heights, parse_info, tags_from_info
 from blokimusic.core.models import DownloadRequest, MediaInfo, Mode
 from blokimusic.core.options import STEREO, build_ydl_opts, format_selector, format_sort, output_template
 from blokimusic.core.presets import AUDIO_FORMATS, VIDEO_FORMATS, qualities_for
+from blokimusic.core.titles import clean_title, split_artist_title
 
 
 def req(**kw):
