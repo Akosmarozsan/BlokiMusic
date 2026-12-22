@@ -1,14 +1,23 @@
 """Sprint 13: US-55 a playlist's own limit in the queue, US-57 the quick YouTube lookup with its fallback."""
 import json
+import os
+import shutil
 import threading
 import time
 
 import pytest
+from range_server import RangeServer
+from yt_dlp.extractor.youtube import YoutubeIE
+from yt_dlp.extractor.youtube._base import INNERTUBE_CLIENTS
+from yt_dlp.utils import ExtractorError
 
-from blokimusic.core.models import DownloadRequest, DownloadResult, Status
+from blokimusic.core.engine import BlokiMusicError, Engine
+from blokimusic.core.job import Job
+from blokimusic.core.models import DownloadRequest, DownloadResult, Mode, Status
 from blokimusic.core.playlist import Item, run_items
 from blokimusic.core.queue import DownloadQueue
 from blokimusic.core.settings import Settings
+from blokimusic.core.youtube import QUICK, QuickLookup
 
 
 # ---------------------------------------------------------------- US-55: several items of a playlist
@@ -145,3 +154,140 @@ def test_saved_settings(tmp_path, saved, rows, items):
     s.save(str(path))
     again = Settings.load(str(path))
     assert (again.max_parallel, again.list_parallel) == (rows, items)
+
+
+# ---------------------------------------------------------------- US-57: the quick YouTube lookup
+@pytest.fixture
+def youtube(media_root, tmp_path, monkeypatch):
+    """yt-dlp's YouTube extractor with the answers made up here; the files come from a local server."""
+    www = tmp_path / 'www'
+    www.mkdir()
+    shutil.copy(os.path.join(media_root, 'song.m4a'), www / 'dal.m4a')
+    site = RangeServer(www)
+
+    class Tube:
+        asked: list[tuple[str, bool]] = []       # (video, in the quick way)
+        quick_fails: set[str] = set()            # videos the quick way does not know
+        gone: set[str] = set()                   # videos nobody finds
+        refused: set[str] = set()                # videos whose quick stream answers 403
+
+        def names(self):
+            return [(v, 'gyors' if q else 'teljes') for v, q in self.asked]
+
+    tube = Tube()
+    tube.asked, tube.quick_fails, tube.gone, tube.refused = [], set(), set(), set()
+
+    def extract(ie, url):
+        vid = url.split('v=')[1]
+        quick = ie._configuration_arg('player_client') == ['visionos']
+        tube.asked.append((vid, quick))
+        if vid in tube.gone or (quick and vid in tube.quick_fails):
+            raise ExtractorError('This video is not available', expected=True, video_id=vid)
+        name = 'nincs.m4a' if quick and vid in tube.refused else 'dal.m4a'
+        if name == 'nincs.m4a':
+            site.fail['/nincs.m4a'] = [403] * 50
+        return {'id': vid, 'title': f'Dal {vid}', 'webpage_url': url, 'formats': [
+            {'format_id': '140', 'ext': 'm4a', 'url': f'{site.url}/{name}', 'vcodec': 'none', 'acodec': 'mp4a.40.2',
+             'abr': 129}]}
+    monkeypatch.setattr(YoutubeIE, '_real_extract', extract)
+    yield tube
+    site.close()
+
+
+def _id(n):
+    return f'video{n:06d}'
+
+
+def _song(vid, folder, **kw):
+    return DownloadRequest(url=f'https://www.youtube.com/watch?v={vid}', output_dir=str(folder), mode=Mode.AUDIO,
+                           audio_format='m4a', **kw)
+
+
+def _list_job(vids):
+    job = Job()
+    job.info = {'_type': 'playlist', 'id': 'L', 'title': 'Lista', 'entries': [
+        {'_type': 'url', 'ie_key': 'Youtube', 'id': v, 'url': f'https://www.youtube.com/watch?v={v}', 'title': v}
+        for v in vids]}
+    return job
+
+
+def test_youtube_is_asked_in_the_quick_way(youtube, tmp_path):
+    eng = Engine()
+    req = _song(_id(1), tmp_path / 'ki')
+    assert eng.fetch_info(req.url).title == f'Dal {_id(1)}'
+    assert eng.download(req).files and youtube.names() == [(_id(1), 'gyors')]        # and only once
+    assert eng.download(_song(_id(2), tmp_path / 'ki')).files
+    assert youtube.names()[1:] == [(_id(2), 'gyors')]
+
+
+def test_what_the_quick_way_does_not_know_is_asked_completely(youtube, tmp_path):
+    youtube.quick_fails |= {_id(1), _id(2)}
+    eng = Engine()
+    assert eng.fetch_info(f'https://www.youtube.com/watch?v={_id(1)}').title
+    assert youtube.names() == [(_id(1), 'gyors'), (_id(1), 'teljes')]
+    youtube.asked.clear()
+    seen = []
+    assert eng.download(_song(_id(2), tmp_path / 'ki'), seen.append).files
+    assert youtube.names() == [(_id(2), 'gyors'), (_id(2), 'teljes')]
+    assert not any(p.retry for p in seen)                 # not an error the user has to know about
+
+
+def test_a_refused_quick_stream_is_fetched_in_the_complete_way(youtube, tmp_path):
+    youtube.refused.add(_id(1))
+    assert Engine().download(_song(_id(1), tmp_path / 'ki', retries=0)).files
+    assert youtube.names() == [(_id(1), 'gyors'), (_id(1), 'teljes')]
+
+
+def test_a_video_nobody_finds_gives_the_usual_message(youtube, tmp_path):
+    youtube.gone.add(_id(1))
+    eng = Engine()
+    with pytest.raises(BlokiMusicError, match='not available'):
+        eng.fetch_info(f'https://www.youtube.com/watch?v={_id(1)}')
+    with pytest.raises(BlokiMusicError, match='not available'):
+        eng.download(_song(_id(1), tmp_path / 'ki'))
+    assert youtube.names() == [(_id(1), 'gyors'), (_id(1), 'teljes')] * 2
+    assert os.listdir(tmp_path / 'ki') == []
+
+
+def test_items_of_a_list_fall_back_one_by_one(youtube, tmp_path):
+    vids = [_id(n) for n in range(1, 7)]
+    youtube.quick_fails.add(vids[1])
+    youtube.refused.add(vids[3])
+    youtube.gone.add(vids[4])
+    res = Engine().download(_song('lista', tmp_path / 'ki', playlist=True, retries=0), job=_list_job(vids))
+    assert len(res.files) == 5 and [t for t, _ in res.failed] == [vids[4]]
+    asked = youtube.names()
+    for v in vids:
+        ways = [w for x, w in asked if x == v]
+        assert ways == (['gyors'] if v in (vids[0], vids[2], vids[5]) else ['gyors', 'teljes']), v
+
+
+def test_the_quick_way_is_given_up_when_youtube_stops_answering_it(youtube, tmp_path):
+    vids = [_id(n) for n in range(1, 8)]
+    youtube.quick_fails |= set(vids)
+    res = Engine().download(_song('lista', tmp_path / 'ki', playlist=True), job=_list_job(vids))
+    assert len(res.files) == 7
+    assert [v for v, w in youtube.names() if w == 'gyors'] == vids[:3]
+    assert [v for v, w in youtube.names() if w == 'teljes'] == vids
+
+
+def test_dead_videos_do_not_switch_the_quick_way_off(youtube, tmp_path):
+    vids = [_id(n) for n in range(1, 8)]
+    youtube.gone |= set(vids[:5])
+    res = Engine().download(_song('lista', tmp_path / 'ki', playlist=True), job=_list_job(vids))
+    assert len(res.files) == 2 and youtube.names()[-2:] == [(vids[5], 'gyors'), (vids[6], 'gyors')]
+
+
+def test_no_quick_way_with_the_cookies_of_a_browser():
+    q = QuickLookup()
+    assert q.wanted('') and q.wanted(None) and not q.wanted('firefox')
+    for _ in range(5):
+        q.learn(False, {'extractor_key': 'Youtube'}, 'firefox')      # that was not a miss of the quick way
+        q.learn(False, {'extractor_key': 'Vimeo'})
+    assert q.wanted('')
+
+
+def test_the_quick_player_exists_in_this_yt_dlp():
+    """When yt-dlp drops or renames it, this has to be looked at again (it would only log a warning)."""
+    client = INNERTUBE_CLIENTS[QUICK['youtube']['player_client'][0]]
+    assert client['REQUIRE_JS_PLAYER'] is False

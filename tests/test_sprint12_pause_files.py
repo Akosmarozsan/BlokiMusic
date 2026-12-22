@@ -200,16 +200,18 @@ def test_move_changes_who_comes_next(scripted):
 def test_free_places_go_to_waiting_downloads_first(scripted):
     q, eng, add = scripted
     a = add('a')
+    assert _until(lambda: a.job.slots)
+    places = a.job.slots
     q.set_max_parallel(3)
-    assert q.borrow() and q.borrow() and not q.borrow()                 # 1 running + 2 lent = 3
-    assert not q.wanted()
+    assert places.borrow() and places.borrow() and not places.borrow()                 # 1 running + 2 lent = 3
+    assert not places.wanted()
     b = add('b')
-    assert b.status is Status.QUEUED and q.wanted() and not q.borrow()
-    q.give_back()
-    assert _until(lambda: b.running) and not q.wanted()
+    assert b.status is Status.QUEUED and places.wanted() and not places.borrow()
+    places.give_back()
+    assert _until(lambda: b.running) and not places.wanted()
     q.set_max_parallel(1)
-    assert q.wanted()                                                   # fewer places: hand it back
-    q.give_back()
+    assert places.wanted()                                                   # fewer places: hand it back
+    places.give_back()
     assert a.running
 
 
