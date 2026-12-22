@@ -160,10 +160,11 @@ def test_the_channel_tells_which_side_is_the_artist(title, uploader, result):
     assert (t['artist'], t['title']) == result
 
 
-@pytest.mark.parametrize('title', ['A - &', '- -', ' | ', '(', ')', '()', '( )', 'A - (', '& - &', ': :', '!!! - ...', '🎵 - 🎵', '// - //'])
+@pytest.mark.parametrize('title', ['A - &', '- -', ' | ', '(', ')', '()', '( )', 'A - (', '& - &', ': :', '!!! - ...', '🎵 - 🎵', '// - //', 'A |', '| A'])
 def test_odd_titles_give_some_title(title):
-    for uploader in ('', '&', 'A'):
-        assert tags_from_info({'title': title, 'uploader': uploader})['title']
+    for name in ('', '&', 'A'):
+        assert tags_from_info({'title': title, 'uploader': name})['title']
+        assert tags_from_info({'title': title, 'artist': name})['title']
 
 
 def test_a_very_long_title_does_not_stop_the_program():

@@ -138,7 +138,7 @@ def without_artist(title: str, artist: str) -> tuple[str, str]:
             return plain_commas(parts[0]), parts[1]
     parts = _LINE.split(title)
     if len(parts) > 1 and known:
-        rest = [p for p in parts if set(_names(p)) != known]
+        rest = [p for p in parts if p.strip() and set(_names(p)) != known]
         if rest and len(rest) < len(parts):
             return artist, ' | '.join(rest)
     return artist, title
