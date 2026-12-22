@@ -11,6 +11,8 @@ the chunks into pieces, so they come side by side ("Párhuzamos darabok" in the 
 Both together: the number of connections can be another one when a download continues (the automatic retry
 uses one, a playlist's share depends on the settings), and with it the size of the pieces. So a
 half-finished file keeps the pieces it was begun with; they are noted down next to it ('.pieces').
+With the size, that also tells when another stream comes under the same name (US-57: the quick and the
+complete lookup may choose differently): what is there of the first one is not continued then.
 """
 from __future__ import annotations
 
@@ -72,7 +74,7 @@ def _starts(path: str, size: int, piece: int) -> list[int]:
     part = path + '.part'
     have = os.path.getsize(part) if os.path.isfile(part) else 0
     old = _read(path + '.pieces')
-    if old.get('size') == size:
+    if old.get('size') == size and old.get('starts'):
         done = _read(path + '.ytdl').get('downloader', {}).get('current_fragment', {}).get('index', 0)
         if [*old['starts'], size][done:done + 1] == [have]:
             return old['starts']
@@ -86,6 +88,16 @@ def _starts(path: str, size: int, piece: int) -> list[int]:
         _write(path + '.ytdl', {'downloader': {'current_fragment': {'index': 1}}})
     _write(path + '.pieces', {'size': size, 'starts': starts})
     return starts
+
+
+def _in_one_go(path: str, size: int | None) -> None:
+    """The file at `path` comes, or goes on, over one connection; what is there of another file is deleted."""
+    before = _read(path + '.pieces').get('size')
+    _forget_pieces(path)
+    if before and size and before != size and os.path.isfile(path + '.part'):
+        os.remove(path + '.part')
+    if size and os.path.isdir(os.path.dirname(path)):
+        _write(path + '.pieces', {'size': size})
 
 
 def cut_into_pieces(fmt: dict[str, Any], connections: int, path: str = '') -> bool:
@@ -131,7 +143,7 @@ class PiecesPP(PostProcessor):
                 if cut_into_pieces(f, connections, path):
                     cut = True
                 elif f.get('protocol') in ('http', 'https'):
-                    _forget_pieces(path)         # the rest comes in one go
+                    _in_one_go(path, f.get('filesize'))
         # yt-dlp leaves out a piece it cannot get. That is right for a stream with a missing bit,
         # but a file cut up here must be whole, or fail
         params['skip_unavailable_fragments'] = not cut

@@ -178,13 +178,15 @@ def youtube(media_root, tmp_path, monkeypatch):
     with open(os.path.join(media_root, 'song.m4a'), 'rb') as f:
         data, pad = f.read(), 4_500_000              # long enough for several pieces
     (www / 'dal.m4a').write_bytes(data + pad.to_bytes(4, 'big') + b'free' + os.urandom(pad - 8))
+    (www / 'masik.m4a').write_bytes(os.urandom(4_700_000))
     site = RangeServer(www)
     real = site.serve
 
     def serve(h, body=True):
-        if 'dal.m4a' in h.path:
+        if '.m4a' in h.path:
             tube.ways.add('gyors' if '&quick=1' in h.path else 'teljes')
-        if '&refuse=1' in h.path and 'range=0-' not in h.path:
+        first = 'range=0-' in h.path or h.headers.get('Range', '').startswith('bytes=0-')
+        if '&refuse=1' in h.path and not first:
             tube.refusals += 1                       # like YouTube: the first piece comes, the rest is a 403
             h.send_response(403)
             h.send_header('Content-Length', '0')
@@ -200,6 +202,7 @@ def youtube(media_root, tmp_path, monkeypatch):
         refused: set[str] = set()                # videos whose quick stream answers 403 after the first piece
         busy: dict[str, int] = {}                # videos that are refused in every way, this many times
         bot_check = False                        # ... with the question whether this is a bot
+        other: set[str] = set()                  # videos whose quick stream is another recording, a bit longer
         took = 0.0                               # s: the complete way's lookup
         ways: set[str] = set()                   # in which way the streams were found that were downloaded
         wait = 0                                 # s: how long its streams have to wait then
@@ -210,7 +213,7 @@ def youtube(media_root, tmp_path, monkeypatch):
 
     tube = Tube()
     tube.asked, tube.quick_fails, tube.gone, tube.refused, tube.busy = [], set(), set(), set(), {}
-    tube.ways = set()
+    tube.ways, tube.other = set(), set()
 
     def extract(ie, url):
         vid = url.split('v=')[1]
@@ -225,10 +228,11 @@ def youtube(media_root, tmp_path, monkeypatch):
         if not quick:
             time.sleep(tube.took)
         refuse = '&refuse=1' if quick and vid in tube.refused else ''
+        name = 'masik.m4a' if quick and vid in tube.other else 'dal.m4a'
         return {'id': vid, 'title': f'Dal {vid}', 'webpage_url': url, 'formats': [
-            {'format_id': '140', 'ext': 'm4a', 'url': f'{site.url}/dal.m4a?itag=140{"&quick=1" if quick else ""}{refuse}', 'vcodec': 'none',
-             'acodec': 'mp4a.40.2', 'abr': 129, 'filesize': os.path.getsize(www / 'dal.m4a'),
-             'downloader_options': {'http_chunk_size': 10 << 20},
+            {'format_id': '140', 'ext': 'm4a', 'url': f'{site.url}/{name}?itag=140{"&quick=1" if quick else ""}{refuse}', 'vcodec': 'none',
+             'acodec': 'mp4a.40.2', 'abr': 129, 'filesize': os.path.getsize(www / name),
+             'downloader_options': {'http_chunk_size': 2 << 20},
              **({} if quick else {'available_at': int(time.time()) + tube.wait})}]}
     monkeypatch.setattr(YoutubeIE, '_real_extract', extract)
     yield tube
@@ -345,6 +349,20 @@ def test_a_refused_quick_stream_is_fetched_in_the_complete_way(youtube, tmp_path
     assert youtube.names() == [(_id(1), 'gyors'), (_id(1), 'teljes')]
     assert youtube.refusals <= 4 * (QUICK_PIECE_RETRIES + 1)       # not asked again and again
     assert not any(p.retry for p in seen)
+
+
+@pytest.mark.parametrize('pieces', [1, 4])
+@pytest.mark.parametrize('as_list', [False, True])
+def test_two_recordings_are_never_mixed_in_one_file(youtube, tmp_path, monkeypatch, pieces, as_list):
+    """The quick and the complete way may offer another stream under the same file name."""
+    monkeypatch.setattr('blokimusic.core.options.postprocessors', lambda req: [])
+    youtube.refused.add(_id(1))
+    youtube.other.add(_id(1))
+    req = _song('lista' if as_list else _id(1), tmp_path / 'ki', playlist=as_list, concurrent_fragments=pieces)
+    res = Engine().download(req, on_file=lambda *a: None, job=_list_job([_id(1)]) if as_list else None)
+    assert youtube.ways == {'gyors', 'teljes'}
+    with open(res.files[0], 'rb') as got, open(tmp_path / 'www' / 'dal.m4a', 'rb') as want:
+        assert got.read() == want.read()
 
 
 def test_a_video_nobody_finds_gives_the_usual_message(youtube, tmp_path):
