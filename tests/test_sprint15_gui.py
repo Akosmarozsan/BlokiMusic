@@ -387,6 +387,21 @@ def test_no_match_is_not_an_empty_history(win, history):
     assert history.empty.text() == 'Még nincs befejezett letöltés.'
 
 
+def test_a_long_history_opens_quickly(win):
+    """Every key in the search field lists it again; row by row the time grew with the square of its length."""
+    win.go(2)
+
+    def seconds(rows):
+        win.history.items = [{'title': f'{i}. dal', 'site': 'YouTube', 'time': 0, 'files': ['x']} for i in range(rows)]
+        start = time.perf_counter()
+        win.history_page.refresh()
+        return time.perf_counter() - start
+    seconds(100)
+    short, long = min(seconds(100) for _ in range(3)), min(seconds(500) for _ in range(2))
+    assert win.history_page.table.rowCount() == 500
+    assert long < short * 10, (short, long)
+
+
 def test_the_message_is_in_the_middle_of_the_table(win, history):
     history.search.setText('nincs ilyen')
     QApplication.processEvents()

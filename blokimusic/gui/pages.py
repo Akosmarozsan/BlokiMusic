@@ -786,9 +786,8 @@ class HistoryPage(QWidget):
     def refresh(self, *_):
         items = self.history.search(self.search.text())
         self.table.setRowCount(0)
-        for it in items:
-            r = self.table.rowCount()
-            self.table.insertRow(r)
+        self.table.setRowCount(len(items))   # all at once: adding them one by one is slow in a long list
+        for r, it in enumerate(items):
             self.table.setRowHeight(r, 50)
             when = dt.datetime.fromtimestamp(it.get('time', 0)).strftime('%Y.%m.%d. %H:%M')
             for c, text in enumerate((it.get('title', ''), it.get('site', ''), it.get('format', ''),

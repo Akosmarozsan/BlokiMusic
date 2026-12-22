@@ -151,7 +151,7 @@ A teljes csomag minden pushnál és pull requestnél lefut a GitHub Actionsben (
 
 ```
 blokimusic/
-├── core/        letöltés (engine, options, presets), metaadat (info, tagger, postprocess),
+├── core/        letöltés (engine, options, presets), metaadat (info, titles, tagger, cover, postprocess), valódi bitráta (quality),
 │                sor (queue), szünet és folytatás (job), párhuzamos lista (playlist),
 │                darabolt letöltés (fragments), gyors YouTube-lekérdezés (youtube),
 │                beállítások, rendszerellenőrzés (checks), FFmpeg-telepítő, deno (deno_setup)
