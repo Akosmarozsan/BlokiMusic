@@ -267,6 +267,7 @@ class QueuePage(QWidget):
         col = QVBoxLayout()
         col.addWidget(label('Letöltési sor', 'h1'))
         self.summary = Elided('muted')
+        self.summary.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
         self.summary.setText('A sor üres.')
         col.addWidget(self.summary)
         head.addLayout(col, 1)
