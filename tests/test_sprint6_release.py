@@ -161,4 +161,4 @@ def test_program_folder_is_kept_only_for_a_trial_run_by_hand():
     step = steps[names.index('Programmappa feltöltése a próbához')]
     assert step['if'] == "github.event_name == 'workflow_dispatch'"
     assert step['with'] == {'name': 'BlokiMusic-mappa', 'path': 'dist/BlokiMusic', 'retention-days': 7}
-    assert names.index('Motorfrissítés a kész programban') < names.index(step['name'])
+    assert names.index('Program önellenőrzése') < names.index(step['name'])
