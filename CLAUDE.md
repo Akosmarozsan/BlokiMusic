@@ -34,11 +34,18 @@ blokimusic/
     youtube.py (gyors YouTube-lekérdezés a deno-rejtvény nélküli lejátszóval; ha nem ismeri a videót, vagy a YouTube 403-mal
                 visszautasítja a darabjait, jön a teljes; egyetlen videónál az infókártya alatt a háttérben készül)
     conversion.py (a „Mégse” a futó FFmpeget is leállítja)
+    videopp.py (saját yt-dlp lépések: MP4/MOV a megígért kodekkel, kevesebb képkocka, MOV-címkeblokk)
+    formats.py (letöltés előtt megmondja, milyen méret, fps és kodek lesz a fájlban)
+    errors.py (minden hibaszöveg egy helyen: angol nyers szöveg -> magyar mondat; a nyers a `detail`-ben marad)
+    log.py (naplo.txt, legfeljebb 1 MB; jelszó, token és link-kulcs nélkül; csak a `main()` indítja)
+    motor.py (a frissített yt-dlp a %APPDATA%\BlokiMusic\motor mappából; yt_dlp-t NEM importálhat, mert előtte fut)
+    trial.py (`BlokiMusic --motor-proba <mappa> <válaszfájl>`: elindul-e a letöltött motor)
     settings.py (%APPDATA%\BlokiMusic; a régi BlokiToki- vagy MediaGrab-mappát egyszer átköltözteti)
     checks.py  ffmpeg_setup.py (SHA-256, biztonságos kicsomagolás)  system.py
   gui/             PySide6: main_window, pages, queue_page, setup_dialog, tip_dialog, track_picker, theme, icons, workers
   assets/          app-ikon (icon.svg, icon-<méret>.png, icon.ico; mind generált)
 packaging/         blokimusic.iss (Inno Setup), build_windows.bat, test_installer.ps1, release-notes.md,
+                   test_motor.py (motorcsere és visszaállás a kész exében, a CI futtatja),
                    brand/BlokiMusic-banner.svg (a logó mesterfájlja, a tulajdonostól, ne szerkeszd),
                    brand_assets.py (ikonok, telepítőképek, og.png a mesterfájlból), screenshots.py,
                    version_info.py (az exe terméknév- és verzióadatai, PyInstaller --version-file)

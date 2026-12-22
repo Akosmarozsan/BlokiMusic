@@ -41,14 +41,14 @@
 | | |
 | --- | --- |
 | 🌐 **Sok forrás** | Több mint 1000 oldal a [yt-dlp](https://github.com/yt-dlp/yt-dlp) motorral: YouTube, SoundCloud, Vimeo, TikTok, Bandcamp, X, Facebook, Twitch… A motor böngészőként is tud kapcsolódni (curl_cffi), a YouTube-hoz pedig a telepítő hozza a [deno](https://deno.com) JavaScript-futtatót |
-| 🎬 **Videó** | MP4, MKV, WEBM, MOV (VP9/AV1 forrásból is, H.264-re kódolva), AVI · felbontás: Legjobb, 4K, 1440p, 1080p, 720p, 480p, 360p (a lista csak az elérhetőket mutatja) · max. 30 fps opció · borító beágyazása |
+| 🎬 **Videó** | MP4 (H.264 képpel, ahol a választott méretben van ilyen; a hang mindig AAC), MKV, WEBM, MOV (VP9/AV1 forrásból is, H.264-re kódolva), AVI · felbontás: Legjobb, 4K, 1440p, 1080p, 720p, 480p, 360p (a lista csak a létezőket mutatja, a valódi méretükkel) · „max. 30 fps”: a méret marad, a képkockaszám csökken · borító beágyazása |
 | 💬 **Feliratok** | Az adatlapon látszik, milyen nyelvű feliratok vannak (a magyar és az angol elöl); nyelvenként kipipálhatók. Külön `.srt` fájlként a videó mellé (`Cím.hu.srt`), a videóba ágyazva (MP4, MKV, MOV, WEBM) vagy mindkettő; a választás megmarad |
 | 🎵 **Zene** | MP3, M4A, FLAC, OPUS, OGG, WAV · 320 / 256 / 192 / 128 kbps |
 | 🏷️ **Metaadat** | Cím, előadó, album, albumelőadó, év, műfaj, sorszám, forrás-URL és beágyazott borító (négyzetesre vágva, igény szerint JPG-ként is). Minden mező automatikusan kitöltődik, de letöltés előtt átírható. |
 | 📃 **Lejátszási listák** | Elemszám kiírása, a dalok egyenként kipipálhatók (keresés, Mind / Egyik sem), saját mappa, `01 - …` sorszámozás, a lista neve lesz az album |
 | ⚡ **Gyors sor** | Egyszerre 1–8 letöltés, egy lejátszási listából pedig alapból 8 elem egymás mellett (mindkettő állítható). A sor külön mutatja, hány elem van kész, és hány töltődik éppen. Ami a listából elsőre nem jött le, azt a végén újra megpróbálja. Egy fájl több kapcsolaton, darabokban töltődik (YouTube, HLS, DASH) |
 | ⏯️ **Szünet és sorrend** | Minden letöltés szüneteltethető és onnan folytatható, ahol abbamaradt (egyenként vagy mind egyszerre, a program bezárásáig). A várakozók sorrendje húzással, jobb gombbal vagy a nyilakkal állítható |
-| 🛡️ **Stabilitás** | 10 újrapróbálkozás, átmeneti hibánál (pl. 403) egy automatikus újraindítás, „Újra” gomb a hibás vagy megszakított letöltésnél, megszakítás után nem marad félkész fájl, magyar hibaüzenetek, egy gombos motorfrissítés |
+| 🛡️ **Stabilitás** | 10 újrapróbálkozás, átmeneti hibánál (pl. 403) egy automatikus újraindítás, „Újra” gomb a hibás vagy megszakított letöltésnél, megszakítás után nem marad félkész fájl, magyar hibaüzenetek, napló a hibák kereséséhez, egy gombos motorfrissítés a telepített programban is |
 | 📁 **Nem ír felül** | Ha a mappában már van ugyanilyen nevű fájl, az új mellé kerül `Cím (2).mp4` néven (a feliratfájlok és a borító is). Ha egy átalakítás nem sikerül, a letöltött eredeti megmarad |
 | ✨ **Kényelem** | Ha kimásolsz egy videó- vagy zenelinket, és a BlokiMusicra váltasz, a program felajánlja: egy kattintással beilleszti és elemzi (magától semmit nem tölt le). Ha új BlokiMusic jelenik meg, egy sáv szól róla, a Letöltés gomb a böngészőben letölti a telepítőt. Mindkettő kikapcsolható a Beállításokban |
 | 🧰 **Beállító varázsló** | Első induláskor ellenőrzi a gépet, és egy kattintással letölti az FFmpeg-et (SHA-256 ellenőrzéssel) |
@@ -122,12 +122,25 @@ A yt-dlp a YouTube-hoz egy JavaScript-futtatót kér; nélküle kevesebb formát
 
 A yt-dlp a denót engedélyek nélkül futtatja: nem csatlakozhat az internetre, és nem fér hozzá a fájlokhoz, csak a YouTube lejátszójának feladványait oldja meg. Forrásból futtatva a program a PATH-on lévő denót használja, ha van (`deno --version` 2.3 vagy újabb).
 
+### Motorfrissítés
+
+A **Beállítások → Motor frissítése** gomb letölti a legújabb yt-dlp-t és a hozzá való yt-dlp-ejs-t a [PyPI](https://pypi.org/project/yt-dlp/)-ról (a yt-dlp hivatalos csomagtárából), a telepített programban is.
+
+- Csak a gomb megnyomására indul; magától soha nem frissít.
+- Az SHA-256 összeget a PyPI adatával veti össze, és ki is próbálja az új motort, mielőtt átváltana rá.
+- Hova: a felhasználói mappába (Windowson `%APPDATA%\BlokiMusic\motor`), rendszergazdai jog nem kell. A következő indítástól ezt használja a program, ha újabb a beépítettnél.
+- Ha az új motor mégsem indul el, a program a beépítettel megy tovább, és ezt megírja.
+
+### Napló
+
+A program a letöltések lépéseit és hibáit a `%APPDATA%\BlokiMusic\naplo.txt` fájlba írja (legfeljebb 1 MB, az előző szakasz a `naplo-regi.txt`). A fájl a gépen marad, a program nem küldi el sehova. Jelszó, belépési kulcs és a letöltési linkek titkos része nem kerül bele.
+
 ## Kiadás és Windows-telepítő
 
 Egy `v*` címke (pl. `v2.0.0`) vagy egy main-ágra érkező push után a GitHub Actions előbb Linuxon lefuttatja a **teljes tesztcsomagot** (`tests.yml`, a GUI-teszteket offscreen Qt-vel). Csak ha ez zöld, egy Windows-gépen:
 
 1. lefuttatja a gyors teszteket;
-2. megépíti a `BlokiMusic.exe`-t (PyInstaller, terméknévvel és verzióval a fájl tulajdonságaiban), mellé teszi a denót, és lefuttatja az önellenőrzését (motor: curl_cffi, yt-dlp-ejs, deno);
+2. megépíti a `BlokiMusic.exe`-t (PyInstaller, terméknévvel és verzióval a fájl tulajdonságaiban), mellé teszi a denót, és lefuttatja az önellenőrzését (motor: curl_cffi, yt-dlp-ejs, deno), majd a motorfrissítést és a visszaállást is kipróbálja a kész programon (`packaging/test_motor.py`);
 3. megépíti a `BlokiMusic-Setup.exe`-t (Inno Setup);
 4. **teszteli a telepítőt**: csendes telepítés, eltávolítási bejegyzés, asztali és Start menü parancsikon a helyes céllal, a deno és licence a programmappában, a telepített program önellenőrzése, eltávolítás, majd ugyanez asztali ikon nélkül;
 5. **teszteli a frissítést** a program korábbi nevén kiadott 1.2.1-es verziójáról (`packaging/test_upgrade.ps1`): a régi parancsikonok és programmappa eltűnnek, az újak BlokiMusic néven jönnek létre, a beállítások, az előzmények és a letöltött FFmpeg az első indításkor egyszer átkerülnek, eltávolítás után a beállítások megmaradnak;
@@ -172,11 +185,11 @@ Free code signing provided by [SignPath.io](https://about.signpath.io), certific
 
 - Szerepek: szerző, ellenőrző és jóváhagyó: [Akosmarozsan](https://github.com/Akosmarozsan). Minden kiadás aláírását a jóváhagyó kézzel engedélyezi.
 - Aláírt fájlok: `BlokiMusic.exe` (a program) és `BlokiMusic-Setup.exe` (a telepítő). A tanúsítvány a SignPath Foundation nevére szól, ezért a Windows kiadóként őket mutatja.
-- Adatvédelem: a program nem gyűjt és nem küld személyes adatot vagy használati statisztikát. Hálózatot akkor használ, ha a felhasználó kéri (a megadott linkek letöltése, az FFmpeg letöltése, motorfrissítés), valamint naponta legfeljebb egyszer lekéri a GitHubtól a legújabb BlokiMusic verziószámát; ez a kérés csak a program verzióját tartalmazza, és a Beállításokban kikapcsolható. A vágólap tartalma nem hagyja el a gépet. Részletek: [CODE_SIGNING.md](CODE_SIGNING.md#adatvédelem).
+- Adatvédelem: a program nem gyűjt és nem küld személyes adatot vagy használati statisztikát. Hálózatot akkor használ, ha a felhasználó kéri (a megadott linkek letöltése, az FFmpeg letöltése a GitHubról, a „Motor frissítése” gombra a yt-dlp letöltése a PyPI-ról), valamint naponta legfeljebb egyszer lekéri a GitHubtól a legújabb BlokiMusic verziószámát; ez a kérés csak a program verzióját tartalmazza, és a Beállításokban kikapcsolható. A vágólap tartalma nem hagyja el a gépet. Részletek: [CODE_SIGNING.md](CODE_SIGNING.md#adatvédelem).
 - Teljes szabályzat: [CODE_SIGNING.md](CODE_SIGNING.md).
 
 ## Jogi megjegyzés
 
 Csak olyan tartalmat tölts le, amelyhez jogod van: saját anyagot, szabad licencűt, vagy amit a platform megenged. Egyes oldalak felhasználási feltételei tiltják a letöltést; ezért a felhasználó felel.
 
-Ha egy oldal hirtelen nem működik, a **Beállítások → Motor frissítése** gomb a legújabb yt-dlp-t telepíti.
+Ha egy oldal hirtelen nem működik, a **Beállítások → Motor frissítése** gomb letölti a legújabb yt-dlp-t; az újraindítás után azt használja a program.
