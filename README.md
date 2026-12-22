@@ -43,8 +43,8 @@
 | 🌐 **Sok forrás** | Több mint 1000 oldal a [yt-dlp](https://github.com/yt-dlp/yt-dlp) motorral: YouTube, SoundCloud, Vimeo, TikTok, Bandcamp, X, Facebook, Twitch… A motor böngészőként is tud kapcsolódni (curl_cffi), a YouTube-hoz pedig a telepítő hozza a [deno](https://deno.com) JavaScript-futtatót |
 | 🎬 **Videó** | MP4, MKV, WEBM, MOV (VP9/AV1 forrásból is, H.264-re kódolva), AVI · felbontás: Legjobb, 4K, 1440p, 1080p, 720p, 480p, 360p (a lista csak az elérhetőket mutatja) · max. 30 fps opció · borító beágyazása |
 | 💬 **Feliratok** | Az adatlapon látszik, milyen nyelvű feliratok vannak (a magyar és az angol elöl); nyelvenként kipipálhatók. Külön `.srt` fájlként a videó mellé (`Cím.hu.srt`), a videóba ágyazva (MP4, MKV, MOV, WEBM) vagy mindkettő; a választás megmarad |
-| 🎵 **Zene** | MP3, M4A, FLAC, OPUS, OGG, WAV · 320 / 256 / 192 / 128 kbps |
-| 🏷️ **Metaadat** | Cím, előadó, album, albumelőadó, év, műfaj, sorszám, forrás-URL és beágyazott borító (négyzetesre vágva, igény szerint JPG-ként is). Minden mező automatikusan kitöltődik, de letöltés előtt átírható. |
+| 🎵 **Zene** | MP3, M4A, FLAC, OPUS, OGG, WAV · 320 / 256 / 192 / 128 kbps. A program kiírja, milyen a forrás hangja, a sor és az előzmények pedig a kész fájl valódi bitrátáját mutatja, így nem ígér többet a forrásnál |
+| 🏷️ **Metaadat** | Cím, előadó, album, albumelőadó, év, műfaj, sorszám, forrás-URL és beágyazott borító (négyzetesre vágva, fekete csíkok nélkül, igény szerint JPG-ként is). Elemzés után a mezőkben már az áll, ami a fájlba kerül, tiszta címmel (a „| Official Video”-féle toldalék és az előadó neve nélkül); letöltés előtt bármelyik átírható vagy kiüríthető. |
 | 📃 **Lejátszási listák** | Elemszám kiírása, a dalok egyenként kipipálhatók (keresés, Mind / Egyik sem), saját mappa, `01 - …` sorszámozás, a lista neve lesz az album |
 | ⚡ **Gyors sor** | Egyszerre 1–8 letöltés, egy lejátszási listából pedig alapból 8 elem egymás mellett (mindkettő állítható). A sor külön mutatja, hány elem van kész, és hány töltődik éppen. Ami a listából elsőre nem jött le, azt a végén újra megpróbálja. Egy fájl több kapcsolaton, darabokban töltődik (YouTube, HLS, DASH) |
 | ⏯️ **Szünet és sorrend** | Minden letöltés szüneteltethető és onnan folytatható, ahol abbamaradt (egyenként vagy mind egyszerre, a program bezárásáig). A várakozók sorrendje húzással, jobb gombbal vagy a nyilakkal állítható |
@@ -52,7 +52,8 @@
 | 📁 **Nem ír felül** | Ha a mappában már van ugyanilyen nevű fájl, az új mellé kerül `Cím (2).mp4` néven (a feliratfájlok és a borító is). Ha egy átalakítás nem sikerül, a letöltött eredeti megmarad |
 | ✨ **Kényelem** | Ha kimásolsz egy videó- vagy zenelinket, és a BlokiMusicra váltasz, a program felajánlja: egy kattintással beilleszti és elemzi (magától semmit nem tölt le). Ha új BlokiMusic jelenik meg, egy sáv szól róla, a Letöltés gomb a böngészőben letölti a telepítőt. Mindkettő kikapcsolható a Beállításokban |
 | 🧰 **Beállító varázsló** | Első induláskor ellenőrzi a gépet, és egy kattintással letölti az FFmpeg-et (SHA-256 ellenőrzéssel) |
-| ⚙️ **Beállítások** | Sötét, világos és OLED fekete téma (azonnal vált), fájlnév-sablon, alapértelmezett formátumok, böngészős sütik korhatáros tartalomhoz, előzmények kereséssel |
+| ⚙️ **Beállítások** | Sötét, világos és OLED fekete téma (azonnal vált), fájlnév-sablon, alapértelmezett formátumok, böngészős sütik korhatáros tartalomhoz |
+| 🕘 **Előzmények** | A befejezett letöltések listája, kereséssel (ékezet nélkül is talál). A lista törlése egy kattintással visszavonható, a letöltött fájlokhoz nem nyúl |
 
 ## Képernyők
 
@@ -150,7 +151,7 @@ A teljes csomag minden pushnál és pull requestnél lefut a GitHub Actionsben (
 
 ```
 blokimusic/
-├── core/        letöltés (engine, options, presets), metaadat (info, tagger, postprocess),
+├── core/        letöltés (engine, options, presets), metaadat (info, titles, tagger, cover, postprocess), valódi bitráta (quality),
 │                sor (queue), szünet és folytatás (job), párhuzamos lista (playlist),
 │                darabolt letöltés (fragments), gyors YouTube-lekérdezés (youtube),
 │                beállítások, rendszerellenőrzés (checks), FFmpeg-telepítő, deno (deno_setup)

@@ -1,6 +1,8 @@
 """Colours and Qt style sheet: BlokiMusic steel blue (#80A2BC) in three themes (dark, light, OLED black)."""
 from __future__ import annotations
 
+from .icons import asset_path
+
 BRAND = '#80A2BC'   # RGB(128, 162, 188), the BlokiMusic colour
 
 # accent      fills that carry text (primary button, chosen segment) - text on it: on_accent
@@ -40,6 +42,7 @@ def palette(theme: str) -> dict[str, str]:
 
 def qss(theme: str = 'dark') -> str:
     c = palette(theme)
+    up, down = (asset_path(f'chevron-{d}.svg').replace('\\', '/') for d in ('up', 'down'))
     return f"""
 * {{ font-family: "Segoe UI", "Inter", "Helvetica Neue", Arial, sans-serif; font-size: 10.5pt; color: {c['text']}; }}
 QMainWindow, #root {{ background: {c['bg']}; }}
@@ -68,7 +71,22 @@ QLineEdit, QComboBox, QSpinBox {{ background: {c['field']}; border: 1px solid {c
     padding: 0 12px; min-height: 40px; selection-background-color: {c['accent_line']}; selection-color: {c['bg']}; }}
 QLineEdit:focus, QComboBox:focus, QSpinBox:focus {{ border: 1px solid {c['accent_line']}; }}
 QLineEdit#urlEdit {{ min-height: 46px; font-size: 11pt; background: {c['panel']}; }}
-QComboBox::drop-down {{ border: none; width: 28px; }}
+QComboBox::drop-down {{ border: none; width: 32px; }}
+QComboBox::down-arrow {{ image: url("{down}"); width: 12px; height: 12px; }}
+QSpinBox::up-button, QSpinBox::down-button {{ background: transparent; border: none; width: 30px; }}
+QSpinBox::up-button {{ subcontrol-position: top right; border-top-right-radius: 8px; padding-top: 4px; }}
+QSpinBox::down-button {{ subcontrol-position: bottom right; border-bottom-right-radius: 8px; padding-bottom: 4px; }}
+QSpinBox::up-button:hover, QSpinBox::down-button:hover {{ background: {c['nav_active']}; }}
+QSpinBox::up-arrow {{ image: url("{up}"); width: 12px; height: 12px; }}
+QSpinBox::down-arrow {{ image: url("{down}"); width: 12px; height: 12px; }}
+QScrollBar:vertical {{ background: transparent; border: none; width: 14px; margin: 0; }}
+QScrollBar:horizontal {{ background: transparent; border: none; height: 14px; margin: 0; }}
+QScrollBar::handle {{ background: {c['field_border']}; margin: 4px; border-radius: 3px; }}
+QScrollBar::handle:vertical {{ min-height: 44px; }}
+QScrollBar::handle:horizontal {{ min-width: 44px; }}
+QScrollBar::handle:hover, QScrollBar::handle:pressed {{ background: {c['muted']}; }}
+QScrollBar::add-line, QScrollBar::sub-line {{ width: 0; height: 0; border: none; background: none; }}
+QScrollBar::add-page, QScrollBar::sub-page {{ background: none; }}
 QComboBox QAbstractItemView {{ background: {c['panel']}; border: 1px solid {c['border']};
     selection-background-color: {c['nav_active']}; selection-color: {c['text']}; }}
 QComboBox:disabled, QLineEdit:disabled {{ color: {c['muted']}; }}

@@ -1,19 +1,19 @@
 """The "Sor" page: every download in one row, with pause, order and cancel (US-51, 53, 54)."""
 from __future__ import annotations
 
-from PySide6.QtCore import QEvent, QPoint, QRectF, Qt, Signal
+from PySide6.QtCore import QEvent, QPoint, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import QAction, QPainter
 from PySide6.QtWidgets import (QAbstractButton, QAbstractItemView, QFrame, QHBoxLayout, QHeaderView, QMenu,
                                QProgressBar, QPushButton, QSizePolicy, QTableWidget, QVBoxLayout, QWidget)
 
 from ..core.models import DownloadRequest, Mode, Status
-from ..core.presets import AUDIO_FORMATS
+from ..core.quality import audio_text
 from ..core.queue import Task
 from .widgets import Elided, label, open_folder, restyle
 
 ROW_HEIGHT = 64
 ITEMS, FORMAT, PROGRESS, ACTIONS = 1, 2, 3, 4                   # columns; the titles get what is left
-WIDTHS = {ITEMS: 128, FORMAT: 132, PROGRESS: 200, ACTIONS: 222}
+WIDTHS = {ITEMS: 128, FORMAT: 142, PROGRESS: 200, ACTIONS: 222}
 TIGHT = WIDTHS | {ITEMS: 126, PROGRESS: 138}                    # a playlist in a narrow window
 CELL = 12                 # px: what the theme keeps free beside the contents of a cell
 NARROW = 800              # px: below this the format column gives its place to the titles
@@ -22,11 +22,17 @@ MOVABLE = (Status.QUEUED, Status.PAUSED)
 
 def describe_format(req: DownloadRequest) -> str:
     if req.mode is Mode.AUDIO:
-        af = AUDIO_FORMATS[req.audio_format]
-        return af.key.upper() if af.lossless else f'{af.key.upper()} · {req.audio_bitrate} kbps'
+        return audio_text(req)[0]
     q = f'{req.max_height}p' if req.max_height else 'Legjobb'
     subs = ' · felirat' if req.embed_subtitles or req.subtitle_file else ''
     return f'{req.video_format.upper()} · {q}{subs}'
+
+
+def format_texts(task: Task) -> tuple[str, str]:
+    """The format column: what the file really is, and the bitrate of a weaker source (US-48)."""
+    if task.request.mode is Mode.AUDIO:
+        return audio_text(task.request, task.source, task.kbps)
+    return describe_format(task.request), ''
 
 
 def fmt_speed(b: float | None) -> str:
@@ -124,6 +130,19 @@ def items_text(task: Task) -> tuple[str, str]:
     return first, f'{left_out} kimaradt' if left_out else ''
 
 
+def two_lines(first: QWidget, second: QWidget) -> QWidget:
+    """A cell with one or two lines, in the middle of its height."""
+    cell = QWidget()
+    lay = QVBoxLayout(cell)
+    lay.setContentsMargins(8, 8, 4, 8)
+    lay.setSpacing(2)
+    lay.addStretch(1)
+    lay.addWidget(first)
+    lay.addWidget(second)
+    lay.addStretch(1)
+    return cell
+
+
 class Row:
     """The widgets of one row."""
 
@@ -148,20 +167,11 @@ class Row:
         fl.addLayout(texts, 1)
         table.setCellWidget(row, 0, first)
 
-        self.counts = items = QWidget()
-        il = QVBoxLayout(items)
-        il.setContentsMargins(8, 8, 4, 8)
-        il.setSpacing(2)
         self.items, self.active = label('', 'h3'), label('', 'active')
-        il.addStretch(1)
-        il.addWidget(self.items)
-        il.addWidget(self.active)
-        il.addStretch(1)
-        table.setCellWidget(row, ITEMS, items)
-
-        self.format = label('')
-        self.format.setContentsMargins(8, 0, 4, 0)
-        table.setCellWidget(row, FORMAT, self.format)
+        self.format, self.source = label(''), label('', 'muted')
+        self.cells = {ITEMS: two_lines(self.items, self.active), FORMAT: two_lines(self.format, self.source)}
+        for column, cell in self.cells.items():
+            table.setCellWidget(row, column, cell)
 
         progress = QWidget()
         pl = QVBoxLayout(progress)
@@ -200,7 +210,11 @@ class Row:
 
     def show_task(self, task: Task, place: int) -> None:
         self.title.setText(task.title)
-        self.title.setToolTip(f'{task.title}\n{describe_format(task.request)}')
+        form, source = format_texts(task)
+        self.title.setToolTip(f'{task.title}\n{form}' + (f' ({source})' if source else ''))
+        self.format.setText(form)
+        self.source.setText(source)
+        self.source.setVisible(bool(source))
         items, second = items_text(task)
         self.items.setText(items)
         self.active.setText(second)
@@ -213,7 +227,6 @@ class Row:
         left_out = '\n'.join(f'{title}: {why}' for title, why in task.skipped[:15])
         self.sub.setToolTip(task.error or (f'Kimaradt:\n{left_out}' if left_out else ''))
         restyle(self.sub, 'errorText' if failed else 'muted')
-        self.format.setText(describe_format(task.request))
         self.bar.setValue(int(task.percent * 10))
         restyle(self.bar, state={Status.DONE: 'done', Status.PROCESSING: 'proc', Status.ERROR: 'err',
                                  Status.PAUSED: 'paused', Status.CANCELLED: 'paused'}.get(task.status, ''))
@@ -260,6 +273,7 @@ class QueuePage(QWidget):
         self.tasks: dict[int, Task] = {}
         self._known: dict[int, Status] = {}
         self._target: tuple[int | None] | None = None      # where a dragged row would land
+        self._new: int | None = None                       # the task to scroll to (US-50)
         root = QVBoxLayout(self)
         root.setContentsMargins(40, 32, 40, 32)
         root.setSpacing(20)
@@ -317,6 +331,8 @@ class QueuePage(QWidget):
             w.handle.dragged.connect(lambda pos: self._drag(tid, pos))
             w.handle.dropped.connect(lambda: self._drop(tid))
             w.handle.stepped.connect(lambda step: self._step(tid, step))
+            self._new = tid
+            QTimer.singleShot(0, self, self._scroll_to_new)
         if self._known.get(task.id) is not task.status:
             self._known[task.id] = task.status
             self._show_all()                 # somebody else's place in the line may have changed too
@@ -324,6 +340,16 @@ class QueuePage(QWidget):
             self._show(task)
         self._columns()
         self._summary()
+
+    def _scroll_to_new(self) -> None:
+        """When the page is hidden, or not laid out yet, it waits until the page is on the screen."""
+        if self._new in self.rows and self.isVisible():
+            self.table.scrollTo(self.table.model().index(self.rows[self._new], 0))
+            self._new = None
+
+    def showEvent(self, event) -> None:
+        super().showEvent(event)
+        QTimer.singleShot(0, self, self._scroll_to_new)
 
     def _show(self, task: Task, place: int | None = None) -> None:
         if place is None:
@@ -470,12 +496,17 @@ class QueuePage(QWidget):
         return sum(1 for t in self.tasks.values() if not t.finished)
 
     def rebuild(self, tasks: list[Task]) -> None:
+        bar = self.table.verticalScrollBar()
+        at = bar.value()
         self.table.setRowCount(0)
         for d in (self.rows, self.widgets, self.tasks, self._known):
             d.clear()
         self._columns()
         for t in tasks:
             self.update_task(t)
+        self._new = None                     # none of them is new: the list stays where it was
+        self.table.doItemsLayout()
+        bar.setValue(at)
         self._summary()
 
     def resizeEvent(self, event) -> None:
@@ -488,8 +519,9 @@ class QueuePage(QWidget):
         self.table.setColumnHidden(ITEMS, not lists)
         self.table.setColumnHidden(FORMAT, narrow)
         widths = dict(TIGHT if lists and narrow else WIDTHS)
-        # the counters are never cut off, also when Windows shows larger or other letters
-        widths[ITEMS] = max([widths[ITEMS], *(r.counts.sizeHint().width() + CELL for r in self.widgets.values())])
+        # these are never cut off, also when Windows shows larger or other letters
+        for i in (ITEMS, FORMAT):
+            widths[i] = max([widths[i], *(r.cells[i].sizeHint().width() + CELL for r in self.widgets.values())])
         for i, w in widths.items():
             if self.table.columnWidth(i) != w:
                 self.table.setColumnWidth(i, w)

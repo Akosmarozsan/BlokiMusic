@@ -5,6 +5,8 @@ import glob
 import os
 from typing import Any
 
+from PIL import Image
+
 from .info import tags_from_info
 from .models import DownloadRequest, Mode
 from .tagger import prepare_cover, write_tags
@@ -27,19 +29,29 @@ def find_cover_files(path: str, info: dict[str, Any]) -> list[str]:
     return found
 
 
+def _dots(path: str) -> int:
+    try:
+        with Image.open(path) as im:
+            return im.width * im.height
+    except Exception:
+        return 0
+
+
 def finish_file(path: str, info: dict[str, Any], req: DownloadRequest) -> None:
     """Engine on_file callback. Music: write all tags + cover, then keep or drop the image file."""
     covers = find_cover_files(path, info)
     if req.mode is not Mode.AUDIO:
         return
     cover_bytes = None
-    if covers:
+    for c in sorted(covers, key=_dots, reverse=True):
         try:
-            cover_bytes = prepare_cover(covers[0], square=req.square_cover)
+            cover_bytes = prepare_cover(c, square=req.square_cover)
+            break
         except Exception:
-            cover_bytes = None
+            continue
     tags = tags_from_info(info, split=req.split_artist_title, overrides=req.tag_overrides)
-    write_tags(path, tags, cover_bytes if req.embed_thumbnail else None)
+    cleared = [k for k, v in req.tag_overrides.items() if not tags.get(k)]
+    write_tags(path, tags, cover_bytes if req.embed_thumbnail else None, cleared)
     for c in covers:
         try:
             os.remove(c)

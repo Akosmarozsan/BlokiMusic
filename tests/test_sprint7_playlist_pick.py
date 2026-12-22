@@ -33,7 +33,7 @@ def test_playlist_entries_keep_list_positions():
 
 def test_parse_info_fills_entries_only_for_playlists():
     mi = parse_info({'_type': 'playlist', 'title': 'L', 'entries': [{'id': 1, 'title': 'A'}, {'id': 2}]}, 'u')
-    assert [(e.index, e.title) for e in mi.entries] == [(1, 'A'), (2, '2')]
+    assert [(e.index, e.title) for e in mi.entries] == [(1, 'A'), (2, '2. elem')]
     assert parse_info({'title': 'Egy videó', 'entries': [{'id': 1}]}, 'u').entries == []
 
 

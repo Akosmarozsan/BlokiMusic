@@ -8,6 +8,8 @@ import tempfile
 import time
 from dataclasses import asdict, dataclass, field, fields
 
+from .text import fold
+
 HISTORY_LIMIT = 500
 THEME_KEYS = ('dark', 'light', 'oled')   # the looks in gui/theme.py; anything else becomes 'dark'
 SUBTITLE_LANGS = ('hu', 'en')              # subtitle languages ticked first when a video has them
@@ -166,13 +168,21 @@ class History:
         return item
 
     def search(self, text: str) -> list[dict]:
-        t = (text or '').strip().lower()
+        t = fold((text or '').strip())
         if not t:
             return list(self.items)
-        return [i for i in self.items if t in (i.get('title', '') + ' ' + i.get('site', '')).lower()]
+        return [i for i in self.items if t in fold(i.get('title', '') + ' ' + i.get('site', ''))]
 
-    def clear(self) -> None:
-        self.items = []
+    def clear(self) -> list[dict]:
+        """Empties the list; what it returns can be given to restore() (US-49)."""
+        removed, self.items = self.items, []
+        self.save()
+        return removed
+
+    def restore(self, removed: list[dict]) -> None:
+        """Puts a cleared list back, behind what finished since then."""
+        self.items += [i for i in removed if i not in self.items]
+        del self.items[HISTORY_LIMIT:]
         self.save()
 
     def save(self) -> None:

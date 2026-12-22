@@ -16,7 +16,8 @@ from yt_dlp.utils import DownloadCancelled
 
 from .engine import Engine, BlokiMusicError, friendly_error
 from .job import DownloadPaused, Job
-from .models import DownloadRequest, Progress, Status
+from .models import AudioSource, DownloadRequest, Mode, Progress, Status
+from .quality import audio_kbps
 
 _ids = itertools.count(1)
 
@@ -42,6 +43,8 @@ class Task:
     playlist_failed: int = 0        # finished items that were left out (their reasons: `skipped`, at the end)
     skipped: list[tuple[str, str]] = field(default_factory=list)   # playlist items left out: (title, why)
     retry: int = 0                  # automatic retries so far (US-43)
+    source: AudioSource | None = None               # the sound on the site, once it is known (US-48)
+    kbps: list[int] = field(default_factory=list)   # bitrates measured on the finished music files
     created: float = field(default_factory=time.time)
     cancel_event: threading.Event = field(default_factory=threading.Event, repr=False)
     job: Job = field(default_factory=Job, repr=False)
@@ -119,9 +122,10 @@ class DownloadQueue:
             self._list = max(1, min(MAX_PARALLEL, int(items or n)))
         self._pump()
 
-    def add(self, request: DownloadRequest, title: str = '', count: int | None = None) -> Task:
-        """`count`: how many items a playlist has, when it is known already."""
-        task = Task(request=request, title=title or request.url, playlist_count=count)
+    def add(self, request: DownloadRequest, title: str = '', count: int | None = None,
+            source: AudioSource | None = None) -> Task:
+        """Known from the analysis: `count`, how many items a playlist has; `source`, the sound of a single link."""
+        task = Task(request=request, title=title or request.url, playlist_count=count, source=source)
         with self._lock:
             self._tasks.append(task)
         self._on_update(task)
@@ -199,7 +203,7 @@ class DownloadQueue:
             task.percent, task.speed, task.eta, task.retry = 0.0, None, None, 0
             task.playlist_index = None
             task.playlist_done = task.playlist_active = task.playlist_failed = 0
-            task.skipped = []
+            task.skipped, task.kbps = [], []
             task.cancel_event, task.job = threading.Event(), Job()
         self._on_update(task)
         self._pump()
@@ -280,10 +284,18 @@ class DownloadQueue:
             task.playlist_index, task.playlist_count = p.playlist_index, p.playlist_count
         task.playlist_done, task.playlist_active = p.playlist_done, p.playlist_active
         task.playlist_failed = p.playlist_failed
+        task.source = (task.source or p.source) if task.request.playlist else p.source or task.source
+        self._name(task, p.title)
         if same and now - task.updated < UPDATE_EVERY:
             return
         task.updated = now
         self._on_update(task)
+
+    @staticmethod
+    def _name(task: Task, title: str) -> None:
+        """A single download has the title of its video, even when it came from the link of a list (B17)."""
+        if title and not task.request.playlist:
+            task.title = title
 
     def _run(self, task: Task) -> None:
         self._on_update(task)
@@ -293,6 +305,8 @@ class DownloadQueue:
             res = self.engine.download(task.request, lambda p: self._progress(task, p), task.cancel_event,
                                        job=task.job)
             task.files, task.skipped = res.files, res.failed
+            if task.request.mode is Mode.AUDIO:
+                task.kbps = [k for k in map(audio_kbps, res.files) if k]
             status, percent = Status.DONE, 100.0
         except DownloadPaused:
             status = Status.PAUSED

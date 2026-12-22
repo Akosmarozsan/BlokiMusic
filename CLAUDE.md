@@ -29,7 +29,11 @@ blokimusic/
   core/            Qt-független mag, GUI nélkül tesztelhető
     presets.py  models.py  options.py (DownloadRequest -> yt-dlp opciók, tiszta függvény)
     info.py  engine.py  postprocess.py  tagger.py  queue.py
+    titles.py (tiszta cím, előadó és cím szétválasztása)  text.py (ékezet nélküli keresés, széles vessző)
+    quality.py (valódi bitráta a sorhoz és az előzményekhez)  cover.py (fekete csíkok levágása)
+    audiopp.py (veszteséges forrásból 16 bites FLAC; mono és régi hanghoz olyan bitráta, amelyet az Opus és a Vorbis elfogad)
     job.py (szünet/folytatás állapota)  playlist.py (lista elemei egymás mellett)
+    sites.py (egyes oldalak adatai: SoundCloud-lista dalcímei, e-mail-cím nem lehet előadó, az oldalak neve a felületen)
     fragments.py (YouTube darabokban; javítja a yt-dlp darabszámlálóját, enélkül a folytatott fájl sérülhet;
                 a félkész fájl darabolását a mellette lévő .pieces őrzi; a HLS-listát folytatáskor is elejétől olvastatja,
                 különben a bevezető darab, a kulcs és a bájthelyek elcsúsznak; a valódi százalékot is ez számolja, a yt-dlp becslése téves)
@@ -39,8 +43,9 @@ blokimusic/
     conversion.py (a „Mégse” a futó FFmpeget is leállítja)
     settings.py (%APPDATA%\BlokiMusic; a régi BlokiToki- vagy MediaGrab-mappát egyszer átköltözteti)
     checks.py  ffmpeg_setup.py (SHA-256, biztonságos kicsomagolás)  system.py
-  gui/             PySide6: main_window, pages, queue_page, setup_dialog, tip_dialog, track_picker, theme, icons, workers
-  assets/          app-ikon (icon.svg, icon-<méret>.png, icon.ico; mind generált)
+  gui/             PySide6: main_window, pages, queue_page, tag_fields, setup_dialog, tip_dialog, track_picker, notices,
+                   widgets, theme, icons, workers
+  assets/          app-ikon (icon.svg, icon-<méret>.png, icon.ico; mind generált), chevron-*.svg (a listák és számmezők nyilai)
 packaging/         blokimusic.iss (Inno Setup), build_windows.bat, test_installer.ps1, release-notes.md,
                    brand/BlokiMusic-banner.svg (a logó mesterfájlja, a tulajdonostól, ne szerkeszd),
                    brand_assets.py (ikonok, telepítőképek, og.png a mesterfájlból), screenshots.py,

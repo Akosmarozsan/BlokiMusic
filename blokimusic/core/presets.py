@@ -27,6 +27,8 @@ class AudioFormat:
 MOV_PP_KEY = 'BlokiMov'           # MOV holds H.264/HEVC (FFmpeg: "vp9 only supported in MP4", AV1 the same)
 MOV_TAGS_PP_KEY = 'BlokiMovTags'  # the empty tag block the cover goes into
 
+AUDIO_PP_KEY = 'BlokiAudio'         # core/audiopp.py: FLAC with the source's bit depth (US-48)
+
 VIDEO_FORMATS: dict[str, VideoFormat] = {
     'mp4': VideoFormat('mp4', 'MP4 (H.264 / AAC)', 'mp4', ('vext:mp4', 'aext:m4a'), 'remux', True, True),
     'mkv': VideoFormat('mkv', 'MKV', 'mkv', (), 'remux', True, True),
