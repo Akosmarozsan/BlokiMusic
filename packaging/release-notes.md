@@ -4,7 +4,7 @@ Ha a Windows azt írja, hogy „A Windows megvédte a számítógépet”, katti
 
 Újdonságok a 2.3.0 verzióban:
 - **Több elem egyszerre egy listából:** egy lejátszási lista alapból 8 elemet tölt egymás mellett (eddig 3-at). A Beállításokban az új „Egy listából egyszerre” mezővel 1 és 8 között átállítható. Ha korábban a 3 helyett más számot választottál, a listáknál is az marad érvényben.
-- **Gyorsabb kezdés YouTube-nál:** a program előbb a gyorsabb lekérdezéssel próbálkozik, és csak akkor vált a lassabb útra, ha az nem ismeri a videót, vagy a YouTube közben visszautasítja a letöltést. A böngésző sütijeivel beállított letöltések a régi úton mennek.
+- **Gyorsabb kezdés YouTube-nál:** egy videó adatai hamarabb megjelennek, mert a program előbb a gyorsabb lekérdezéssel próbálkozik. Magától a teljes lekérdezésre vált, ha az nem ismeri a videót, vagy a YouTube közben visszautasítja a letöltést. A böngésző sütijeivel beállított letöltések a régi úton mennek.
 - **Kevesebb kimaradt elem:** ha egy listából valami azért nem jön le, mert az oldal épp túlterhelt, a program a lista végén egyesével újra megpróbálja.
 - **Gyorsabb nagy fájlok:** egy YouTube-videó alapból 8 kapcsolaton töltődik (eddig 4-en). Ha a Beállításokban más számot választottál, az marad.
 - **Külön számlálók a sorban:** lejátszási listánál új „Elemek” oszlop mutatja, hány elem van kész, és hány töltődik éppen most (például „4 / 12 kész”, „6 töltődik most”). A várakozó lista már kezdés előtt kiírja, hány eleme van, a kész lista pedig azt, ha valami kimaradt.
