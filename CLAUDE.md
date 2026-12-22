@@ -31,7 +31,7 @@ blokimusic/
     info.py  engine.py  postprocess.py  tagger.py  queue.py
     titles.py (tiszta cím, előadó és cím szétválasztása)  text.py (ékezet nélküli keresés, széles vessző)
     quality.py (valódi bitráta a sorhoz és az előzményekhez)  cover.py (fekete csíkok levágása)
-    audiopp.py (veszteséges forrásból 16 bites FLAC)
+    audiopp.py (veszteséges forrásból 16 bites FLAC; mono és régi hanghoz olyan bitráta, amelyet az Opus és a Vorbis elfogad)
     job.py (szünet/folytatás állapota)  playlist.py (lista elemei egymás mellett)
     fragments.py (YouTube darabokban; javítja a yt-dlp darabszámlálóját, enélkül a folytatott fájl sérülhet;
                 a félkész fájl darabolását a mellette lévő .pieces őrzi; a HLS-listát folytatáskor is elejétől olvastatja,
