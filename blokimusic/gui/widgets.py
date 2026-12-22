@@ -52,6 +52,31 @@ class Elided(QLabel):
         super().setText(self.fontMetrics().elidedText(self._full, Qt.ElideRight, self.width()))
 
 
+class Panels(QWidget):
+    """One panel out of several, and only the shown one counts for the height. A QStackedWidget asks the hidden ones too
+    as soon as one of them has text that wraps, and leaves an empty place under the shorter panel."""
+
+    def __init__(self, *panels: QWidget):
+        super().__init__()
+        self._panels = panels
+        self._index = 0
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(0, 0, 0, 0)
+        for p in panels:
+            lay.addWidget(p)
+        self.setCurrentIndex(0)
+
+    def currentIndex(self) -> int:
+        return self._index
+
+    def setCurrentIndex(self, index: int) -> None:
+        self._index = index
+        for i, p in enumerate(self._panels):                           # first hide, so that the two never show together
+            if i != index:
+                p.hide()
+        self._panels[index].show()
+
+
 class SegmentButton(QPushButton):
     """One choice of a segment control: wide enough for the bold letters it gets when it is chosen."""
 

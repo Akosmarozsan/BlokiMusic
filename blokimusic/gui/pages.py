@@ -7,7 +7,7 @@ from PySide6.QtCore import QSize, Qt, QThreadPool, Signal
 from PySide6.QtGui import QGuiApplication, QImage, QPixmap
 from PySide6.QtWidgets import (QAbstractItemView, QButtonGroup, QCheckBox, QComboBox, QFileDialog, QFrame,
                                QGridLayout, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMenu,
-                               QPushButton, QScrollArea, QSizePolicy, QSpinBox, QStackedWidget,
+                               QPushButton, QScrollArea, QSizePolicy, QSpinBox,
                                QTableWidget, QVBoxLayout, QWidget)
 
 from ..core.engine import Engine
@@ -26,7 +26,7 @@ from .queue_page import QueuePage  # noqa: F401  (the main window takes it from 
 from .tag_fields import TagFields
 from .theme import THEMES
 from .track_picker import TrackPicker
-from .widgets import SegmentButton, field, guard_from_wheel, label, open_folder
+from .widgets import Panels, SegmentButton, field, guard_from_wheel, label, open_folder
 from .workers import Job, analyze
 
 SITE_NAMES = {'Youtube': 'YouTube', 'YoutubeTab': 'YouTube', 'Soundcloud': 'SoundCloud', 'Vimeo': 'Vimeo',
@@ -202,9 +202,7 @@ class DownloadPage(QWidget):
         top.addStretch(1)
         oc.addLayout(top)
 
-        self.panels = QStackedWidget()
-        self.panels.addWidget(self._video_panel())
-        self.panels.addWidget(self._audio_panel())
+        self.panels = Panels(self._video_panel(), self._audio_panel())
         oc.addWidget(self.panels)
 
         # playlist choice, shared by both modes
@@ -379,13 +377,7 @@ class DownloadPage(QWidget):
         return Mode.AUDIO if self.audio_btn.isChecked() else Mode.VIDEO
 
     def _mode_changed(self, *_):
-        idx = 1 if self.mode() is Mode.AUDIO else 0
-        self.panels.setCurrentIndex(idx)
-        # a QStackedWidget is as tall as its tallest page; let only the visible page count
-        for i in range(self.panels.count()):
-            pol = QSizePolicy.Preferred if i == idx else QSizePolicy.Ignored
-            self.panels.widget(i).setSizePolicy(QSizePolicy.Preferred, pol)
-        self.panels.adjustSize()
+        self.panels.setCurrentIndex(1 if self.mode() is Mode.AUDIO else 0)
 
     def _vformat_changed(self, *_):
         vf = VIDEO_FORMATS[self.vformat.currentData()]

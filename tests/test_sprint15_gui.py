@@ -213,6 +213,27 @@ def test_the_page_tells_what_the_source_allows(win):
     assert p.quality_lbl.isHidden()
 
 
+def test_the_hidden_music_fields_leave_no_gap_under_the_video_ones(win):
+    p = win.download_page
+    p.video_btn.setChecked(True)
+    analysed(p, SONG)
+
+    def bottom():
+        """Where the download button ends, below the options."""
+        for _ in range(5):                                             # each layout asks the next one in a later round
+            QApplication.processEvents()
+        return p.dl_btn.mapTo(win, QPoint(0, p.dl_btn.height())).y()
+
+    video = bottom()
+    p.audio_btn.setChecked(True)
+    music = bottom()
+    assert music > video                                               # the music page is the taller one
+    p.video_btn.setChecked(True)
+    assert bottom() == video
+    p.audio_btn.setChecked(True)
+    assert bottom() == music
+
+
 @pytest.mark.skipif(not FF, reason='ffmpeg missing')
 def test_from_the_link_to_the_file(win, server):
     p = win.download_page
