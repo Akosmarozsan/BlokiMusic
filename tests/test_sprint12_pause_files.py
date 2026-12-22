@@ -1,5 +1,6 @@
 """Sprint 12, US-53: what a pause or a cancel leaves on the disk. No FFmpeg and no network needed, so the
 release build runs these on Windows too, where an open file can be neither deleted nor continued safely."""
+import json
 import os
 import threading
 import time
@@ -252,3 +253,96 @@ def test_pieces_cover_the_file_exactly(size, connections):
 def test_what_is_left_alone(fmt, connections):
     before = dict(fmt)
     assert cut_into_pieces(fmt, connections) is False and fmt == before
+
+
+def _youtube_job(site) -> Job:
+    """The analysis of a YouTube video whose only stream is the file of the local server."""
+    job = Job()
+    job.info = {'_type': 'video', 'id': 'v1', 'title': 'Nagy videó', 'extractor': 'youtube', 'extractor_key': 'Youtube',
+                'webpage_url': f'{site.url}/nagy.mp4', 'formats': [{
+                    'format_id': '137', 'ext': 'mp4', 'protocol': 'http', 'url': f'{site.url}/nagy.mp4?itag=137',
+                    'vcodec': 'avc1', 'acodec': 'mp4a', 'height': 720, 'filesize': 4 * SIZE,
+                    'downloader_options': {'http_chunk_size': 10 << 20}}]}
+    return job
+
+
+@pytest.mark.parametrize('connections', [(4, 2), (2, 4), (4, 1), (1, 4), (4, 1, 4), (1, 4, 2)])
+def test_the_number_of_connections_may_change_while_paused(site, tmp_path, monkeypatch, connections):
+    """The automatic retry uses one connection, and a playlist's share depends on the settings: the pieces
+    are of another size after the pause than before it. The file used to come out damaged."""
+    monkeypatch.setattr('blokimusic.core.options.postprocessors', lambda req: [])
+    data = os.urandom(4 * SIZE)
+    with open(os.path.join(site.root, 'nagy.mp4'), 'wb') as f:
+        f.write(data)
+    site.rate = 6_000_000
+    job, res, kept = _youtube_job(site), None, 0
+    for n, number in enumerate(connections, start=1):
+        req = _req(site, tmp_path / 'ki')
+        req.concurrent_fragments = number
+        job.pause.clear()
+        site.log.clear()
+        if n < len(connections):
+            with pytest.raises(DownloadPaused):
+                Engine().download(req, _stop_at(30 * n, job.pause), job=job)
+            kept = _parts(tmp_path / 'ki').get('Nagy videó.mp4.part', 0)
+        else:
+            res = Engine().download(req, job=job)
+    with open(res.files[0], 'rb') as f:
+        same = f.read() == data
+    assert same and min(site.requests('nagy.mp4')) >= kept             # it went on, it did not start again
+
+
+def _ranges(fmt) -> list[tuple[int, int]]:
+    return [tuple(map(int, p['url'].split('range=')[1].split('-'))) for p in fmt['fragments']]
+
+
+def _half_file(path, have: int, index: int | None = None) -> None:
+    with open(f'{path}.part', 'wb') as f:
+        f.truncate(have)
+    if index is not None:
+        with open(f'{path}.ytdl', 'w') as f:
+            f.write('{"downloader": {"current_fragment": {"index": %d}}}' % index)
+
+
+def _index(path) -> int:
+    with open(f'{path}.ytdl') as f:
+        return json.load(f)['downloader']['current_fragment']['index']
+
+
+MB = 1 << 20
+
+
+def test_a_half_finished_file_keeps_its_pieces(tmp_path):
+    path = str(tmp_path / 'a[1].f137.mp4')
+    first, later = _yt(40 * MB), _yt(40 * MB)
+    assert cut_into_pieces(first, 4, path) and _ranges(first)[0] == (0, 5 * MB - 1)
+    later_piece = tmp_path / 'a[1].f137.mp4.part-Frag3'       # here already, the ones before it are not
+    later_piece.write_bytes(b'x')
+    assert cut_into_pieces(later, 2, path) and _ranges(later) == _ranges(first) and later_piece.exists()
+    _half_file(path, 10 * MB, index=2)
+    later = _yt(40 * MB)
+    assert cut_into_pieces(later, 8, path) and _ranges(later) == _ranges(first) and _index(path) == 2
+
+
+@pytest.mark.parametrize('index', [None, 1])
+def test_what_came_in_one_go_counts_as_one_piece(tmp_path, index):
+    """Also when the program was stopped between writing a piece and noting it down (index 1, 7 MB there)."""
+    path = str(tmp_path / 'a.mp4')
+    if index:
+        cut_into_pieces(_yt(40 * MB), 4, path)
+    _half_file(path, 7 * MB, index)
+    (tmp_path / 'a.mp4.part-Frag3').write_bytes(b'x')
+    fmt = _yt(40 * MB)
+    assert cut_into_pieces(fmt, 4, path) and _index(path) == 1
+    assert _ranges(fmt)[:2] == [(0, 7 * MB - 1), (7 * MB, 12 * MB - 1)] and _ranges(fmt)[-1][1] == 40 * MB - 1
+    assert not (tmp_path / 'a.mp4.part-Frag3').exists()       # that was another piece
+
+
+@pytest.mark.parametrize('size', [30 * MB, 50 * MB])
+def test_the_beginning_of_another_file_is_not_continued(tmp_path, size):
+    path = str(tmp_path / 'a.mp4')
+    cut_into_pieces(_yt(40 * MB), 4, path)
+    _half_file(path, 10 * MB, index=2)
+    fmt = _yt(size)
+    assert cut_into_pieces(fmt, 4, path) and _ranges(fmt)[0][0] == 0
+    assert not os.path.exists(path + '.part') and not os.path.exists(path + '.ytdl')

@@ -7,9 +7,16 @@ The name of the piece being written holds the right number, so that is what we s
 
 Several connections (US-52): yt-dlp fetches a YouTube file in chunks, one after the other. PiecesPP turns
 the chunks into pieces, so they come side by side ("Párhuzamos darabok" in the settings).
+
+Both together: the number of connections can be another one when a download continues (the automatic retry
+uses one, a playlist's share depends on the settings), and with it the size of the pieces. So a
+half-finished file keeps the pieces it was begun with; they are noted down next to it ('.pieces').
 """
 from __future__ import annotations
 
+import glob
+import json
+import os
 import re
 from typing import Any
 
@@ -40,8 +47,50 @@ def pieces_per_item(items: int, chosen: int) -> int:
     return max(1, min(chosen, MAX_CONNECTIONS // max(1, items)))
 
 
-def cut_into_pieces(fmt: dict[str, Any], connections: int) -> bool:
+def _read(path: str) -> dict[str, Any]:
+    try:
+        with open(path, encoding='utf-8') as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+def _write(path: str, data: dict[str, Any]) -> None:
+    with open(path, 'w', encoding='utf-8') as f:
+        json.dump(data, f)
+
+
+def _forget_pieces(path: str) -> None:
+    """Deletes the pieces waiting to be put into the half-finished file, but not the file."""
+    for kind in ('.ytdl', '.pieces', '.part-Frag*'):
+        for p in glob.glob(glob.escape(path) + kind):
+            os.remove(p)
+
+
+def _starts(path: str, size: int, piece: int) -> list[int]:
+    """Where the pieces of the file at `path` begin, going on with what is there of it."""
+    part = path + '.part'
+    have = os.path.getsize(part) if os.path.isfile(part) else 0
+    old = _read(path + '.pieces')
+    if old.get('size') == size:
+        done = _read(path + '.ytdl').get('downloader', {}).get('current_fragment', {}).get('index', 0)
+        if [*old['starts'], size][done:done + 1] == [have]:
+            return old['starts']
+    _forget_pieces(path)
+    if have > size or old.get('size', size) != size:     # the beginning of another file
+        os.remove(part)
+        have = 0
+    starts = list(range(have, size, piece))
+    if have:                                     # came in one go so far: that is one piece, and it is done
+        starts.insert(0, 0)
+        _write(path + '.ytdl', {'downloader': {'current_fragment': {'index': 1}}})
+    _write(path + '.pieces', {'size': size, 'starts': starts})
+    return starts
+
+
+def cut_into_pieces(fmt: dict[str, Any], connections: int, path: str = '') -> bool:
     """Turns one YouTube format into pieces for `connections` parallel connections; False = left alone.
+    `path`: the file it is downloaded into (without '.part').
 
     The same thing as yt-dlp's own `youtube:formats=dashy`, but for the chosen format only: that option
     drops every format of unknown size, and would already have to be set for the analysis.
@@ -53,9 +102,10 @@ def cut_into_pieces(fmt: dict[str, Any], connections: int) -> bool:
     piece = min(int(chunk), max(MIN_PIECE, -(-size // (2 * connections))))
     if size <= piece:
         return False
+    starts = _starts(path, size, piece) if path else list(range(0, size, piece))
     fmt['fragments'] = [
-        {'url': update_url_query(fmt['url'], {'range': f'{start}-{min(start + piece, size) - 1}'})}
-        for start in range(0, size, piece)]
+        {'url': update_url_query(fmt['url'], {'range': f'{start}-{end - 1}'})}
+        for start, end in zip(starts, [*starts[1:], size])]
     fmt['protocol'] = 'http_dash_segments'
     fmt.pop('downloader_options')
     return True
@@ -64,12 +114,24 @@ def cut_into_pieces(fmt: dict[str, Any], connections: int) -> bool:
 class PiecesPP(PostProcessor):
     """Runs before each download (when='before_dl')."""
 
+    def _path(self, info: dict[str, Any], fmt: dict[str, Any]) -> str:
+        """The file yt-dlp is going to download this format into."""
+        path = self._downloader.prepare_filename(info, 'temp')
+        if not info.get('requested_formats'):
+            return path
+        return f'{os.path.splitext(path)[0]}.f{fmt["format_id"]}.{fmt["ext"]}'
+
     def run(self, info):
         params = self._downloader.params
         cut = False
         if str(info.get('extractor_key') or '').startswith('Youtube') and not info.get('is_live'):
             connections = params.get('concurrent_fragment_downloads') or 1
-            cut = any([cut_into_pieces(f, connections) for f in info.get('requested_formats') or [info]])
+            for f in info.get('requested_formats') or [info]:
+                path = self._path(info, f)
+                if cut_into_pieces(f, connections, path):
+                    cut = True
+                elif f.get('protocol') in ('http', 'https'):
+                    _forget_pieces(path)         # the rest comes in one go
         # yt-dlp leaves out a piece it cannot get. That is right for a stream with a missing bit,
         # but a file cut up here must be whole, or fail
         params['skip_unavailable_fragments'] = not cut
