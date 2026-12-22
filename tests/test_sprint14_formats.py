@@ -247,6 +247,47 @@ def test_a_remembered_quality_moves_to_the_nearest_smaller():
     assert nearest_quality([None, 720], 360) == 720     # nothing that small: the smallest
 
 
+# ---------------------------------------------------------------- upright videos (Shorts, TikTok, Reels)
+
+def _up(fid, codec, size, fps=30):
+    """`size` is the shorter side, as the sites themselves call it: a 1080p Short is 1080x1920."""
+    return _v(fid, codec, size, fps) | {'width': size, 'height': round(size * 16 / 9)}
+
+
+SHORT = [_up('399', 'av01.0.08M.08', 1080), _up('137', 'avc1.640028', 1080), _up('136', 'avc1.4d401f', 720),
+         _up('135', 'avc1.4d401e', 480), _up('134', 'avc1.4d401e', 360), AAC]
+
+
+@pytest.mark.parametrize('size, want', [(None, '137'), (1080, '137'), (720, '136'), (480, '135'), (360, '134')])
+@pytest.mark.parametrize('container', ['mp4', 'mkv'])
+def test_upright_video_comes_in_the_chosen_size(size, want, container):
+    """1080p gave a 480x854 file: the longer side was measured."""
+    got = _pick([f for f in SHORT if f['format_id'] != '399'], max_height=size, video_format=container)
+    assert got == want + '+aac'
+
+
+def test_sizes_of_an_upright_video():
+    sizes = available_heights(SHORT)
+    assert sizes == [1080, 720, 480, 360]
+    assert qualities_for(sizes) == [('Legjobb (1080p)', None), ('720p', 720), ('480p', 480), ('360p', 360)]
+
+
+def test_preview_of_an_upright_video():
+    p = _preview(SHORT, max_height=720)
+    assert (p.size, p.codec, p.h264, p.h264_size) == (720, 'H.264', True, 720)
+    assert _preview([f for f in SHORT if f['format_id'] != '137']).h264_size == 720
+
+
+def test_nothing_small_enough_gives_the_smallest():
+    """720p chosen for a list, and one video has only 1080p and 4K: it was the 4K one."""
+    assert _pick([_v('4k', 'avc1.64', 2160), _v('hd', 'avc1.64', 1080), AAC], max_height=720) == 'hd+aac'
+
+
+def test_unknown_size_is_better_than_too_large():
+    assert _pick([_v('4k', 'avc1.64', 2160), _v('x', 'avc1.64', 0) | {'width': None, 'height': None}, AAC],
+                 max_height=720) == 'x+aac'
+
+
 # ---------------------------------------------------------------- what the program will tell beforehand
 
 @pytest.mark.parametrize('raw, name', [
@@ -263,21 +304,21 @@ def _preview(fmts, **kw):
 
 def test_preview_tells_when_there_is_no_h264():
     p = _preview(YT60)
-    assert (p.height, p.fps, p.codec, p.h264, p.h264_height) == (2160, 60, 'AV1', False, 1080)
+    assert (p.size, p.fps, p.codec, p.h264, p.h264_size) == (2160, 60, 'AV1', False, 1080)
     p = _preview(YT60, max_height=1080)
-    assert (p.height, p.codec, p.h264) == (1080, 'H.264', True)
+    assert (p.size, p.codec, p.h264) == (1080, 'H.264', True)
 
 
 def test_preview_of_a_single_file():
     info = {'id': 'a', 'title': 't', 'url': 'https://x/a.mp4', 'ext': 'mp4', 'vcodec': 'avc1.64', 'acodec': 'mp4a',
             'height': 720, 'width': 1280, 'fps': 25, 'extractor': 'x', 'extractor_key': 'X', 'webpage_url': 'https://x'}
     p = preview(info, DownloadRequest(url='u', output_dir='/o'))
-    assert (p.height, p.codec, p.h264) == (720, 'H.264', True)
+    assert (p.size, p.codec, p.h264) == (720, 'H.264', True)
 
 
 def test_preview_with_unknown_codecs():
     p = _preview([_ia('orig', 'avi', 1080), _ia('kicsi', 'mp4', 480)])
-    assert p.height == 1080 and p.codec == '' and p.h264 is None
+    assert p.size == 1080 and p.codec == '' and p.h264 is None
 
 
 def test_preview_tells_when_the_frame_rate_needs_conversion():
@@ -292,7 +333,7 @@ def test_preview_only_for_one_analysed_video(server):
     assert eng.preview(req) is None                      # not analysed yet
     eng.fetch_info(req.url)
     p = eng.preview(req)
-    assert (p.height, p.codec, p.h264) == (720, 'H.264', True)
+    assert (p.size, p.codec, p.h264) == (720, 'H.264', True)
     assert eng.preview(DownloadRequest(url=req.url, output_dir='/o', mode=Mode.AUDIO)) is None
 
 

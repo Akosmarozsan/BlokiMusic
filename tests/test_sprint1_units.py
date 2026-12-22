@@ -13,9 +13,8 @@ def req(**kw):
 
 def test_selector_best_and_limited():
     assert format_selector(req()) == f'bv*+({STEREO}/ba)/b'
-    s = format_selector(req(max_height=1080))
-    assert s == f'bv*[height<=?1080]+({STEREO}/ba)/b[height<=?1080]/bv*+({STEREO}/ba)/b'
-    assert format_selector(req(max_height=720, max_fps=30)) == format_selector(req(max_height=720))    # US-47
+    assert format_selector(req(max_height=720, max_fps=30)) == format_selector(req())     # no filters (US-47):
+    assert format_sort(req(max_height=720))[0] == 'res:720' and format_sort(req())[0] == 'res'
     assert format_selector(req(mode=Mode.AUDIO, max_height=720)) == f'{STEREO}/ba/b'
 
 

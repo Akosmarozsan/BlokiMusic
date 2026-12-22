@@ -33,29 +33,26 @@ def subtitle_langs(req: DownloadRequest) -> list[str]:
 
 
 def format_selector(req: DownloadRequest) -> str:
-    """yt-dlp format selector. Filters use '<=?' so formats with unknown size still qualify,
-    and the last alternatives fall back to 'whatever is best' so a download never fails
-    just because the exact limit is not available. The frame rate is no filter: a size that exists only with
-    60 fps would be lost (US-47, B8); format_sort prefers a lower rate, and videopp.py makes one if needed."""
+    """yt-dlp format selector. The chosen size and frame rate are no filters, format_sort prefers them: a filter
+    knows only the height, which is the longer side of an upright video, and a size that exists only with
+    60 fps would be lost (US-47, B8; videopp.py lowers the rate if needed)."""
     if req.mode is Mode.AUDIO:
         return f'{STEREO}/ba/b'
-    flt = ''
-    if req.max_height:
-        flt += f'[height<=?{int(req.max_height)}]'
-    tiers = [flt, ''] if flt else ['']
-    return '/'.join(f'bv*{t}+({STEREO}/ba)/b{t}' for t in tiers)
+    return f'bv*+({STEREO}/ba)/b'
 
 
 def format_sort(req: DownloadRequest) -> list[str]:
     if req.mode is Mode.AUDIO:
         return ['lang', 'abr', 'asr']       # the original language first: a dubbed track may have more bits
     vf = VIDEO_FORMATS[req.video_format]
+    # res: the shorter side; with a limit the largest within it wins, and if all are above it, the smallest
+    res = f'res:{int(req.max_height)}' if req.max_height else 'res'
     fps = f'fps:{int(req.max_fps) + 1}' if req.max_fps else 'fps'      # +1: 30.02 is still 30
     if vf.final_pp == 'own':
         # MP4 and MOV promise H.264. The chosen size counts first; at the same size H.264 wins (even at a
         # lower frame rate), so VP9/AV1 is taken only when the size has nothing else (US-45, US-47)
-        return ['res', *vf.sort, fps]
-    return ['res', fps, *vf.sort]
+        return [res, *vf.sort, fps]
+    return [res, fps, *vf.sort]
 
 
 def output_template(req: DownloadRequest) -> str:

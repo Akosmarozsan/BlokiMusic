@@ -36,8 +36,14 @@ def _is_video(fmt: dict[str, Any]) -> bool:
     return vcodec != 'none'
 
 
+def picture_size(fmt: dict[str, Any]) -> int:
+    """The 1080 of '1080p': the shorter side, so an upright 1080x1920 video is 1080p too, as the sites call it
+    (yt-dlp's 'res' is the same). 0 = unknown."""
+    return int(min((side for side in (fmt.get('height'), fmt.get('width')) if side), default=0))
+
+
 def available_heights(formats: list[dict[str, Any]] | None) -> list[int]:
-    return sorted({int(f['height']) for f in formats or [] if f.get('height') and _is_video(f)}, reverse=True)
+    return sorted({picture_size(f) for f in formats or [] if f.get('height') and _is_video(f)}, reverse=True)
 
 
 def _has_video(info: dict[str, Any]) -> bool:

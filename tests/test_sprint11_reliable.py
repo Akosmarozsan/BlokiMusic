@@ -170,8 +170,6 @@ def test_the_selector_is_the_same_for_every_container():
     assert format_selector(DownloadRequest(url='u', output_dir='/o', video_format='mov')) == \
         format_selector(DownloadRequest(url='u', output_dir='/o'))
     assert format_selector(DownloadRequest(url='u', output_dir='/o')) == f'bv*+({STEREO}/ba)/b'
-    assert format_selector(DownloadRequest(url='u', output_dir='/o', max_height=720)) == \
-        f'bv*[height<=?720]+({STEREO}/ba)/b[height<=?720]/bv*+({STEREO}/ba)/b'
 
 
 def _pick(fmts, **kw):
