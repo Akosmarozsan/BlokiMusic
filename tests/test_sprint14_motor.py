@@ -242,15 +242,17 @@ def test_an_engine_that_does_not_start_is_not_kept(pypi, wheels, config):
     assert motor.installed() is None and os.listdir(config / 'motor') == []
 
 
-def test_trial_finds_a_missing_part(wheels, tmp_path):
-    """An engine that starts, but lacks what this program builds on."""
+@pytest.mark.parametrize('method', ['_write_ytdl_file', '_prepare_and_start_frag_download',
+                                    'download_and_append_fragments'])
+def test_trial_finds_a_missing_part(wheels, tmp_path, method):
+    """An engine that starts, but lacks what core/fragments.py builds on."""
     folder = tmp_path / 'motor'
     for name in ('good', 'ejs'):
         with zipfile.ZipFile(wheels[name]) as z:
             z.extractall(folder)
     motor.try_out(str(folder))
-    path = folder / 'yt_dlp' / 'downloader' / 'fragment.py'
-    path.write_text(path.read_text(encoding='utf-8').replace('_write_ytdl_file', '_irj_ytdl_fajlt'), encoding='utf-8')
+    for path in (folder / 'yt_dlp' / 'downloader').glob('*.py'):
+        path.write_text(path.read_text(encoding='utf-8').replace(method, 'mas_nev'), encoding='utf-8')
     with pytest.raises(SetupError, match='nem működik'):
         motor.try_out(str(folder))
 
