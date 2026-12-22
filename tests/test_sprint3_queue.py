@@ -30,13 +30,13 @@ class SlowEngine(Engine):
         self.peak = 0
         self._l = threading.Lock()
 
-    def download(self, req, on_progress=None, cancel=None, on_file=None):
+    def download(self, req, on_progress=None, cancel=None, on_file=None, job=None):
         with self._l:
             self.active += 1
             self.peak = max(self.peak, self.active)
         try:
             time.sleep(0.4)
-            return super().download(req, on_progress, cancel, on_file)
+            return super().download(req, on_progress, cancel, on_file, job)
         finally:
             with self._l:
                 self.active -= 1

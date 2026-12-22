@@ -125,6 +125,12 @@ QProgressBar::chunk {{ background: {c['accent_line']}; border-radius: 4px; }}
 QProgressBar[state="done"]::chunk {{ background: {c['ok']}; }}
 QProgressBar[state="proc"]::chunk {{ background: {c['warn']}; }}
 QProgressBar[state="err"]::chunk {{ background: {c['err']}; }}
+QProgressBar[state="paused"]::chunk {{ background: {c['muted']}; }}
+QFrame#dropLine {{ background: {c['accent_line']}; border: none; border-radius: 1px; }}
+QMenu {{ background: {c['panel']}; border: 1px solid {c['border']}; border-radius: 8px; padding: 4px; }}
+QMenu::item {{ padding: 8px 20px; border-radius: 6px; }}
+QMenu::item:selected {{ background: {c['nav_active']}; }}
+QMenu::item:disabled {{ color: {c['muted']}; }}
 QScrollArea {{ border: none; background: transparent; }}
 QScrollArea > QWidget > QWidget {{ background: transparent; }}
 QDialog#setupDialog {{ background: {c['side']}; }}

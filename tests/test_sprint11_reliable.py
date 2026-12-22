@@ -385,7 +385,7 @@ class _FailsOnce(Engine):
         super().__init__()
         self.calls = 0
 
-    def download(self, req, on_progress=None, cancel=None, on_file=None):
+    def download(self, req, on_progress=None, cancel=None, on_file=None, job=None):
         self.calls += 1
         if self.calls == 1:
             raise BlokiMusicError('A szerver megtagadta a hozzáférést (403).')

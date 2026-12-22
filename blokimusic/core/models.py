@@ -16,6 +16,7 @@ class Status(str, Enum):
     QUEUED = 'Várakozik'
     DOWNLOADING = 'Letöltés'
     PROCESSING = 'Feldolgozás'
+    PAUSED = 'Szünetel'
     DONE = 'Kész'
     ERROR = 'Hiba'
     CANCELLED = 'Megszakítva'
@@ -108,6 +109,8 @@ class Progress:
     message: str = ''
     playlist_index: int | None = None
     playlist_count: int | None = None
+    playlist_done: int = 0          # US-51: finished items of a list whose items download in parallel
+    playlist_active: int = 0        # ...and how many are downloading right now
     retry: int = 0                  # US-43: which automatic retry this is (0 = the first try)
 
 
@@ -115,3 +118,4 @@ class Progress:
 class DownloadResult:
     files: list[str]
     title: str = ''
+    failed: list[tuple[str, str]] = field(default_factory=list)   # playlist items left out: (title, why)

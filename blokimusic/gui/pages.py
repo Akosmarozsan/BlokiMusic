@@ -2,27 +2,28 @@
 from __future__ import annotations
 
 import datetime as dt
-import os
 
-from PySide6.QtCore import QSize, Qt, QThreadPool, QUrl, Signal
-from PySide6.QtGui import QDesktopServices, QGuiApplication, QImage, QPixmap
+from PySide6.QtCore import QSize, Qt, QThreadPool, Signal
+from PySide6.QtGui import QGuiApplication, QImage, QPixmap
 from PySide6.QtWidgets import (QAbstractItemView, QButtonGroup, QCheckBox, QComboBox, QFileDialog, QFrame,
-                               QGridLayout, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMenu, QProgressBar,
+                               QGridLayout, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMenu,
                                QPushButton, QScrollArea, QSizePolicy, QSpinBox, QStackedWidget,
                                QTableWidget, QVBoxLayout, QWidget)
 
 from ..core.engine import Engine
 from ..core.links import ClipboardOffer
-from ..core.models import DownloadRequest, MediaInfo, Mode, Status
+from ..core.models import DownloadRequest, MediaInfo, Mode
 from ..core.presets import AUDIO_BITRATES, AUDIO_FORMATS, VIDEO_FORMATS, qualities_for
-from ..core.queue import Task
+from ..core.queue import MAX_PARALLEL
 from ..core.settings import SUBTITLE_LANGS, History, Settings, human_size
 from ..core.subtitles import SubtitleLang, default_choice
 from ..core.tagger import prepare_cover
 from .flow_layout import FlowLayout
 from .notices import ClipboardBar
+from .queue_page import QueuePage, describe_format  # noqa: F401  (the main window takes both from here)
 from .theme import THEMES
 from .track_picker import TrackPicker
+from .widgets import label, open_folder
 from .workers import Job, analyze
 
 SITE_NAMES = {'Youtube': 'YouTube', 'YoutubeTab': 'YouTube', 'Soundcloud': 'SoundCloud', 'Vimeo': 'Vimeo',
@@ -49,14 +50,6 @@ def subtitle_summary(langs: list[SubtitleLang], shown: int = 4) -> str:
     names = ', '.join(lang.label for lang in langs[:shown])
     more = f' +{len(langs) - shown}' if len(langs) > shown else ''
     return f'Felirat: {names}{more}'
-
-
-def label(text: str, name: str = '', wrap: bool = False) -> QLabel:
-    lb = QLabel(text)
-    if name:
-        lb.setObjectName(name)
-    lb.setWordWrap(wrap)
-    return lb
 
 
 class StatusLabel(QLabel):
@@ -113,11 +106,6 @@ def page_scroll(inner: QWidget) -> QScrollArea:
     sa.setFrameShape(QFrame.NoFrame)
     sa.setWidget(inner)
     return sa
-
-
-def open_folder(path: str) -> None:
-    folder = path if os.path.isdir(path) else os.path.dirname(path)
-    QDesktopServices.openUrl(QUrl.fromLocalFile(folder))
 
 
 # ===================================================================== Letöltés
@@ -721,187 +709,6 @@ class DownloadPage(QWidget):
         self.status.setText('Hozzáadva a sorhoz.')
 
 
-# ===================================================================== Sor
-def describe_format(req: DownloadRequest) -> str:
-    if req.mode is Mode.AUDIO:
-        af = AUDIO_FORMATS[req.audio_format]
-        return af.key.upper() if af.lossless else f'{af.key.upper()} · {req.audio_bitrate} kbps'
-    q = f'{req.max_height}p' if req.max_height else 'Legjobb'
-    subs = ' · felirat' if req.embed_subtitles or req.subtitle_file else ''
-    return f'{req.video_format.upper()} · {q}{subs}'
-
-
-def fmt_speed(b: float | None) -> str:
-    return f'{b / 1048576:.1f} MB/s'.replace('.', ',') if b else ''
-
-
-def fmt_eta(s: int | None) -> str:
-    if s is None:
-        return ''
-    m, sec = divmod(int(s), 60)
-    return f'{m}:{sec:02d}'
-
-
-class QueuePage(QWidget):
-    cancel_requested = Signal(int)
-    retry_requested = Signal(int)     # US-43: "Újra" on a failed or cancelled row
-    clear_requested = Signal()
-
-    COLS = ['Cím', 'Formátum', 'Haladás', 'Sebesség', 'Hátra', 'Művelet']
-
-    def __init__(self):
-        super().__init__()
-        self.rows: dict[int, int] = {}
-        self.tasks: dict[int, Task] = {}
-        root = QVBoxLayout(self)
-        root.setContentsMargins(40, 32, 40, 32)
-        root.setSpacing(20)
-        head = QHBoxLayout()
-        col = QVBoxLayout()
-        col.addWidget(label('Letöltési sor', 'h1'))
-        self.summary = label('A sor üres.', 'muted')
-        col.addWidget(self.summary)
-        head.addLayout(col, 1)
-        self.clear_btn = QPushButton('Befejezettek törlése')
-        self.clear_btn.clicked.connect(self.clear_requested)
-        head.addWidget(self.clear_btn, 0, Qt.AlignBottom)
-        root.addLayout(head)
-        self.table = QTableWidget(0, len(self.COLS))
-        self.table.setHorizontalHeaderLabels(self.COLS)
-        self.table.verticalHeader().hide()
-        self.table.setShowGrid(False)
-        self.table.setEditTriggers(QAbstractItemView.NoEditTriggers)
-        self.table.setSelectionMode(QAbstractItemView.NoSelection)
-        self.table.setFocusPolicy(Qt.NoFocus)
-        hh = self.table.horizontalHeader()
-        hh.setSectionResizeMode(0, QHeaderView.Stretch)
-        for i, w in ((1, 150), (2, 200), (3, 100), (4, 70), (5, 110)):
-            hh.setSectionResizeMode(i, QHeaderView.Fixed)
-            self.table.setColumnWidth(i, w)
-        hh.setDefaultAlignment(Qt.AlignLeft | Qt.AlignVCenter)
-        root.addWidget(self.table, 1)
-
-    def update_task(self, task: Task) -> None:
-        self.tasks[task.id] = task
-        row = self.rows.get(task.id)
-        if row is None:
-            row = self.table.rowCount()
-            self.table.insertRow(row)
-            self.table.setRowHeight(row, 58)
-            self.rows[task.id] = row
-            title = QWidget()
-            tl = QVBoxLayout(title)
-            tl.setContentsMargins(10, 4, 6, 4)
-            tl.setSpacing(2)
-            t = label('', 'h3')
-            t.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
-            sub = label('', 'muted')
-            sub.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
-            tl.addWidget(t)
-            tl.addWidget(sub)
-            self.table.setCellWidget(row, 0, title)
-            for c in (1, 3, 4):
-                w = label('')
-                w.setContentsMargins(8, 0, 4, 0)
-                self.table.setCellWidget(row, c, w)
-            pw = QWidget()
-            pl = QHBoxLayout(pw)
-            pl.setContentsMargins(8, 0, 8, 0)
-            bar = QProgressBar()
-            bar.setRange(0, 1000)
-            bar.setTextVisible(False)
-            pct = label('')
-            pct.setFixedWidth(44)
-            pl.addWidget(bar, 1)
-            pl.addWidget(pct)
-            self.table.setCellWidget(row, 2, pw)
-            bw = QWidget()
-            bl = QHBoxLayout(bw)
-            bl.setContentsMargins(6, 0, 6, 0)
-            btn = QPushButton('Mégse')
-            btn.setObjectName('danger')
-            btn.clicked.connect(lambda _=False, tid=task.id: self._action(tid))
-            bl.addWidget(btn)
-            self.table.setCellWidget(row, 5, bw)
-        self._render(task, row)
-        self._summary()
-
-    def _render(self, task: Task, row: int) -> None:
-        title_w = self.table.cellWidget(row, 0)
-        t, sub = title_w.findChildren(QLabel)
-        name = task.title
-        if task.request.playlist and task.playlist_count:
-            name = f'{task.title} · {task.playlist_index or 0}/{task.playlist_count}'
-        t.setText(name)
-        t.setToolTip(task.title)
-        if task.status is Status.ERROR:
-            sub.setText(f'Hiba: {task.error}')      # the reason matters more than the URL here
-        else:
-            # status first, so it shows even when the row is narrow (US-43: the automatic retry too)
-            state = 'Újrapróbálás…' if task.retry and not task.finished else task.status.value
-            sub.setText(f'{state} · {task.request.url[:60]}')
-        sub.setObjectName('errorText' if task.status is Status.ERROR else 'muted')
-        sub.setToolTip(task.error or '')
-        sub.style().unpolish(sub)
-        sub.style().polish(sub)
-        self.table.cellWidget(row, 1).setText(describe_format(task.request))
-        pw = self.table.cellWidget(row, 2)
-        bar = pw.findChild(QProgressBar)
-        pct = pw.findChild(QLabel)
-        bar.setValue(int(task.percent * 10))
-        state = {Status.DONE: 'done', Status.PROCESSING: 'proc', Status.ERROR: 'err'}.get(task.status, '')
-        if bar.property('state') != state:
-            bar.setProperty('state', state)
-            bar.style().unpolish(bar)
-            bar.style().polish(bar)
-        pct.setText(f'{task.percent:.0f}%')
-        active = task.status is Status.DOWNLOADING
-        self.table.cellWidget(row, 3).setText(fmt_speed(task.speed) if active else '')
-        self.table.cellWidget(row, 4).setText(fmt_eta(task.eta) if active else '')
-        btn = self.table.cellWidget(row, 5).findChild(QPushButton)
-        text, kind, tip = {
-            Status.DONE: ('Mappa', 'small', 'A letöltött fájl mappájának megnyitása'),
-            Status.ERROR: ('Újra', 'small', 'Újraindítás ugyanazokkal a beállításokkal'),
-            Status.CANCELLED: ('Újra', 'small', 'Újraindítás ugyanazokkal a beállításokkal'),
-        }.get(task.status, ('Mégse', 'danger', 'A letöltés megszakítása'))
-        btn.setText(text)
-        btn.setToolTip(tip)
-        btn.setObjectName(kind)
-        btn.setEnabled(True)
-        btn.style().unpolish(btn)
-        btn.style().polish(btn)
-
-    def _action(self, tid: int) -> None:
-        task = self.tasks.get(tid)
-        if not task:
-            return
-        if task.status is Status.DONE:
-            open_folder(task.files[0] if task.files else task.request.output_dir)
-        elif task.status in (Status.ERROR, Status.CANCELLED):
-            self.retry_requested.emit(tid)
-        else:
-            self.cancel_requested.emit(tid)
-
-    def _summary(self) -> None:
-        ts = list(self.tasks.values())
-        active = sum(1 for t in ts if not t.finished)
-        done = sum(1 for t in ts if t.status is Status.DONE)
-        err = sum(1 for t in ts if t.status is Status.ERROR)
-        self.summary.setText(f'{active} aktív · {done} kész' + (f' · {err} hibás' if err else '')
-                             if ts else 'A sor üres.')
-
-    def active_count(self) -> int:
-        return sum(1 for t in self.tasks.values() if not t.finished)
-
-    def rebuild(self, tasks: list[Task]) -> None:
-        self.table.setRowCount(0)
-        self.rows.clear()
-        self.tasks.clear()
-        for t in tasks:
-            self.update_task(t)
-        self._summary()
-
-
 # ===================================================================== Előzmények
 class HistoryPage(QWidget):
     COLS = ['Cím', 'Forrás', 'Formátum', 'Méret', 'Dátum', 'Művelet']
@@ -1001,7 +808,9 @@ class SettingsPage(QWidget):
         self.out_dir = QLineEdit(settings.output_dir)
         self.template = QLineEdit(settings.filename_template)
         self.template.setToolTip('yt-dlp sablon, pl. %(artist,uploader)s - %(title)s')
-        self.parallel = combo([(str(i), i) for i in range(1, 6)])
+        self.parallel = combo([(str(i), i) for i in range(1, MAX_PARALLEL + 1)])
+        self.parallel.setToolTip('Ennyi letöltés fut egyszerre. Lejátszási listából is ennyi elem jöhet egymás '
+                                 'mellett, ha a sorban más nem vár.')
         select_data(self.parallel, settings.max_parallel)
         self.theme = combo(list(THEMES))
         select_data(self.theme, settings.theme)
@@ -1038,6 +847,8 @@ class SettingsPage(QWidget):
         self.fragments = QSpinBox()
         self.fragments.setRange(1, 16)
         self.fragments.setValue(settings.concurrent_fragments)
+        self.fragments.setToolTip('Ennyi kapcsolaton jön egy-egy fájl (YouTube, HLS, DASH). '
+                                  'Ha egy oldal emiatt hibát ad, állítsd 1-re.')
         self.cookies = combo([('Nincs', ''), ('Chrome', 'chrome'), ('Edge', 'edge'), ('Firefox', 'firefox'),
                               ('Brave', 'brave'), ('Opera', 'opera')])
         select_data(self.cookies, settings.cookies_browser)

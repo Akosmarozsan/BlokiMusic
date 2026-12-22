@@ -113,7 +113,7 @@ class Settings:
             return cls()
         known = {f.name for f in fields(cls)}
         s = cls(**{k: v for k, v in raw.items() if k in known})
-        s.max_parallel = max(1, min(5, int(s.max_parallel or 3)))
+        s.max_parallel = max(1, min(8, int(s.max_parallel or 3)))
         s.retries = max(0, min(50, int(s.retries or 0)))
         s.concurrent_fragments = max(1, min(16, int(s.concurrent_fragments or 1)))
         if s.theme not in THEME_KEYS:
