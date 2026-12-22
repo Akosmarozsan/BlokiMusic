@@ -28,6 +28,7 @@ UPDATE_EVERY = 0.1      # s: a running row is redrawn at most this often
 class Task:
     request: DownloadRequest
     title: str
+    site: str = ''                  # 'YouTube', for the history
     id: int = field(default_factory=lambda: next(_ids))
     status: Status = Status.QUEUED
     percent: float = 0.0
@@ -86,12 +87,15 @@ class _Places:
 
 class DownloadQueue:
     def __init__(self, engine: Engine | None = None, max_parallel: int = 3,
-                 on_update: UpdateCb | None = None, list_parallel: int | None = None):
-        """`list_parallel`: items of one playlist at once; None = as many as rows."""
+                 on_update: UpdateCb | None = None, list_parallel: int | None = None,
+                 on_change: Callable[[], None] | None = None):
+        """`list_parallel`: items of one playlist at once; None = as many as rows. `on_change`: something is
+        different that should not be lost when the program ends (US-35); progress alone is not."""
         self.engine = engine or Engine()
         self._max = max(1, int(max_parallel))
         self._list = max(1, int(list_parallel or max_parallel))
         self._on_update = on_update or (lambda t: None)
+        self._on_change = on_change or (lambda: None)
         self._lock = threading.RLock()
         self._tasks: list[Task] = []
         self._running = 0               # places in use: the running rows and what the playlists borrowed
@@ -119,14 +123,23 @@ class DownloadQueue:
             self._list = max(1, min(MAX_PARALLEL, int(items or n)))
         self._pump()
 
-    def add(self, request: DownloadRequest, title: str = '', count: int | None = None) -> Task:
+    def add(self, request: DownloadRequest, title: str = '', count: int | None = None, site: str = '') -> Task:
         """`count`: how many items a playlist has, when it is known already."""
-        task = Task(request=request, title=title or request.url, playlist_count=count)
+        task = Task(request=request, title=title or request.url, site=site, playlist_count=count)
+        if request.playlist_items:
+            task.job.info = self.engine.picked_list(request)
         with self._lock:
             self._tasks.append(task)
-        self._on_update(task)
+        self._tell(task)
         self._pump()
         return task
+
+    def restore(self, tasks: list[Task]) -> None:
+        """US-35: the paused downloads of the last time (SavedQueue.load), in front of the new ones."""
+        with self._lock:
+            self._tasks[:0] = tasks
+        for t in tasks:
+            self._tell(t)
 
     def cancel(self, task_id: int) -> None:
         with self._lock:
@@ -141,7 +154,7 @@ class DownloadQueue:
             self._idle.notify_all()
         task.job.discard()                      # a paused download has files already
         task.job.remove_files()
-        self._on_update(task)
+        self._tell(task)
 
     # ---- pause and order
     def pause(self, task_id: int) -> bool:
@@ -154,7 +167,7 @@ class DownloadQueue:
             if task.status is Status.QUEUED:
                 task.status = Status.PAUSED
                 self._idle.notify_all()
-        self._on_update(task)
+        self._tell(task)
         return True
 
     def resume(self, task_id: int) -> bool:
@@ -166,7 +179,7 @@ class DownloadQueue:
             task.job.pause.clear()
             if task.status is Status.PAUSED:    # else it has not stopped yet and simply goes on
                 task.status = Status.QUEUED
-        self._on_update(task)
+        self._tell(task)
         self._pump()
         return True
 
@@ -178,6 +191,17 @@ class DownloadQueue:
         for t in self.tasks:
             self.resume(t.id)
 
+    def suspend(self, timeout: float) -> bool:
+        """US-35: before the program exits. Stops everything so that it can go on after the next start. A
+        conversion may finish within `timeout` seconds; a longer one is cut off, and starts over then."""
+        self.pause_all()
+        if self.wait(timeout):
+            return True
+        for t in self.tasks:
+            if t.running:
+                t.job.leave.set()
+        return self.wait(5)
+
     def move(self, task_id: int, before_id: int | None) -> bool:
         """US-54: puts a task in front of another one, or to the end (None)."""
         with self._lock:
@@ -187,7 +211,9 @@ class DownloadQueue:
             old = list(self._tasks)
             self._tasks.remove(task)
             self._tasks.insert(self._tasks.index(before) if before else len(self._tasks), task)
-            return self._tasks != old
+            moved = self._tasks != old
+        self._on_change()
+        return moved
 
     def retry(self, task_id: int) -> bool:
         """US-43: puts a failed or cancelled task back in the queue, same settings, same row."""
@@ -201,7 +227,7 @@ class DownloadQueue:
             task.playlist_done = task.playlist_active = task.playlist_failed = 0
             task.skipped = []
             task.cancel_event, task.job = threading.Event(), Job()
-        self._on_update(task)
+        self._tell(task)
         self._pump()
         return True
 
@@ -212,6 +238,7 @@ class DownloadQueue:
     def clear_finished(self) -> None:
         with self._lock:
             self._tasks = [t for t in self._tasks if not t.finished]
+        self._on_change()
 
     def wait(self, timeout: float | None = None) -> bool:
         """Block until every task finished or is paused (used by tests and on app exit)."""
@@ -267,6 +294,10 @@ class DownloadQueue:
                 threading.Thread(target=self._run, args=(task,), daemon=True,
                                  name=f'blokimusic-{task.id}').start()
 
+    def _tell(self, task: Task) -> None:
+        self._on_update(task)
+        self._on_change()
+
     def _progress(self, task: Task, p: Progress) -> None:
         if task.cancel_event.is_set() or p.status in (Status.DONE, Status.CANCELLED, Status.PAUSED):
             return                              # _run sets the end of a task
@@ -284,9 +315,11 @@ class DownloadQueue:
             return
         task.updated = now
         self._on_update(task)
+        if not same:
+            self._on_change()
 
     def _run(self, task: Task) -> None:
-        self._on_update(task)
+        self._tell(task)
         task.job.slots = _Places(self)
         status, percent = Status.ERROR, None
         try:
@@ -320,5 +353,5 @@ class DownloadQueue:
             self._running -= 1
             self._rows -= 1
             self._idle.notify_all()
-        self._on_update(task)
+        self._tell(task)
         self._pump()

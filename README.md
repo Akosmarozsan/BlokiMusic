@@ -47,7 +47,8 @@
 | 🏷️ **Metaadat** | Cím, előadó, album, albumelőadó, év, műfaj, sorszám, forrás-URL és beágyazott borító (négyzetesre vágva, igény szerint JPG-ként is). Minden mező automatikusan kitöltődik, de letöltés előtt átírható. |
 | 📃 **Lejátszási listák** | Elemszám kiírása, a dalok egyenként kipipálhatók (keresés, Mind / Egyik sem), saját mappa, `01 - …` sorszámozás, a lista neve lesz az album |
 | ⚡ **Gyors sor** | Egyszerre 1–8 letöltés, egy lejátszási listából pedig alapból 8 elem egymás mellett (mindkettő állítható). A sor külön mutatja, hány elem van kész, és hány töltődik éppen. Ami a listából elsőre nem jött le, azt a végén újra megpróbálja. Egy fájl több kapcsolaton, darabokban töltődik (YouTube, HLS, DASH) |
-| ⏯️ **Szünet és sorrend** | Minden letöltés szüneteltethető és onnan folytatható, ahol abbamaradt (egyenként vagy mind egyszerre, a program bezárásáig). A várakozók sorrendje húzással, jobb gombbal vagy a nyilakkal állítható |
+| ⏯️ **Szünet és sorrend** | Minden letöltés szüneteltethető és onnan folytatható, ahol abbamaradt (egyenként vagy mind egyszerre). A várakozók sorrendje húzással, jobb gombbal vagy a nyilakkal állítható |
+| 💾 **A sor megmarad** | Bezárhatod a programot letöltés közben is: a következő indításkor egy kattintással onnan folytatja, ahol abbamaradt. Áramszünet vagy Windows-újraindítás után is megvan a sor; ilyenkor a félkész fájl elölről indul, a lista kész dalai megmaradnak |
 | 🛡️ **Stabilitás** | 10 újrapróbálkozás, átmeneti hibánál (pl. 403) egy automatikus újraindítás, „Újra” gomb a hibás vagy megszakított letöltésnél, megszakítás után nem marad félkész fájl, magyar hibaüzenetek, egy gombos motorfrissítés |
 | 📁 **Nem ír felül** | Ha a mappában már van ugyanilyen nevű fájl, az új mellé kerül `Cím (2).mp4` néven (a feliratfájlok és a borító is). Ha egy átalakítás nem sikerül, a letöltött eredeti megmarad |
 | ✨ **Kényelem** | Ha kimásolsz egy videó- vagy zenelinket, és a BlokiMusicra váltasz, a program felajánlja: egy kattintással beilleszti és elemzi (magától semmit nem tölt le). Ha új BlokiMusic jelenik meg, egy sáv szól róla, a Letöltés gomb a böngészőben letölti a telepítőt. Mindkettő kikapcsolható a Beállításokban |
@@ -151,7 +152,7 @@ A teljes csomag minden pushnál és pull requestnél lefut a GitHub Actionsben (
 ```
 blokimusic/
 ├── core/        letöltés (engine, options, presets), metaadat (info, tagger, postprocess),
-│                sor (queue), szünet és folytatás (job), párhuzamos lista (playlist),
+│                sor (queue), a sor megőrzése (saved_queue), szünet és folytatás (job), párhuzamos lista (playlist),
 │                darabolt letöltés (fragments), gyors YouTube-lekérdezés (youtube),
 │                beállítások, rendszerellenőrzés (checks), FFmpeg-telepítő, deno (deno_setup)
 └── gui/         főablak, oldalak, beállító varázsló, téma
@@ -172,7 +173,7 @@ Free code signing provided by [SignPath.io](https://about.signpath.io), certific
 
 - Szerepek: szerző, ellenőrző és jóváhagyó: [Akosmarozsan](https://github.com/Akosmarozsan). Minden kiadás aláírását a jóváhagyó kézzel engedélyezi.
 - Aláírt fájlok: `BlokiMusic.exe` (a program) és `BlokiMusic-Setup.exe` (a telepítő). A tanúsítvány a SignPath Foundation nevére szól, ezért a Windows kiadóként őket mutatja.
-- Adatvédelem: a program nem gyűjt és nem küld személyes adatot vagy használati statisztikát. Hálózatot akkor használ, ha a felhasználó kéri (a megadott linkek letöltése, az FFmpeg letöltése, motorfrissítés), valamint naponta legfeljebb egyszer lekéri a GitHubtól a legújabb BlokiMusic verziószámát; ez a kérés csak a program verzióját tartalmazza, és a Beállításokban kikapcsolható. A vágólap tartalma nem hagyja el a gépet. Részletek: [CODE_SIGNING.md](CODE_SIGNING.md#adatvédelem).
+- Adatvédelem: a program nem gyűjt és nem küld személyes adatot vagy használati statisztikát. Hálózatot akkor használ, ha a felhasználó kéri (a megadott linkek letöltése, az FFmpeg letöltése, motorfrissítés), valamint naponta legfeljebb egyszer lekéri a GitHubtól a legújabb BlokiMusic verziószámát; ez a kérés csak a program verzióját tartalmazza, és a Beállításokban kikapcsolható. A vágólap tartalma nem hagyja el a gépet. A be nem fejezett letöltések listája (link, cím, beállítások) csak a gépeden, a program beállításai mellett tárolódik, amíg el nem készülnek vagy meg nem szakítod őket. Részletek: [CODE_SIGNING.md](CODE_SIGNING.md#adatvédelem).
 - Teljes szabályzat: [CODE_SIGNING.md](CODE_SIGNING.md).
 
 ## Jogi megjegyzés

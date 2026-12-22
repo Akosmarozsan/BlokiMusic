@@ -245,7 +245,7 @@ class _Downloader:
         self.logger.errors.clear()
         self.ydl.params['paths'] = {'home': self._final.staging, 'temp': folder}
         try:
-            with stoppable(self._cancel):
+            with stoppable(self._cancel, self._job.leave):
                 info = start(self.ydl)
         except BaseException:
             for p in files if self._cancel.is_set() else []:
@@ -419,6 +419,12 @@ class Engine:
         complete, fast = find(False), find(True) if quick else None
         return fast if fast and (not complete or starts_in(complete) > 1) else complete
 
+    def picked_list(self, req: DownloadRequest) -> dict[str, Any] | None:
+        """The list the user picked items from. Kept with the download, the numbers of the items stay right
+        however long it waits, also when the list changes on the site."""
+        info = self._kept_info(req) if req.playlist and req.playlist_items else None
+        return info if is_playlist(info) and _reusable(info) else None
+
     def _complete_info(self, req: DownloadRequest, stopped: Callable[[], bool]) -> dict[str, Any] | None:
         """The complete analysis, if there is one or it is just being made."""
         with self._infos_lock:
@@ -525,8 +531,9 @@ class Engine:
                 raise BlokiMusicError('Az átalakítás nem sikerült, de a letöltött eredeti fájl megmaradt a '
                                       f'mappában: {os.path.basename(kept)}') from e
             raise BlokiMusicError(friendly_error(e)) from e
+        if files:
+            job.finish(0, files)
         if cancel.is_set():
-            job.finished[0] = files
             raise DownloadCancelled('cancelled')
         if not files:
             detail = Exception(errors[-1] if errors else 'A letöltés nem hozott létre fájlt.')
@@ -626,7 +633,7 @@ class Engine:
                 job.failed[item.index] = (item.title, message)
                 break
         if files:
-            job.finished[item.index] = files
+            job.finish(item.index, files)
         shutil.rmtree(folder, ignore_errors=True)
         progress.finished(item.order, bool(files))
         return busy

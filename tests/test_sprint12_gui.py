@@ -174,17 +174,6 @@ def test_pause_all_then_continue_all(win):
     assert wait_until(lambda: btn.isHidden())
 
 
-def test_closing_with_a_paused_download_asks_first(win, monkeypatch):
-    from blokimusic.gui import main_window as mw
-    a, = _add(win, 'a')
-    win.queue.pause(a.id)
-    assert wait_until(lambda: a.status is Status.PAUSED)
-    asked = []
-    monkeypatch.setattr(mw.QMessageBox, 'question', lambda *args: asked.append(args[2]) or mw.QMessageBox.No)
-    assert win.close() is False
-    assert len(asked) == 1 and a.status is Status.PAUSED
-
-
 # ---------------------------------------------------------------- order
 def _mouse(kind, widget, pos: QPoint, button=Qt.LeftButton):
     QApplication.sendEvent(widget, QMouseEvent(kind, QPointF(widget.mapFromGlobal(pos)), QPointF(pos), button,

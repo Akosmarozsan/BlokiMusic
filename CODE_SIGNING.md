@@ -43,6 +43,7 @@ naponta legfeljebb egyszer lekéri a GitHub Releases API-tól
 csak a program verzióját tartalmazza (`User-Agent: BlokiMusic/<verzió>`); a GitHub a szokásos
 kapcsolatadatokat, például az IP-címet látja. Kikapcsolható: Beállítások → Értesítések és vágólap.
 A vágólapot a program csak helyben nézi meg (link-ajánlat), a tartalma nem hagyja el a gépet.
+A be nem fejezett letöltések listáját (link, cím, beállítások) csak a gépen, a beállítások mellett tárolja.
 A YouTube-hoz használt deno JavaScript-futtatót a yt-dlp engedélyek nélkül indítja: nem csatlakozhat
 az internetre, és nem fér hozzá a fájlokhoz.
 
