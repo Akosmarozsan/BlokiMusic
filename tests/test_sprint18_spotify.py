@@ -114,6 +114,13 @@ def test_the_info_card_of_a_song(net):
                                     'album_artist': 'Queenek, Másik', 'year': '1975', 'genre': '', 'track': '11'}
 
 
+def test_the_day_of_the_upload_is_not_the_songs(net):
+    """The found video may be years younger than the song. Its own year of release is a year, the upload's is not."""
+    info = Engine().fetch_info(net.song('Dal', 'Előadó', year=''))
+    assert info.tag_source['upload_date'] == '20200102' and not info.upload_date and suggested_tags(info)['year'] == '1999'
+    assert tags_from_info(info.tag_source | {'release_year': None})['year'] == ''
+
+
 def test_a_song_becomes_a_file_with_spotifys_tags(net, tmp_path):
     url = net.song('Bad Company - 2015 Remaster', 'Bad Company', 287.9, 'Bad Company (Deluxe)', '1974-06-26', 7)
     eng, out = Engine(), tmp_path / 'ki'
@@ -167,8 +174,9 @@ def test_a_missing_page_of_one_song_does_not_stop_asking_for_the_others(net):
 
 
 @pytest.mark.parametrize('url, sentence', [
-    (f'https://open.spotify.com/track/{ID}', 'belépés nélkül'),                            # does not exist, or private
-    (f'https://open.spotify.com/playlist/{ID}', 'belépés nélkül'),
+    (f'https://open.spotify.com/track/{ID}', 'jó-e a link'),
+    (f'https://open.spotify.com/album/{ID}', 'jó-e a link'),
+    (f'https://open.spotify.com/playlist/{ID}', 'belépés nélkül'),                         # does not exist, or private
     ('https://open.spotify.com/collection/tracks', 'belépés nélkül'),
     (f'https://open.spotify.com/episode/{ID}', 'dal, album és lejátszási lista'),
     (f'https://open.spotify.com/show/{ID}', 'dal, album és lejátszási lista'),

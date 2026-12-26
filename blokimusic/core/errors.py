@@ -10,7 +10,7 @@ import re
 
 from yt_dlp.utils import GeoRestrictedError
 
-from .spotify import CHANGED, NOT_FOUND, NOT_SHOWN, OTHER_KIND
+from .spotify import CHANGED, NOT_FOUND, NOT_SHOWN, NOTHING, OTHER_KIND
 
 
 class BlokiMusicError(Exception):
@@ -44,6 +44,7 @@ _KNOWN = [
     # Spotify links (US-66..68), core/spotify.py
     (NOT_FOUND.lower(), 'Ehhez a dalhoz nem találtunk biztosan ugyanolyan felvételt a YouTube-on, ezért nem töltöttük le.'),
     (NOT_SHOWN.lower(), 'Ezt a Spotify belépés nélkül nem mutatja meg. A lejátszási listát a Spotifyban lehet nyilvánossá tenni.'),
+    (NOTHING.lower(), 'Ezen a linken a Spotify nem mutat semmit. Nézd meg, jó-e a link.'),
     (CHANGED.lower(), 'A Spotify oldala megváltozott, ezért a dal adatait most nem tudjuk kiolvasni.'),
     (OTHER_KIND.lower(), 'A Spotifyról dal, album és lejátszási lista linkje használható.'),
     (r'unsupported url', 'Ez a link nem támogatott, vagy nem médiát tartalmaz.'),

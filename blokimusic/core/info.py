@@ -83,7 +83,7 @@ def parse_info(info: dict[str, Any], url: str) -> MediaInfo:
         duration=int(info['duration']) if info.get('duration') else None,
         thumbnail=thumb,
         site='Spotify' if spotify else info.get('extractor_key') or info.get('ie_key') or info.get('extractor') or '',
-        upload_date=info.get('upload_date') or '',
+        upload_date='' if spotify else info.get('upload_date') or '',         # the video's day says nothing of the song
         heights=available_heights(fmts) if not is_pl and not spotify else [],
         max_fps=max(fps_vals) if fps_vals else None,
         has_video=not spotify and (is_pl or _has_video(info)),
@@ -122,7 +122,7 @@ def tags_from_info(info: dict[str, Any], split: bool = True,
     elif split:
         artist, title = artist_and_title(info.get('title') or title, uploader)
     artist = artist or channel_name(uploader)
-    date = info.get('release_date') or info.get('upload_date') or ''
+    date = info.get('release_date') or (not exact and info.get('upload_date')) or ''
     year = str(info.get('release_year') or (date[:4] if len(date) >= 4 else ''))
     in_list = info.get('playlist_index') and not exact
     track = info.get('track_number') or (info['playlist_index'] if in_list else '') or ''

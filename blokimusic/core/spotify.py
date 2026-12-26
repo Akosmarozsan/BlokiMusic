@@ -30,6 +30,7 @@ MARK = 'spotify'                # this key in an analysis: what it says of the s
 # the raw errors; engine.py has the Hungarian sentence for each
 NOT_FOUND = 'no recording on YouTube is sure to be this song'
 NOT_SHOWN = 'Spotify does not show this without an account'
+NOTHING = 'Spotify shows nothing at this link'
 CHANGED = 'the page of Spotify looks different now'
 OTHER_KIND = 'only songs, albums and playlists of Spotify are supported'
 
@@ -114,8 +115,9 @@ class _SpotifyBase(InfoExtractor):
         entity = traverse_obj(props, ('state', 'data', 'entity', {dict})) or {}
         if self._title(entity) and isinstance(entity.get('artists' if kind == 'track' else 'trackList'), list):
             return entity
-        private = not entity and ('status' in props or 'forbiddenReason' in props)
-        raise ExtractorError(NOT_SHOWN if private else CHANGED, expected=True)
+        if entity or not ('status' in props or 'forbiddenReason' in props):
+            raise ExtractorError(CHANGED, expected=True)
+        raise ExtractorError(NOT_SHOWN if kind == 'playlist' else NOTHING, expected=True)       # only a playlist can be private
 
     def _about(self, kind: str, item_id: str) -> dict[str, str]:
         """The tags of the page that messengers make a link preview of; {} when there is no page."""

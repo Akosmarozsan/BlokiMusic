@@ -83,7 +83,7 @@ class FakeSpotify:
         if kind == 'track' and (s := self.songs.get(item_id)):
             return {'type': 'track', 'name': s['title'], 'title': s['title'], 'uri': f'spotify:track:{item_id}',
                     'artists': [{'name': a, 'uri': 'spotify:artist:x'} for a in s['artists']],
-                    'releaseDate': {'isoString': s['date'] + 'T00:00:00Z'}, 'duration': int(s['length'] * 1000),
+                    'releaseDate': {'isoString': s['date'] + 'T00:00:00Z'} if s['date'] else None, 'duration': int(s['length'] * 1000),
                     'isPlayable': True, 'isExplicit': s['explicit'], **images}
         if (li := self.lists.get(item_id)) and li['kind'] == kind:
             rows = [self.songs[i] if i in self.songs else i for i in li['songs']]
