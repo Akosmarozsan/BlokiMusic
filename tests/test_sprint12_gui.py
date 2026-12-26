@@ -155,6 +155,7 @@ def test_pause_and_continue_from_the_row(win):
     assert win.nav_buttons[1].text() == 'Sor  (2)'
     row.pause.click()
     assert wait_until(lambda: a.status is Status.QUEUED and row.pause.text() == 'Szünet')
+    assert wait_until(lambda: 'b' in win.engine.go)
     win.engine.go['b'].set()
     assert wait_until(lambda: a.running)
     win.engine.go['a'].set()

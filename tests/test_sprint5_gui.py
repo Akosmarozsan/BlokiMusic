@@ -102,6 +102,12 @@ def test_wizard_cancel_download(app, pkg, tmp_path):
     pkg.publish(_good_files(), pad=24 * 1024 * 1024)
     dlg, _ = make_dialog(pkg, tmp_path)
     assert wait_until(lambda: dlg.checks, 30)
+    install = dlg.installer
+
+    def installer(on_progress, cancel):                      # the small test package would be ready before the click
+        assert cancel.wait(30)
+        return install(on_progress=on_progress, cancel=cancel)
+    dlg.installer = installer
     dlg.primary.click()
     dlg.cancel_btn.click()                                   # cancel right away
     assert wait_until(lambda: dlg.err_lbl.isVisible(), 60)

@@ -5,16 +5,19 @@ import urllib.request
 
 from PySide6.QtCore import QObject, QRunnable, Signal
 
-from ..core.engine import Engine, BlokiMusicError, friendly_error
+from ..core.engine import Engine
+from ..core.errors import BlokiMusicError, explain
+from ..core.ffmpeg_setup import SetupError
+from ..core.log import log
 
 
 class JobSignals(QObject):
     done = Signal(object)
-    failed = Signal(str)
+    failed = Signal(str, str)       # the Hungarian sentence, and the raw text behind it ('' = nothing more to tell)
 
 
 class Job(QRunnable):
-    """Runs fn() in the thread pool; result -> done, BlokiMusicError/other -> failed (user text)."""
+    """Runs fn() in the thread pool; result -> done, errors -> failed."""
 
     def __init__(self, fn):
         super().__init__()
@@ -25,17 +28,19 @@ class Job(QRunnable):
     def run(self) -> None:
         try:
             res = self.fn()
-        except BlokiMusicError as e:
-            self._emit(self.signals.failed, str(e))
-        except Exception as e:  # pragma: no cover - defensive
-            self._emit(self.signals.failed, friendly_error(e))
+        except (BlokiMusicError, SetupError) as e:
+            self._emit(self.signals.failed, str(e), getattr(e, 'detail', ''))
+        except Exception as e:
+            log.exception('Váratlan hiba egy háttérmunkában')
+            shown = explain(e)
+            self._emit(self.signals.failed, str(shown), shown.detail)
         else:
             self._emit(self.signals.done, res)
 
     @staticmethod
-    def _emit(signal, value) -> None:
+    def _emit(signal, *values) -> None:
         try:
-            signal.emit(value)
+            signal.emit(*values)
         except RuntimeError:
             pass   # the window that asked for it was closed meanwhile: nothing to update
 
@@ -55,6 +60,14 @@ def analyze(engine: Engine, url: str, playlist: bool, cookies: str | None):
     """Info + thumbnail bytes, both off the GUI thread."""
     info = engine.fetch_info(url, playlist=playlist, cookies_browser=cookies or None)
     return info, fetch_bytes(info.thumbnail)
+
+
+class ProgressBridge(QObject):
+    """motor.update() tells where it is from its own thread; the signal hands the words to the GUI thread."""
+    told = Signal(str)
+
+    def __call__(self, progress) -> None:
+        self.told.emit(progress.text)
 
 
 class QueueBridge(QObject):

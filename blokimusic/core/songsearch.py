@@ -11,6 +11,7 @@ import yt_dlp
 from yt_dlp.extractor.youtube import YoutubeMusicSearchURLIE
 from yt_dlp.utils import parse_duration, traverse_obj
 
+from .log import log
 from .matching import Candidate, Song, best, from_video, plain_title
 
 RESULTS = 20            # what one page of YouTube Music has
@@ -83,4 +84,9 @@ def _videos(ydl: yt_dlp.YoutubeDL, query: str) -> Iterator[Candidate]:
 def find(ydl: yt_dlp.YoutubeDL, song: Song) -> Candidate | None:
     """None: nothing there is sure to be the same recording."""
     query = f'{song.artists[0] if song.artists else ""} {plain_title(song.title)}'.strip()
-    return best(song, _songs(ydl, query)) or best(song, _videos(ydl, query))
+    try:
+        sure = best(song, _songs(ydl, query))
+    except (AttributeError, TypeError):      # a newer engine (US-42) may have other insides than SongSearchIE knows
+        log.exception('A YouTube Music keresője nem működik ezzel a motorral')
+        sure = None
+    return sure or best(song, _videos(ydl, query))

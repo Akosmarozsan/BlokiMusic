@@ -8,6 +8,7 @@ from http.cookiejar import Cookie
 import pytest
 from fake_spotify import NBSP, FakeSpotify
 from mutagen.mp4 import MP4
+from yt_dlp.extractor.youtube import YoutubeMusicSearchURLIE
 
 from blokimusic.core import spotify
 from blokimusic.core.engine import BlokiMusicError, Engine
@@ -16,7 +17,7 @@ from blokimusic.core.job import DownloadPaused, Job
 from blokimusic.core.links import ClipboardOffer
 from blokimusic.core.matching import Candidate, Song
 from blokimusic.core.models import DownloadRequest, Mode, Status
-from blokimusic.core.songsearch import find
+from blokimusic.core.songsearch import SongSearchIE, find
 from blokimusic.core.spotify import Known, is_spotify, open_ydl
 from blokimusic.core.youtube import QuickLookup
 
@@ -231,6 +232,18 @@ def test_ordinary_videos_come_after_youtube_music(net):
     Engine().fetch_info(net.song('Dal (feat. Vendég)', ['Előadó', 'Vendég'], youtube=False))
     assert net.opened[0][0] == 'klip0000000'
     assert net.searched == [('web_music', 'Előadó Dal'), ('web', 'Előadó Dal')]
+
+
+@pytest.mark.parametrize('gone', ['_SECTIONS', '_music_reponsive_list_entry'])
+def test_a_newer_engine_with_other_insides_still_finds_the_videos(net, monkeypatch, gone):
+    """The engine can be newer than the program (US-42), and the search of the songs uses its insides."""
+    if gone == '_SECTIONS':
+        monkeypatch.delattr(YoutubeMusicSearchURLIE, gone)
+    else:                                                    # yt-dlp corrects the spelling: ours is not called any more
+        monkeypatch.delattr(SongSearchIE, gone)
+    net.videos.append({'id': 'klip0000000', 'title': 'Előadó - Dal', 'channel': 'Előadó', 'length': 200})
+    Engine().fetch_info(net.song('Dal', 'Előadó'))
+    assert net.opened[0][0] == 'klip0000000'
 
 
 def test_nothing_is_downloaded_instead_of_a_wrong_song(net, tmp_path):

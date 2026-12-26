@@ -8,7 +8,7 @@ from yt_dlp.networking.impersonate import ImpersonateTarget
 
 import blokimusic
 from blokimusic.core import system
-from blokimusic.core.system import ENGINE_PACKAGE, engine_features
+from blokimusic.core.system import engine_features
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -21,7 +21,6 @@ def _read(*parts) -> str:
 def test_requirements_bring_curl_cffi():
     line = next(ln for ln in _read('requirements.txt').splitlines() if ln.startswith('yt-dlp'))
     assert line.startswith('yt-dlp[default,curl-cffi]>=')
-    assert ENGINE_PACKAGE == 'yt-dlp[default,curl-cffi]'
 
 
 def test_the_engine_can_act_like_a_browser():
@@ -34,22 +33,6 @@ def test_the_engine_can_act_like_a_browser():
 
 def test_youtube_challenge_scripts_are_there():
     assert engine_features()['ejs'] is True
-
-
-def test_engine_update_keeps_curl_cffi(monkeypatch):
-    seen = {}
-
-    class Done:
-        returncode, stdout, stderr = 0, 'ok', ''
-
-    def fake_run(cmd, **kw):
-        seen['cmd'] = cmd
-        return Done()
-
-    monkeypatch.setattr(system.subprocess, 'run', fake_run)
-    monkeypatch.delattr(sys, 'frozen', raising=False)
-    assert system.update_ytdlp()[0] is True
-    assert seen['cmd'][-1] == 'yt-dlp[default,curl-cffi]'
 
 
 def test_self_test_reports_the_engine(tmp_path):
