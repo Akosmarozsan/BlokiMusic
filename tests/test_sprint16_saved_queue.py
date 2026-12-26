@@ -394,6 +394,7 @@ def test_a_long_conversion_does_not_hold_up_the_exit(tmp_path, path):
 # ---------------------------------------------------------------- stopped from outside
 def test_a_killed_program_loses_only_the_half_finished_file(site, tmp_path, path):
     """Power cut, Windows restart, Task Manager: the queue was written down while it was changing."""
+    site.rate = 400_000                      # neither may end before it is stopped, on a busy computer either
     feed, out = write_feed(site.root, site.url, SONGS), tmp_path / 'ki'
     script = textwrap.dedent('''
         import sys, time
@@ -425,6 +426,7 @@ def test_a_killed_program_loses_only_the_half_finished_file(site, tmp_path, path
     finally:
         p.kill()
         p.wait(10)
+    site.rate = 2_000_000
     single, songs = _after_restart(path)
     assert (single.title, songs.title) == ('Nagy', 'Lista')
     assert single.job.folder is None and single.percent == 0.0 and len(songs.job.finished) >= 2
