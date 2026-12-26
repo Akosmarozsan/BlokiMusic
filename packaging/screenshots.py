@@ -26,7 +26,8 @@ from PySide6.QtWidgets import QApplication  # noqa: E402
 
 from blokimusic.core import ffmpeg_setup as fs  # noqa: E402
 from blokimusic.core.checks import Check, Level  # noqa: E402
-from blokimusic.core.models import DownloadRequest, MediaInfo, Mode, Status  # noqa: E402
+from blokimusic.core.info import parse_info  # noqa: E402
+from blokimusic.core.models import AudioSource, DownloadRequest, MediaInfo, Mode, Status  # noqa: E402
 from blokimusic.core.queue import Task  # noqa: E402
 from blokimusic.core.settings import Settings  # noqa: E402
 from blokimusic.core.subtitles import SubtitleLang  # noqa: E402
@@ -132,10 +133,11 @@ def main() -> int:
 
     # --- download, music
     win.go(0)
-    page.url.setText('https://soundcloud.com/minta-eloado/esti-vonat')
-    page.set_info(MediaInfo(url=page.url.text(), title='Esti vonat', artist='Minta Előadó',
-                            upload_date='20240305', duration=214, site='Soundcloud', has_video=False),
-                  cover_art())
+    song = 'https://soundcloud.com/minta-eloado/esti-vonat'
+    page.url.setText(song)
+    page.set_info(parse_info({'title': 'Minta Előadó - Esti vonat', 'uploader': 'Minta Előadó', 'genre': 'Elektronikus',
+                              'upload_date': '20240305', 'duration': 214, 'extractor_key': 'Soundcloud', 'webpage_url': song,
+                              'formats': [{'vcodec': 'none', 'acodec': 'mp4a.40.2', 'abr': 160}]}, song), cover_art())
     grab(app, win, 'letoltes-zene.png', 1280, 940)
 
     # --- queue
@@ -155,11 +157,12 @@ def main() -> int:
              audio_format='flac', playlist=True, status=Status.DOWNLOADING, percent=35, speed=3 * 1048576, eta=95,
              playlist_index=12, playlist_count=12, playlist_done=4, playlist_active=6),
         task('https://vimeo.com/987654321', 'Interjú – teljes felvétel', max_height=720, status=Status.PAUSED, percent=27),
-        task('https://www.youtube.com/watch?v=Kk17', 'Podcast – 43. rész', Mode.AUDIO, status=Status.QUEUED),
+        task('https://www.youtube.com/watch?v=Kk17', 'Podcast – 43. rész', Mode.AUDIO, status=Status.QUEUED,
+             source=AudioSource('opus', 133)),
         task('https://vimeo.com/123456789', 'Koncertfelvétel – teljes előadás', video_format='mkv',
              status=Status.PROCESSING, percent=100),
         task('https://www.youtube.com/watch?v=Pd42xQ', 'Podcast – 42. rész', Mode.AUDIO, audio_format='mp3',
-             status=Status.DONE, percent=100),
+             status=Status.DONE, percent=100, source=AudioSource('opus', 133), kbps=[320]),
         task('https://pelda.hu/nem-letezo', 'https://pelda.hu/nem-letezo', status=Status.ERROR,
              error='A tartalom nem található (404). Nézd meg, jó-e a link.', detail='HTTP Error 404: Not Found'),
     ]
