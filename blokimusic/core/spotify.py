@@ -22,12 +22,14 @@ from yt_dlp.networking.exceptions import HTTPError
 from yt_dlp.postprocessor.common import PostProcessor
 from yt_dlp.utils import ExtractorError, float_or_none, int_or_none, smuggle_url, str_or_none, traverse_obj, unsmuggle_url
 
+from .. import __version__
 from .matching import Song
 from .songsearch import SongSearchIE, find
 
 SITE = 'https://open.spotify.com'
+NAME = f'BlokiMusic/{__version__} (+https://github.com/Akosmarozsan/BlokiMusic)'
 MARK = 'spotify'                # this key in an analysis: what it says of the song is exact, nothing to tidy
-# the raw errors; engine.py has the Hungarian sentence for each
+# the raw errors; errors.py has the Hungarian sentence for each
 NOT_FOUND = 'no recording on YouTube is sure to be this song'
 NOT_SHOWN = 'Spotify does not show this without an account'
 NOTHING = 'Spotify shows nothing at this link'
@@ -65,7 +67,8 @@ def _covers(urls: list[str | None]) -> dict[str, Any]:
     """The best one last. The same picture has another beginning in each size (300 and 640 dots)."""
     urls = [u for u in urls if u]
     large = [re.sub(r'(/ab67616d0000)(?:1e02|4851)', r'\1b273', u) for u in urls]
-    return {'thumbnails': [{'url': u, 'preference': n} for n, u in enumerate(dict.fromkeys(urls + large))]} if urls else {}
+    urls = list(dict.fromkeys(urls + large))
+    return {'thumbnail': urls[-1], 'thumbnails': [{'url': u, 'preference': n} for n, u in enumerate(urls)]} if urls else {}
 
 
 class Known:
@@ -104,8 +107,9 @@ class _SpotifyBase(InfoExtractor):
         return m['kind'] or m['kind2'], m['id']
 
     def _page(self, url: str, item_id: str, note: str) -> tuple[str, str]:
-        """(text, final address). Without the browser's cookies: it needs no account, so none should be involved."""
-        request = Request(url, extensions={'cookiejar': YoutubeDLCookieJar()})
+        """(text, final address). Without the browser's cookies: it needs no account, so none should be involved.
+        Under our own name: yt-dlp calls itself a browser, and browsers get a page without the description."""
+        request = Request(url, headers={'User-Agent': NAME}, extensions={'cookiejar': YoutubeDLCookieJar()})
         text, answer = self._download_webpage_handle(request, item_id, note)
         return text, answer.url
 

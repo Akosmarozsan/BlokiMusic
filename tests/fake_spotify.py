@@ -37,7 +37,7 @@ class FakeSpotify:
             if os.path.isfile(src := os.path.join(media_root, name)):
                 shutil.copy(src, root)
         self.songs, self.lists, self.music, self.videos = {}, {}, [], []
-        self.asked, self.searched, self.opened, self.cookies = [], [], [], []
+        self.asked, self.searched, self.opened, self.cookies, self.names = [], [], [], [], set()
         self.gone, self.quick_fails, self.no_descriptions = set(), set(), 0
         self.site = RangeServer(root)
         self.url = self.site.url
@@ -115,11 +115,14 @@ class FakeSpotify:
             return self._serve(h, body)
         self.asked.append(path)
         self.cookies.append(h.headers.get('Cookie'))
+        self.names.add(h.headers.get('User-Agent'))
         if m[1]:
             entity = self._embed(m[2], m[3])
             props = {'state': {'data': {'entity': entity}}} if entity else {'status': 404, 'title': 'Not Found'}
             page = ('<!DOCTYPE html><html><body><script id="__NEXT_DATA__" type="application/json">'
                     f'{json.dumps({"props": {"pageProps": props}})}</script></body></html>')
+        elif 'Mozilla' in h.headers.get('User-Agent', ''):       # a browser gets the program that draws the page, without tags
+            page = '<!DOCTYPE html><html><head><meta property="og:site_name" content="Spotify"/></head></html>'
         elif self.no_descriptions:
             h.send_response(self.no_descriptions)
             h.send_header('Content-Length', '0')
@@ -163,7 +166,7 @@ class FakeSpotify:
         return {'id': vid, 'title': 'A YouTube szerinti cím (Official Audio)', 'uploader': 'Valaki - Topic', 'duration': 3,
                 'artists': ['YouTube-előadó'], 'album': 'YouTube-album', 'track': 'YouTube-szám', 'release_year': 1999,
                 'upload_date': '20200102', 'webpage_url': url,
-                'thumbnails': [{'url': f'{self.url}/nincs.jpg', 'preference': 50}],
+                'thumbnail': f'{self.url}/nincs.jpg', 'thumbnails': [{'url': f'{self.url}/nincs.jpg', 'preference': 50}],
                 'formats': [{'format_id': '140', 'ext': 'm4a', 'url': f'{self.url}/song.m4a?v={vid}', 'vcodec': 'none',
                              'acodec': 'mp4a.40.2', 'abr': 129}]}
 

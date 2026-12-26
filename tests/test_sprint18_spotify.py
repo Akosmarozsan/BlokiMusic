@@ -10,6 +10,7 @@ from fake_spotify import NBSP, FakeSpotify
 from mutagen.mp4 import MP4
 from yt_dlp.extractor.youtube import YoutubeMusicSearchURLIE
 
+from blokimusic import __version__
 from blokimusic.core import spotify
 from blokimusic.core.engine import BlokiMusicError, Engine
 from blokimusic.core.info import suggested_tags, tags_from_info
@@ -140,6 +141,12 @@ def test_what_the_user_typed_is_stronger(net, tmp_path):
     files = Engine().download(_req(url, tmp_path / 'ki', tag_overrides={'artist': 'Én', 'album': ''})).files
     tags = _tags(files[0])
     assert tags['©ART'] == 'Én' and '©alb' not in tags and tags['©nam'] == 'Dal'
+
+
+def test_the_program_calls_itself_by_its_own_name(net):
+    """Found with real links: who says 'browser' gets a page without the album, the track number and the number of songs."""
+    Engine().fetch_info(net.list('album', 'Lemez', [net.song('Dal', 'Előadó')], date='2001-02-03'))
+    assert net.names == {spotify.NAME} and spotify.NAME.startswith(f'BlokiMusic/{__version__} ')
 
 
 def test_no_cookies_go_to_spotify(net, monkeypatch):
