@@ -75,3 +75,6 @@ Filename: "{app}\{#AppExe}"; Description: "BlokiMusic indítása"; Flags: nowait
 [UninstallDelete]
 ; the FFmpeg the setup wizard downloaded; settings and history stay
 Type: filesandordirs; Name: "{userappdata}\BlokiMusic\ffmpeg"
+; where downloads for a slow drive are made (US-63): nobody would find a half-finished one there
+Type: filesandordirs; Name: "{localappdata}\BlokiMusic\munka"
+Type: dirifempty; Name: "{localappdata}\BlokiMusic"

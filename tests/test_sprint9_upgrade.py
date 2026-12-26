@@ -142,9 +142,11 @@ def test_installer_keeps_the_app_id_and_removes_every_old_leftover():
     assert re.search(r'^UsePreviousAppDir=no$', iss, re.M)             # into ...\Programs\BlokiMusic
     for old in (r'{autopf}\MediaGrab', r'{autoprograms}\MediaGrab.lnk', r'{autodesktop}\MediaGrab.lnk'):
         assert f'Name: "{old}"' in iss
-    # settings and history are never touched by the uninstaller, only the downloaded FFmpeg
+    # settings and history are never touched by the uninstaller, only the downloaded FFmpeg and the work folder
     deletes = re.findall(r'^Type: \w+; Name: "(.+)"$', iss.split('[UninstallDelete]')[1], re.M)
-    assert deletes == [r'{userappdata}\BlokiMusic\ffmpeg']
+    assert deletes == [r'{userappdata}\BlokiMusic\ffmpeg', r'{localappdata}\BlokiMusic\munka',
+                       r'{localappdata}\BlokiMusic']
+    assert r'Type: dirifempty; Name: "{localappdata}\BlokiMusic"' in iss
 
 
 PS = read('packaging', 'test_upgrade.ps1')

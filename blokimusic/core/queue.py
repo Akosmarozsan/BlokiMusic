@@ -137,6 +137,11 @@ class DownloadQueue:
         return self._pace.rows if self._pace else self._max
 
     @property
+    def auto(self) -> bool:
+        """May more run than what was set, while that is faster (US-64)?"""
+        return self._pace is not None
+
+    @property
     def list_parallel(self) -> int:
         return self._pace.items if self._pace else self._list
 
@@ -326,9 +331,12 @@ class DownloadQueue:
     # ---- the pace (US-64)
     def _beat(self) -> None:
         """Runs in its own thread while there is something to do, and looks every second what may start."""
+        held: list[Task] = []
         while True:
             time.sleep(BEAT)
             with self._lock:
+                over = [t for t in held if t.status is Status.QUEUED and not t.held_back]
+                held = [t for t in self._tasks if t.held_back]
                 pace, now = self._pace, time.monotonic()
                 if not pace or not (self._rows or any(t.status is Status.QUEUED for t in self._tasks)):
                     if pace:
@@ -338,6 +346,8 @@ class DownloadQueue:
                 more = (self._waiting() is not None or now - self._refused < ASKED) and not converting_enough()
                 pace.tick(more)
             self._pump()
+            for t in over:
+                self._on_update(t)               # it waits for its turn now, like the others
 
     def _arrived(self, count: int) -> None:
         if pace := self._pace:                   # the settings may bring another one while it is downloading

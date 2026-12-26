@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QButtonGroup, QCheckBox, QComb
 from ..core.engine import Engine
 from ..core.links import ClipboardOffer
 from ..core.models import DownloadRequest, MediaInfo, Mode
+from ..core.pace import TOP, YOUTUBE
 from ..core.presets import AUDIO_BITRATES, AUDIO_FORMATS, VIDEO_FORMATS, qualities_for
 from ..core.queue import MAX_PARALLEL
 from ..core.settings import SUBTITLE_LANGS, History, Settings, human_size
@@ -815,12 +816,14 @@ class SettingsPage(QWidget):
         self.template = QLineEdit(settings.filename_template)
         self.template.setToolTip('yt-dlp sablon, pl. %(artist,uploader)s - %(title)s')
         self.parallel = combo([(str(i), i) for i in range(1, MAX_PARALLEL + 1)])
-        self.parallel.setToolTip('A sorból ennyi letöltés fut egyszerre.')
+        self.parallel.setToolTip('A sorból ennyi letöltés indul egyszerre.')
         select_data(self.parallel, settings.max_parallel)
         self.list_parallel = combo([(str(i), i) for i in range(1, MAX_PARALLEL + 1)])
         self.list_parallel.setToolTip('Egy lejátszási lista ennyi elemét tölti egymás mellett. Ha a sorban más is fut, '
                                       'a lista kevesebbet kap.')
         select_data(self.list_parallel, settings.list_parallel)
+        self.auto_chk = QCheckBox(f'Több is futhat egyszerre, ha attól gyorsabb (legfeljebb {TOP})')
+        self.auto_chk.setChecked(settings.auto_parallel)
         self.theme = combo(list(THEMES))
         select_data(self.theme, settings.theme)
         self.theme.setToolTip('Az OLED fekete téma valódi fekete hátteret használ: OLED-kijelzőn kíméli az '
@@ -830,7 +833,12 @@ class SettingsPage(QWidget):
         g.addWidget(field('Fájlnév-sablon', self.template), 0, 1)
         g.addWidget(field('Egyszerre futó letöltések', self.parallel), 1, 0)
         g.addWidget(field('Egy listából egyszerre', self.list_parallel), 1, 1)
-        g.addWidget(field('Téma', self.theme), 2, 0)
+        g.addWidget(self.auto_chk, 2, 0, 1, 2)
+        auto = label('A fenti két számról indul. Ha egy oldal nem bírja, magától visszavesz. '
+                     f'A YouTube-ról legfeljebb {YOUTUBE} megy egyszerre.', 'muted', True)
+        auto.setContentsMargins(28, 0, 0, 8)
+        g.addWidget(auto, 3, 0, 1, 2)
+        g.addWidget(field('Téma', self.theme), 4, 0)
         l1.addLayout(g)
         root.addWidget(c1)
 
@@ -904,6 +912,7 @@ class SettingsPage(QWidget):
         s.output_dir = self.out_dir.text().strip() or s.output_dir
         s.filename_template = self.template.text().strip() or '%(title)s'
         s.max_parallel, s.list_parallel = self.parallel.currentData(), self.list_parallel.currentData()
+        s.auto_parallel = self.auto_chk.isChecked()
         s.theme = self.theme.currentData()
         s.retries = self.retries.value()
         s.concurrent_fragments = self.fragments.value()

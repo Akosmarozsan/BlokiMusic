@@ -46,7 +46,7 @@
 | 🎵 **Zene** | MP3, M4A, FLAC, OPUS, OGG, WAV · 320 / 256 / 192 / 128 kbps |
 | 🏷️ **Metaadat** | Cím, előadó, album, albumelőadó, év, műfaj, sorszám, forrás-URL és beágyazott borító (négyzetesre vágva, igény szerint JPG-ként is). Minden mező automatikusan kitöltődik, de letöltés előtt átírható. |
 | 📃 **Lejátszási listák** | Elemszám kiírása, a dalok egyenként kipipálhatók (keresés, Mind / Egyik sem), saját mappa, `01 - …` sorszámozás, a lista neve lesz az album |
-| ⚡ **Gyors sor** | Egyszerre 1–8 letöltés, egy lejátszási listából pedig alapból 8 elem egymás mellett (mindkettő állítható). A sor külön mutatja, hány elem van kész, és hány töltődik éppen. Ami a listából elsőre nem jött le, azt a végén újra megpróbálja. Egy fájl több kapcsolaton, darabokban töltődik (YouTube, HLS, DASH) |
+| ⚡ **Gyors sor** | Egyszerre 1–8 letöltés, egy lejátszási listából pedig alapból 8 elem egymás mellett (mindkettő állítható). Ha attól gyorsabb, a program magától többet is indít (legfeljebb 16-ot, a YouTube-ról 8-at), és visszavesz, ha egy oldal nem bírja; ez a Beállításokban kikapcsolható. A sor külön mutatja, hány elem van kész, és hány töltődik éppen. Ami a listából elsőre nem jött le, azt a végén újra megpróbálja. Egy fájl több kapcsolaton, darabokban töltődik (YouTube, HLS, DASH) |
 | 💾 **Lassú meghajtóra is gyorsan** | Ha a letöltési mappa pendrive-on, külső merevlemezen vagy hálózaton van, a program a gép gyorsabb meghajtóján dolgozik, és csak a kész fájlt másolja át. Ha közben betelik vagy kihúzod a meghajtót, a kész fájl megmarad a Letöltések mappában. Egyetlen meghajtón is kevesebbszer írja ki a videókat |
 | ⏯️ **Szünet és sorrend** | Minden letöltés szüneteltethető és onnan folytatható, ahol abbamaradt (egyenként vagy mind egyszerre). A várakozók sorrendje húzással, jobb gombbal vagy a nyilakkal állítható |
 | 💾 **A sor megmarad** | Bezárhatod a programot letöltés közben is: a következő indításkor egy kattintással onnan folytatja, ahol abbamaradt. Áramszünet vagy Windows-újraindítás után is megvan a sor; ilyenkor a félkész fájl elölről indul, a lista kész dalai megmaradnak |
@@ -131,7 +131,7 @@ Egy `v*` címke (pl. `v2.0.0`) vagy egy main-ágra érkező push után a GitHub 
 1. lefuttatja a gyors teszteket;
 2. megépíti a `BlokiMusic.exe`-t (PyInstaller, terméknévvel és verzióval a fájl tulajdonságaiban), mellé teszi a denót, és lefuttatja az önellenőrzését (motor: curl_cffi, yt-dlp-ejs, deno);
 3. megépíti a `BlokiMusic-Setup.exe`-t (Inno Setup);
-4. **teszteli a telepítőt**: csendes telepítés, eltávolítási bejegyzés, asztali és Start menü parancsikon a helyes céllal, a deno és licence a programmappában, a telepített program önellenőrzése, eltávolítás, majd ugyanez asztali ikon nélkül;
+4. **teszteli a telepítőt**: csendes telepítés, eltávolítási bejegyzés, asztali és Start menü parancsikon a helyes céllal, a deno és licence a programmappában, a telepített program önellenőrzése, eltávolítás (a félkész letöltések munkamappájával együtt), majd ugyanez asztali ikon nélkül;
 5. **teszteli a frissítést** a program korábbi nevén kiadott 1.2.1-es verziójáról (`packaging/test_upgrade.ps1`): a régi parancsikonok és programmappa eltűnnek, az újak BlokiMusic néven jönnek létre, a beállítások, az előzmények és a letöltött FFmpeg az első indításkor egyszer átkerülnek, eltávolítás után a beállítások megmaradnak;
 6. csak ha minden sikeres, létrehozza a GitHub-kiadást a telepítővel.
 

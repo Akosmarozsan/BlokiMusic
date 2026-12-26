@@ -39,7 +39,7 @@ class MainWindow(QMainWindow):
         self.bridge.task_updated.connect(self._task_updated, Qt.QueuedConnection)
         self.saved = SavedQueue(os.path.join(os.path.dirname(settings_path), 'queue.json') if settings_path else None)
         self.queue = DownloadQueue(self.engine, self.settings.max_parallel, self.bridge,
-                                   self.settings.list_parallel, self.saved.changed)
+                                   self.settings.list_parallel, self.saved.changed, self.settings.auto_parallel)
         self._recorded: set[int] = set()
         self._jobs: list[Job] = []
         self._left: list[Task] = []     # the unfinished downloads of the last time that the bar offers
@@ -335,7 +335,8 @@ class MainWindow(QMainWindow):
 
     def _settings_saved(self) -> None:
         self.settings.save(self.settings_path)
-        self.queue.set_max_parallel(self.settings.max_parallel, self.settings.list_parallel)
+        self.queue.set_max_parallel(self.settings.max_parallel, self.settings.list_parallel,
+                                    self.settings.auto_parallel)
         self.download_page.dest_lbl.setText(self.settings.output_dir)
         if not self.settings.check_updates:
             self.update_bar.hide()
