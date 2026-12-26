@@ -19,7 +19,7 @@ from typing import Callable
 from yt_dlp.utils import DownloadCancelled
 
 from .conversion import converting_enough
-from .engine import Engine, BlokiMusicError, friendly_error
+from .engine import COPYING, Engine, BlokiMusicError, friendly_error
 from .job import DownloadPaused, Job
 from .models import DownloadRequest, Progress, Status
 from .pace import CONNECTIONS, YOUTUBE, Pace
@@ -56,6 +56,7 @@ class Task:
     retry: int = 0                  # automatic retries so far (US-43)
     again: int = 0                  # so many times it went back to the waiting ones (US-64)
     not_before: float = field(default=0.0, repr=False)          # time.monotonic()
+    copying: bool = False           # it is ready, and on its way to the slow drive (US-63)
     created: float = field(default_factory=time.time)
     cancel_event: threading.Event = field(default_factory=threading.Event, repr=False)
     job: Job = field(default_factory=Job, repr=False)
@@ -68,6 +69,11 @@ class Task:
     @property
     def running(self) -> bool:
         return self.status in (Status.DOWNLOADING, Status.PROCESSING)
+
+    @property
+    def held_back(self) -> bool:
+        """The site was too busy for it: it waits for its next chance (US-64)."""
+        return self.status is Status.QUEUED and self.again > 0 and self.not_before > time.monotonic()
 
     @property
     def pausing(self) -> bool:
@@ -372,11 +378,12 @@ class DownloadQueue:
         if task.cancel_event.is_set() or p.status in (Status.DONE, Status.CANCELLED, Status.PAUSED):
             return                              # _run sets the end of a task
         now = time.monotonic()
-        same = (task.status, task.retry, task.playlist_done, task.playlist_active) == (
-            p.status, p.retry, p.playlist_done, p.playlist_active)
+        copying = p.message == COPYING
+        same = (task.status, task.retry, task.playlist_done, task.playlist_active, task.copying) == (
+            p.status, p.retry, p.playlist_done, p.playlist_active, copying)
         task.status = p.status
         task.percent, task.speed, task.eta = p.percent, p.speed, p.eta
-        task.retry = p.retry
+        task.retry, task.copying = p.retry, copying
         if p.playlist_index:
             task.playlist_index, task.playlist_count = p.playlist_index, p.playlist_count
         task.playlist_done, task.playlist_active = p.playlist_done, p.playlist_active
@@ -416,7 +423,7 @@ class DownloadQueue:
                 status = (Status.CANCELLED if task.cancel_event.is_set() else
                           Status.PAUSED if task.job.pause.is_set() else Status.QUEUED)
             task.speed = task.eta = None
-            task.playlist_active = 0
+            task.playlist_active, task.copying = 0, False
             if percent is not None:
                 task.percent = percent
         if status is Status.CANCELLED:

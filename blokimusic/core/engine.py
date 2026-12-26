@@ -19,7 +19,7 @@ from .files import move_into_place
 from .fragments import SIZE, PiecesPP, arrived, pieces_per_item
 from .info import parse_info
 from .job import DownloadPaused, Job, release
-from . import movpp  # noqa: F401  (registers the MOV step with yt-dlp before any download)
+from . import finalpp, movpp  # noqa: F401  (registers our steps with yt-dlp before any download)
 from .models import DownloadRequest, DownloadResult, MediaInfo, Mode, Progress, Status
 from .options import build_ydl_opts
 from .playlist import Item, ListProgress, is_playlist, playlist_fields, playlist_items, run_items

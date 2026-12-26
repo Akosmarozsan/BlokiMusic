@@ -84,6 +84,7 @@ class Settings:
     filename_template: str = '%(title)s'
     max_parallel: int = 3
     list_parallel: int = 8              # items of one playlist at once (US-55)
+    auto_parallel: bool = True          # more of both while that is faster (US-64)
     theme: str = 'dark'
     video_format: str = 'mp4'
     max_height: int | None = None

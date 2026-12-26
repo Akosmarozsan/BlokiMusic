@@ -262,7 +262,7 @@ def test_a_row_waiting_to_come_again_can_be_paused_cancelled_and_retried(quickly
     end = time.time() + 5
     while second.status is not Status.QUEUED and time.time() < end:
         time.sleep(0.01)
-    assert second.status is Status.QUEUED and second.again == 1 and not second.error
+    assert second.status is Status.QUEUED and second.again == 1 and not second.error and second.held_back
     assert q.pause(second.id) and second.status is Status.PAUSED
     assert q.resume(second.id) and second.status is Status.QUEUED
     q.cancel(second.id)
@@ -271,6 +271,7 @@ def test_a_row_waiting_to_come_again_can_be_paused_cancelled_and_retried(quickly
     assert q.wait(5)
     site.most = 9
     assert q.retry(second.id) and q.wait(5) and second.status is Status.DONE     # at once
+    assert not second.held_back
 
 
 def test_taken_for_a_robot_the_row_does_not_ask_again(quickly):

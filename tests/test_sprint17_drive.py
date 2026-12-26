@@ -253,6 +253,14 @@ def test_a_cancel_while_copying_leaves_nothing(site, drives, small_steps):
     assert not drives.left() and not _names(drives.slow / 'Zene')
 
 
+def test_the_row_knows_that_it_is_being_copied(site, drives, slow_copy):
+    seen = []
+    q = DownloadQueue(Engine(), on_update=lambda t: seen.append((t.status, t.copying)))
+    task = q.add(_req(site, drives))
+    assert q.wait(20) and task.status is Status.DONE and not task.copying
+    assert (Status.PROCESSING, True) in seen and (Status.DOWNLOADING, True) not in seen
+
+
 def test_a_paused_download_can_be_cancelled_from_the_queue(site, drives, slow_copy):
     q = DownloadQueue(Engine())
     q._on_update = lambda t: 0 < t.percent < 100 and t.status is Status.PROCESSING and q.pause(t.id)
