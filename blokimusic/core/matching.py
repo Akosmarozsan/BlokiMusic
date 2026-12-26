@@ -40,6 +40,10 @@ _OTHER = frozenset('''live elo eloben elobol koncert koncertfelvetel concert rem
     akusztikus unplugged session sessions instrumental instrumentalis karaoke cover feldolgozas tribute parody parodia
     nightcore slowed sped speed reverb 8d lofi boosted demo extended orchestral szimfonikus acapella cappella medley
     reprise loop hour hours teaser preview reaction tutorial lesson'''.split())
+_CONCERT = frozenset('live elo eloben elobol koncert koncertfelvetel concert unplugged'.split())
+# with the accents: 'élő' in an album's name, but not ELO, the band
+_CONCERT_ALBUM = re.compile(r'\b(?:live|élő(?:ben|ből)?|koncert\w*|concerts?|unplugged)\b')
+_IN_BRACKETS = re.compile(r'[(\[][^)\]]*[)\]]')
 # these may differ, the length tells whether it matters
 _SAME = frozenset('''remaster remastered remasterizado digital digitally mono stereo version verzio single album radio edit
     original deluxe bonus track explicit clean official audio video lyric lyrics from the'''.split())
@@ -52,7 +56,8 @@ _NUMBER = {'i': '1', 'ii': '2', 'iii': '3', 'iv': '4', 'v': '5'}
 _PART = re.compile(r'\b(?:pt|part|vol|volume|no|resz)\b\W*(\d+|i{1,3}|iv|v)\b')
 _APOSTROPHES = re.compile(r"['’`´]")
 
-CLOSE = 2.5             # s: closer than this the length alone nearly proves it
+CLOSE = 3.0             # s: another release of the same recording may be this much off
+SAME_FILE = 1.0         # s: the very same release; Spotify tells thousandths, YouTube whole seconds
 ALIKE = 0.85            # of the title's letters, for 'Choosin'' and 'Choosing'
 
 
@@ -87,14 +92,15 @@ def _alike(a: list[str], b: list[str]) -> float:
     return 1.0 if one == other else SequenceMatcher(None, one, other, autojunk=False).ratio()
 
 
-def _title_score(song: Song, title: str) -> tuple[float, int] | None:
-    """(how much alike, how many words about the version are only in one of them); None: another song."""
+def _title_score(song: Song, title: str, concert: bool = False) -> tuple[float, int] | None:
+    """(how much alike, how many words about the version are only in one of them); None: another song.
+    `concert`: the album has told already that it is one, so only one of the titles may say it."""
     base, rest = _title_parts(song.title)
     base2, rest2 = _title_parts(title)
     if not base and not base2:                   # a title of signs only: '???'
         return (1.0, 0) if song.title.strip() == title.strip() else None
     all1, all2 = Counter(base + rest), Counter(base2 + rest2)
-    if any(all1[w] != all2[w] for w in _OTHER):
+    if any(all1[w] != all2[w] and not (concert and w in _CONCERT) for w in _OTHER):
         return None
     if (alike := _alike(base, base2)) < ALIKE:
         if (alike := _alike(base + rest, base2 + rest2)) < ALIKE:      # 'Song (Part Two)' and 'Song Part Two'
@@ -119,9 +125,26 @@ def _artist_score(song: Song, artists: Iterable[str]) -> float:
     return 0.0
 
 
+def _concert(album: str, title: str) -> bool:
+    """Is it the album that tells? 'Live Forever' on the album 'Live Forever' is no concert."""
+    return bool(set(_CONCERT_ALBUM.findall(album.lower())) - set(_CONCERT_ALBUM.findall(title.lower())))
+
+
+def _same_release(song: Song, c: Candidate) -> bool:
+    """The same album, whatever stands in brackets after its name ('(Live)', '(Deluxe)'), and the same length."""
+    names = [_words(_plain(_IN_BRACKETS.sub('', album))) for album in (song.album, c.album)]
+    notes = set(_words(_plain(c.album))) - set(_words(_plain(song.album)))
+    return bool(c.official and song.duration and c.duration and abs(song.duration - c.duration) <= SAME_FILE
+                and names[0] and names[0] == names[1] and not notes & _OTHER)
+
+
 def score(song: Song, c: Candidate) -> float | None:
     """None: not the same recording."""
-    if not (titles := _title_score(song, c.title)):
+    same_release = _same_release(song, c)
+    concert = same_release and _concert(song.album, '')
+    if not (titles := _title_score(song, c.title, concert)):
+        return None
+    if song.album and c.album and not concert and _concert(song.album, song.title) != _concert(c.album, c.title):
         return None
     alike, different = titles
     artist = _artist_score(song, c.artists)
@@ -130,14 +153,12 @@ def score(song: Song, c: Candidate) -> float | None:
     if song.duration:
         if not c.duration:
             return None
-        off, most = abs(song.duration - c.duration), max(5.0, 0.03 * song.duration)
-        if different or alike < 1.0 or not artist:
-            most = CLOSE
-        if off > most:
+        off = abs(song.duration - c.duration)
+        if off > CLOSE:
             return None
-        points = 1.0 - 0.5 * off / most
-    # a name written in other letters ('Кино', 'Kino') is let through when all the rest fits
-    if not artist and not (c.official and same_album and alike == 1.0 and song.duration):
+        points = 1.0 - 0.5 * off / CLOSE
+    # another name ('Кино' and 'Kino', a band and its members) is let through when all the rest fits
+    if not artist and not (c.official and (same_album or same_release) and alike == 1.0 and song.duration):
         return None
     points += 2.0 * alike + 1.5 * artist - 0.15 * different
     points += 0.5 * c.official + 0.3 * same_album

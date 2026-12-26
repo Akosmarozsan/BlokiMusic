@@ -91,14 +91,76 @@ def test_a_name_in_other_letters_needs_everything_else_to_fit():
     assert best(wanted, [found('Группа крови', ('Kino',), 286.5, album='Группа крови', official=False)]) is None
 
 
-@pytest.mark.parametrize('length, ok', [(213, True), (219, True), (208, True), (232, False), (180, False), (None, False)])
+@pytest.mark.parametrize('length, ok', [(213, True), (216, True), (211, True), (218, False), (209, False), (232, False), (180, False), (None, False)])
 def test_the_length_has_to_fit(length, ok):
     assert (best(song(), [found('Never Gonna Give You Up', duration=length)]) is not None) is ok
 
 
-def test_an_unknown_part_in_the_title_needs_an_even_closer_length():
-    assert score(song(), found('Never Gonna Give You Up (2022 Mixtape)', duration=214))
-    assert score(song(), found('Never Gonna Give You Up (2022 Mixtape)', duration=218)) is None
+def test_a_long_song_may_not_be_longer_off():
+    assert score(song(duration=1200.0), found('Never Gonna Give You Up', duration=1202))
+    assert score(song(duration=1200.0), found('Never Gonna Give You Up', duration=1210)) is None
+
+
+# Real ones, from the trials on 2026-12-26: Spotify's title, artist, length and album, then YouTube Music's.
+REAL = [
+    # the same release, YouTube Music leaves out that it is a concert
+    (('Szeress, Ahogy Rég - Live', 'Bon-Bon', 205.586, 'Dupla Élvezet (Live)'), ('Szeress, ahogy rég', 'Bonbon', 206, 'Dupla Élvezet'), True),
+    (('Viva Espana - Live', 'Bon-Bon', 233.186, 'Dupla Élvezet (Live)'), ('Viva Espana (feat. Irigy Hónaljmirigy)', 'Bonbon', 234, 'Dupla Élvezet'), True),
+    (('Viva Espana - Live', 'Bon-Bon', 233.186, 'Dupla Élvezet (Live)'), ('Viva Espana', 'Bon-Bon', 217, 'Id¿utazás 1995-2000'), False),
+    # the two members under their own names, and the album's joke in one place only
+    (('Azt Csinálok Amit Én Akarok', 'Pa-Dö-Dö', 201.386, 'Fele Más (Az Igazi Besztof)'),
+     ('Azt Csinálok Amit Én Akarok', 'Lang Györgyi & Falusi Mariann', 202, 'Fele Más (Döluksz Vörzsön) (Az Igazi Besztof)'), True),
+    (('Azt Csinálok Amit Én Akarok', 'Pa-Dö-Dö', 201.386, 'Fele Más (Az Igazi Besztof)'),
+     ('Azt Csinálok, Amit Én Akarok (Edit)', 'PA-DÖ-DŐ', 186, 'Hét'), False),
+    # the album's name alone tells that it is a concert
+    (('Hova visz a hajo (album version)', 'TNT', 232.106, 'Best of'), ('Hova visz a hajó', 'TNT', 233, 'Koncert a Kisstadionban'), False),
+    # sung again or cut otherwise: only the length tells
+    (('Nika se perimeno', 'Gjon Delhusa', 217.426, 'Sláger Slágerek 4.'), ('Nika se perimeno', 'Gjon Delhusa', 222, 'Disco Party 2.'), False),
+    (('Afrika', 'KFT', 415.24, 'Bál az Interneten'), ('Afrika', 'KFT', 316, 'Bábu vagy'), False),
+    # another release of the same recording
+    (('Balatoni láz', '4F-Club', 254.373, 'Retro Party 1.'), ('Balatoni Láz', '4F-Club', 257, 'Fórefkláb'), True),
+    (('A 67-es út', 'Republic', 292.52, 'Aranyalbum 1990-2000'), ('A 67-Es Út', 'Republic', 292, 'Disco'), True),
+    (('220 felett', 'Neoton', 243.84, 'Szep nyari nap'), ('220 felett', 'Neoton Família, Kerényi Miklós Máté & Szabó David', 244, 'Szép nyári nap'), True),
+]
+
+
+@pytest.mark.parametrize('spotify, youtube, ok', REAL)
+def test_what_real_links_showed(spotify, youtube, ok):
+    title, artist, length, album = spotify
+    title2, artist2, length2, album2 = youtube
+    assert (score(Song(title, (artist,), length, album), found(title2, (artist2,), length2, album=album2)) is not None) is ok
+
+
+@pytest.mark.parametrize('title, album, title2, album2, length, ok', [
+    ('Dal - Live', 'Lemez (Live)', 'Dal', 'Lemez', 214, True),
+    ('Dal - Live', 'Lemez (Live)', 'Dal', 'Lemez', 215.5, False),               # the studio's own recording is about as long
+    ('Dal - Live', 'Lemez (Deluxe)', 'Dal', 'Lemez (Deluxe)', 214, False),      # an album with both kinds
+    ('Dal - Live', 'Lemez (Live)', 'Dal', 'Más lemez', 214, False),
+    ('Dal', 'Lemez', 'Dal (Live)', 'Lemez (Live)', 214, False),
+    ('Dal', 'Lemez', 'Dal', 'Lemez (Live)', 214, False),
+    ('Dal', 'Lemez (Live)', 'Dal', 'Lemez', 214, True),
+    ('Dal', 'Lemez (Live)', 'Dal (Live)', 'Lemez', 214, True),
+    ('Dal', 'Lemez (Live)', 'Dal (Remix)', 'Lemez (Live)', 214, False),
+    ('Dal', 'Lemez (Live)', 'Dal', 'Lemez', 215.5, False),
+    ('Dal', 'Lemez', 'Dal', 'Más lemez: élőben', 214, False),
+    ('Dal', 'Lemez (MTV Unplugged)', 'Dal', 'Válogatás', 214, False),
+    ('Dal', 'Válogatás', 'Dal', 'The Very Best of ELO', 214, True),             # not 'élő'
+    ('Live While You Can', 'Live While You Can', 'Live While You Can', 'Más lemez', 214, True),
+    ('Dal', 'Lemez', 'Dal', '', 214, True)])
+def test_a_concert_is_another_recording(title, album, title2, album2, length, ok):
+    assert (score(song(title, album=album), found(title2, duration=length, album=album2)) is not None) is ok
+
+
+def test_the_recording_that_says_it_is_live_is_preferred():
+    wanted = song('Dal - Live', album='Lemez (Live)')
+    assert best(wanted, [found('Dal', album='Lemez', id='a'), found('Dal (Live)', album='Lemez (Live)', id='b')]).id == 'b'
+
+
+def test_another_artist_needs_the_same_album():
+    wanted = song('Dal', ('Valaki',), album='A legjobbak')
+    assert score(wanted, found('Dal', ('Más',), album='A legjobbak (Tribute)')) is None
+    assert score(wanted, found('Dal', ('Más',), album='A legjobbak (Deluxe)', duration=216)) is None
+    assert score(wanted, found('Dal', ('Más',), album='A legjobbak (Deluxe)', official=False)) is None
 
 
 def test_the_best_one_wins_not_the_first():
