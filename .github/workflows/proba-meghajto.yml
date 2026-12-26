@@ -12,6 +12,7 @@ jobs:
     timeout-minutes: 20
     env:
       PYTHONUTF8: '1'
+      PYTHONPATH: ${{ github.workspace }}
       QT_QPA_PLATFORM: offscreen
     steps:
       - uses: actions/checkout@v4
