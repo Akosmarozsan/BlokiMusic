@@ -39,10 +39,10 @@ def self_test() -> int:
             f'mutagen {mutagen.version_string} | Pillow {PIL.__version__} | icon+window {"OK" if ok else "HIBA"} | '
             f'settings {config_dir()} | output {settings.output_dir} | theme {settings.theme} | '
             f'history {len(history.items)} | '
-            f'engine impersonate {feats["impersonate"]} ejs {"OK" if feats["ejs"] else "HIBA"} '
-            f'{"OK" if engine_ok else "HIBA"} | js deno {feats["deno"] or "nincs"} | '
             # US-63: 0 SSD, 1 hard disk, 2 USB stick or network, None: it does not say
-            f'drive {drive_kind(tmp)} work {work_root()}')
+            f'drive {drive_kind(tmp)} work {work_root()} | '
+            f'engine impersonate {feats["impersonate"]} ejs {"OK" if feats["ejs"] else "HIBA"} '
+            f'{"OK" if engine_ok else "HIBA"} | js deno {feats["deno"] or "nincs"}')
     # a windowed .exe has no console (sys.stdout is None), so CI can ask for a file instead
     out = os.environ.get('BLOKIMUSIC_SELFTEST_OUT')
     if out:
