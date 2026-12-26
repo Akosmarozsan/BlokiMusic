@@ -339,6 +339,10 @@ class DownloadQueue:
                 pace.tick(more)
             self._pump()
 
+    def _arrived(self, count: int) -> None:
+        if pace := self._pace:                   # the settings may bring another one while it is downloading
+            pace.arrived(count)
+
     def _trouble(self, task: Task, position: int, robot: bool) -> None:
         with self._lock:
             if self._pace:
@@ -397,10 +401,9 @@ class DownloadQueue:
 
     def _run(self, task: Task) -> None:
         self._tell(task)
-        pace = self._pace
-        task.job.arrived = pace.arrived if pace else lambda count: None
+        task.job.arrived = self._arrived
         task.job.trouble = lambda position, robot: self._trouble(task, position, robot)
-        task.job.pieces = max(1, CONNECTIONS // self.max_parallel) if pace else None
+        task.job.pieces = max(1, CONNECTIONS // self.max_parallel) if self._pace else None
         status, percent = Status.ERROR, None
         try:
             res = self.engine.download(task.request, lambda p: self._progress(task, p), task.cancel_event,

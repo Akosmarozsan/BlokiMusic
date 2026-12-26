@@ -290,7 +290,9 @@ def test_the_setting_can_be_changed_while_downloading(quickly):
     time.sleep(0.5)
     assert site.peak == 2
     q.set_max_parallel(2, 2, auto=True)
-    time.sleep(2.5)
+    time.sleep(0.1)
+    assert q._pace._bytes                                # also from those that were running already
+    time.sleep(2.4)
     assert site.peak > 4
     q.set_max_parallel(1, 1, auto=False)
     time.sleep(0.8)
