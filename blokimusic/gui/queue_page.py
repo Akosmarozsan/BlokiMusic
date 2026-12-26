@@ -9,6 +9,7 @@ from PySide6.QtWidgets import (QAbstractButton, QAbstractItemView, QFrame, QHBox
 from ..core.models import DownloadRequest, Mode, Status
 from ..core.presets import AUDIO_FORMATS
 from ..core.queue import Task
+from .error_dialog import ErrorDialog
 from .widgets import Elided, label, open_folder, restyle
 
 ROW_HEIGHT = 64
@@ -194,7 +195,12 @@ class Row:
         self.pause.setFixedWidth(102)
         self.main.setFixedWidth(82)
         al.addStretch(1)
+        self.detail = QPushButton('Részletek')     # on a failed row, where the others have Szünet
+        self.detail.setObjectName('small')
+        self.detail.setFixedWidth(102)
+        self.detail.setToolTip('Az eredeti hibaüzenet és a napló')
         al.addWidget(self.pause)
+        al.addWidget(self.detail)
         al.addWidget(self.main)
         table.setCellWidget(row, ACTIONS, actions)
 
@@ -227,6 +233,7 @@ class Row:
 
         stopped = task.pausing or task.status is Status.PAUSED
         self.pause.setVisible(not task.finished)
+        self.detail.setVisible(failed and bool(task.detail))
         self.pause.setText('Folytatás' if stopped else 'Szünet')
         self.pause.setToolTip('Onnan folytatja, ahol abbahagyta' if stopped
                               else 'A letöltés megáll, a félkész fájl megmarad')
@@ -314,6 +321,7 @@ class QueuePage(QWidget):
             tid = task.id
             w.main.clicked.connect(lambda _=False: self._action(tid))
             w.pause.clicked.connect(lambda _=False: self._pause_or_resume(tid))
+            w.detail.clicked.connect(lambda _=False: self._show_details(tid))
             w.handle.dragged.connect(lambda pos: self._drag(tid, pos))
             w.handle.dropped.connect(lambda: self._drop(tid))
             w.handle.stepped.connect(lambda step: self._step(tid, step))
@@ -356,6 +364,11 @@ class QueuePage(QWidget):
             self.retry_requested.emit(tid)
         else:
             self.cancel_requested.emit(tid)
+
+    def _show_details(self, tid: int) -> None:
+        task = self.tasks.get(tid)
+        if task:
+            ErrorDialog(task.error, task.detail, task.title, self).exec()
 
     # ---- pause
     def _pause_or_resume(self, tid: int) -> None:

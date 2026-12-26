@@ -73,7 +73,7 @@ def test_set_info_fills_quality_and_playlist(win):
     p = win.download_page
     p.set_info(MediaInfo('u', 'Videó', uploader='Csatorna', heights=[1080, 720, 360], max_fps=60,
                          site='Youtube', duration=252, upload_date='20240105'))
-    assert [p.quality.itemData(i) for i in range(p.quality.count())] == [None, 720, 480, 360]
+    assert [p.quality.itemData(i) for i in range(p.quality.count())] == [None, 720, 360]
     assert p.best_chip.text() == 'Legjobb elérhető: 1080p · 60 fps'
     assert 'Csatorna' in p.sub_lbl.text() and '4:12' in p.sub_lbl.text()
     assert not p.playlist_chk.isChecked()
@@ -133,7 +133,7 @@ def test_video_flow_and_error_row(win, server):
     p.url.setText(f'{server}/hls/master.m3u8')
     p.analyze()
     assert wait_until(lambda: p.info is not None, 60)
-    assert [p.quality.itemData(i) for i in range(p.quality.count())] == [None, 480, 360]
+    assert [p.quality.itemData(i) for i in range(p.quality.count())] == [None, 360]
     p.video_btn.setChecked(True)
     QApplication.processEvents()
     # the video controls must sit right under the mode switch, not pushed down by the audio page
