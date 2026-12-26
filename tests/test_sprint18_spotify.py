@@ -13,6 +13,7 @@ from blokimusic.core import spotify
 from blokimusic.core.engine import BlokiMusicError, Engine
 from blokimusic.core.info import suggested_tags, tags_from_info
 from blokimusic.core.job import DownloadPaused, Job
+from blokimusic.core.links import ClipboardOffer
 from blokimusic.core.matching import Candidate, Song
 from blokimusic.core.models import DownloadRequest, Mode, Status
 from blokimusic.core.songsearch import find
@@ -77,6 +78,14 @@ def test_other_sites_stay_with_ytdlp(url):
     ydl = open_ydl({'quiet': True}, Known())
     first = next((ie for ie in ydl._ies.values() if ie.suitable(url)), None)
     assert not is_spotify(url) and not (first and first.ie_key().startswith(('Spotify', 'SongSearch')))
+
+
+@pytest.mark.parametrize('url, offered', [
+    (f'https://open.spotify.com/track/{ID}?si=01', True), (f'https://open.spotify.com/album/{ID}', True),
+    ('https://spotify.link/AbCdEf123', True), (f'https://open.spotify.com/episode/{ID}', False),
+    ('https://open.spotify.com/collection/tracks', False), ('https://www.disneyplus.com/video/abc', False)])
+def test_only_what_can_be_downloaded_is_offered_from_the_clipboard(url, offered):
+    assert bool(ClipboardOffer().check(f'hallgasd meg: {url}')) == offered
 
 
 # ---------------------------------------------------------------- the texts of the pages

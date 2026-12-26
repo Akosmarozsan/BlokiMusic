@@ -223,6 +223,9 @@ class SpotifyShortIE(_SpotifyBase):
         raise ExtractorError(OTHER_KIND, expected=True)
 
 
+LINKS = (SpotifyIE, SpotifyListIE, SpotifyShortIE)
+
+
 class SpotifyOtherIE(_SpotifyBase):
     """Podcasts, somebody's own collection... yt-dlp would only say that Spotify is protected."""
     IE_NAME = 'Spotify:other'
@@ -246,7 +249,7 @@ class OwnFolderPP(PostProcessor):
 def open_ydl(opts: dict[str, Any], known: Known) -> yt_dlp.YoutubeDL:
     """A yt-dlp that knows Spotify too. Our extractors are asked first: yt-dlp has one that refuses the site."""
     ydl = yt_dlp.YoutubeDL(opts, auto_init=False)
-    for ie in (SpotifyIE, SpotifyListIE, SpotifyShortIE, SpotifyOtherIE):
+    for ie in (*LINKS, SpotifyOtherIE):
         ydl.add_info_extractor(ie(known))
     ydl.add_info_extractor(SongSearchIE())
     ydl.add_default_info_extractors()
