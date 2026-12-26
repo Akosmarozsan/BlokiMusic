@@ -62,7 +62,7 @@ def _get(server, folder, fmt='mp4', info=None, **kw):
 
 
 def _boxes(path):
-    out = subprocess.run([FF.replace('ffmpeg', 'ffprobe'), '-v', 'trace', path], capture_output=True, text=True,
+    out = subprocess.run(['ffprobe', '-v', 'trace', path], capture_output=True, text=True,
                          errors='replace').stderr
     return [line.split("type:'")[1][:4] for line in out.splitlines() if "type:'" in line and "parent:'root'" in line]
 

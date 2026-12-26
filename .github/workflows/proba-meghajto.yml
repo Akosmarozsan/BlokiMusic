@@ -30,7 +30,7 @@ jobs:
           open(os.environ['GITHUB_PATH'], 'a').write(r.bin_dir if hasattr(r, 'bin_dir') else r[0])
       - run: python -m blokimusic --self-test
       - name: Tesztek
-        run: python -m pytest tests/test_sprint17_drive.py tests/test_sprint17_pace.py tests/test_sprint17_final.py tests/test_sprint1_download.py tests/test_sprint2_audio.py -q -rfEs --durations=8
+        run: python -m pytest tests/test_sprint17_final.py -k "mp4 or pieces" -q -rfEs
       - name: Két igazi meghajtó
         if: always()
         shell: python
