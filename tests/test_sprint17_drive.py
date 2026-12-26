@@ -179,6 +179,8 @@ def test_the_size_that_is_expected():
     song = DownloadRequest('x', 'd', mode=Mode.AUDIO)
     assert [expected_size(info, r) for r in (video, small, song)] == [9 * GB, GB, 5_000_000]
     assert [expected_size(None, r) for r in (video, song)] == [4 * GB, GB // 2]
+    short = {'formats': [{'height': 1920, 'width': 1080, 'vcodec': 'avc1', 'filesize': GB}]}     # upright: also 1080p
+    assert expected_size(short, small) == GB
 
 
 # ---------------------------------------------------------------- the download

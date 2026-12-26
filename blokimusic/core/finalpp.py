@@ -122,4 +122,11 @@ class BlokiFinalPP(FFmpegMetadataPP):
                           f'-metadata:s:t:{attached}', f'filename=cover{".png" if mime.endswith("png") else ".jpg"}']
 
 
+def fits() -> bool:
+    """Has this yt-dlp all that BlokiFinal builds on? A newer engine is asked before it is used (core/trial.py)."""
+    return all(callable(getattr(FFmpegMetadataPP, name, None)) for name in (
+        '_configuration_args', 'run_ffmpeg_multiple_files', 'get_metadata_object', '_delete_downloaded_files',
+        '_ffmpeg_filename_argument', '_restrict_to'))
+
+
 postprocessors.value.setdefault(FINAL_PP_KEY + 'PP', BlokiFinalPP)

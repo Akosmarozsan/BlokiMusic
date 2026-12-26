@@ -19,8 +19,10 @@ from typing import Callable
 from yt_dlp.utils import DownloadCancelled
 
 from .conversion import converting_enough
-from .engine import COPYING, Engine, BlokiMusicError, friendly_error
+from .engine import COPYING, Engine
+from .errors import BlokiMusicError, explain
 from .job import DownloadPaused, Job
+from .log import log
 from .models import DownloadRequest, Progress, Status
 from .pace import CONNECTIONS, YOUTUBE, Pace
 from .youtube import is_youtube
@@ -46,6 +48,7 @@ class Task:
     speed: float | None = None
     eta: int | None = None
     error: str = ''
+    detail: str = ''                # the raw text behind the error (US-46)
     files: list[str] = field(default_factory=list)
     playlist_index: int | None = None
     playlist_count: int | None = None
@@ -424,13 +427,15 @@ class DownloadQueue:
             status = Status.PAUSED
         except DownloadCancelled:
             status = Status.CANCELLED
-        except BlokiMusicError as e:
-            if self._comes_again(task, e):
+        except Exception as e:  # never let a worker thread die silently
+            if isinstance(e, BlokiMusicError) and self._comes_again(task, e):
+                log.info('Túlterhelt az oldal, kicsit később újra: %s', task.request.url)
                 status, percent, task.retry = Status.QUEUED, 0.0, 0
             else:
-                task.error = str(e)
-        except Exception as e:  # never let a worker thread die silently
-            task.error = friendly_error(e)
+                if not isinstance(e, BlokiMusicError):
+                    log.exception('Váratlan hiba letöltés közben')
+                shown = explain(e)
+                task.error, task.detail = str(shown), shown.detail
         with self._lock:
             if status in (Status.PAUSED, Status.QUEUED):    # cancelled, paused or continued while it was stopping
                 status = (Status.CANCELLED if task.cancel_event.is_set() else

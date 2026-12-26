@@ -146,6 +146,15 @@ def test_long_titles_are_cut_and_the_buttons_stay_whole(start):
     assert win.width() == win.minimumWidth()
 
 
+def test_a_restart_after_an_engine_update_keeps_the_downloads(start):
+    """„Újraindítás most” (US-42) does not ask either: the new program offers to go on."""
+    first = start()
+    _add(first, 'a', 'b')
+    first.settings_page.restart_btn.click()
+    assert first.restart_wanted and not first.isVisible()
+    assert _bar(start()) == '2 letöltés félbemaradt. a, b'
+
+
 def test_a_long_title_is_not_cut_at_an_opening_bracket(app):
     """Found on the owner's PC: 'NCS Top 100 (NoCopyrightSounds) (… és még 1'."""
     bar = ResumeBar()

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import threading
 import time
 
 from PySide6.QtCore import QEvent, QSize, Qt, QThreadPool, QTimer
@@ -14,8 +15,8 @@ from ..core.models import Status
 from ..core.queue import DownloadQueue, Task
 from ..core.saved_queue import SavedQueue
 from ..core.settings import History, Settings
-from ..core import links
-from ..core.system import find_ffmpeg, has_ffprobe, update_ytdlp, ytdlp_version
+from ..core import links, motor
+from ..core.system import find_ffmpeg, has_ffprobe, ytdlp_version
 from ..core.updates import check_due, check_for_update, fetch_latest
 from .pages import DownloadPage, HistoryPage, QueuePage, SettingsPage, describe_format, site_name
 from .icons import ICON_SIZE, app_icon, nav_icon
@@ -23,7 +24,7 @@ from .notices import ResumeBar, UpdateBar
 from .setup_dialog import SetupDialog
 from .theme import palette, qss
 from .tip_dialog import TaskbarTipDialog
-from .workers import Job, QueueBridge
+from .workers import Job, ProgressBridge, QueueBridge
 
 
 class MainWindow(QMainWindow):
@@ -47,6 +48,8 @@ class MainWindow(QMainWindow):
         self.update_fetch = fetch_latest  # tests inject a fake GitHub answer here
         self.setup_checker = None
         self.setup_dialog = None
+        self.restart_wanted = False       # main() starts the program again when the window is closed
+        self._stop_update = threading.Event()
 
         self.tip_dialog = None
         self.setWindowTitle(f'BlokiMusic {__version__}')
@@ -95,8 +98,13 @@ class MainWindow(QMainWindow):
         self.settings_page.saved.connect(self._settings_saved)
         self.settings_page.theme_changed.connect(self.set_theme)
         self.settings_page.update_requested.connect(self._update_engine)
+        self.settings_page.restart_requested.connect(self.restart)
+        self.engine_bridge = ProgressBridge()
+        self.engine_bridge.told.connect(self.settings_page.engine_told, Qt.QueuedConnection)
         self.settings_page.check_requested.connect(lambda: self.run_setup())
         self._refresh_engine_info()
+        if motor.state().problem:
+            self.settings_page.engine_told(motor.state().problem, 'warnText')
         self.apply_theme()
         self.go(0)
         self._saved_timer = QTimer(self, interval=1000)
@@ -228,7 +236,7 @@ class MainWindow(QMainWindow):
             return
         job = Job(self.update_fetch)
         job.signals.done.connect(self._update_fetched)
-        job.signals.failed.connect(lambda _msg: self._update_fetched(None))
+        job.signals.failed.connect(lambda _msg, _detail: self._update_fetched(None))
         self._start(job)
 
     def _update_fetched(self, release) -> None:
@@ -281,7 +289,7 @@ class MainWindow(QMainWindow):
         ff = 'rendben' if self.engine.ffmpeg_dir else 'hiányzik'
         self.engine_info.setText(f'yt-dlp {ytdlp_version()}\nFFmpeg: {ff}')
         self.settings_page.set_engine_text(
-            f'yt-dlp {ytdlp_version()} · FFmpeg ' + ('megtalálva' if self.engine.ffmpeg_dir else 'nem található'))
+            f'{motor.state().label} · FFmpeg ' + ('megtalálva' if self.engine.ffmpeg_dir else 'nem található'))
 
     def _enqueue(self, req, title: str) -> Task:
         info = self.download_page.info
@@ -344,20 +352,30 @@ class MainWindow(QMainWindow):
             self.download_page.clip_bar.hide()
         self.apply_theme()
 
+    # ---- the engine (US-42)
     def _update_engine(self) -> None:
         self.settings_page.update_btn.setEnabled(False)
-        self.settings_page.set_engine_text('Frissítés folyamatban…')
-        job = Job(update_ytdlp)
+        job = Job(lambda: motor.update(self.engine_bridge, self._stop_update))
         job.signals.done.connect(self._engine_updated)
-        job.signals.failed.connect(lambda msg: self._engine_updated((False, msg)))
-        self._jobs.append(job)
-        self.pool.start(job)
+        job.signals.failed.connect(self._engine_failed)
+        self._start(job)
 
-    def _engine_updated(self, result) -> None:
-        ok, msg = result
+    def _engine_updated(self, result: motor.Result) -> None:
         self.settings_page.update_btn.setEnabled(True)
-        self._refresh_engine_info()
-        self.settings_page.note.setText(('Frissítve. Indítsd újra a programot.\n' if ok else 'Nem sikerült: ') + msg)
+        if result.changed:
+            self.settings_page.engine_told(f'Letöltve: yt-dlp {result.version}. A BlokiMusic újraindítása után ezt '
+                                           'használja.', 'okText', restart=True)
+        else:
+            self.settings_page.engine_told(f'Már a legújabb letöltőmotor fut (yt-dlp {result.version}).', 'okText')
+
+    def _engine_failed(self, text: str, _detail: str) -> None:
+        self.settings_page.update_btn.setEnabled(True)
+        self.settings_page.engine_told(f'A motor nem frissült. {text}', 'errorText')
+
+    def restart(self) -> None:
+        """Closes the window like an ordinary exit; main() starts the program again."""
+        self.restart_wanted = True
+        self.restart_wanted = self.close()
 
     def closeEvent(self, event) -> None:
         if self.saved.ours:
@@ -367,13 +385,15 @@ class MainWindow(QMainWindow):
             for t in self.queue.tasks:
                 self._record(t)                 # finished in these last seconds
         elif self.queue_page.active_count():
-            ans = QMessageBox.question(self, 'Kilépés', 'A sorban még van félbehagyott vagy futó letöltés. '
-                                       'Megszakítod őket és kilépsz?')
+            title, what = ('Újraindítás', 'újraindítod a programot') if self.restart_wanted else ('Kilépés', 'kilépsz')
+            ans = QMessageBox.question(self, title, 'A sorban még van félbehagyott vagy futó letöltés. '
+                                       f'Megszakítod őket és {what}?')
             if ans != QMessageBox.Yes:
                 event.ignore()
                 return
             self.queue.cancel_all()
             self.queue.wait(10)
+        self._stop_update.set()
         self.saved.close()
         self.settings.save(self.settings_path)
         event.accept()

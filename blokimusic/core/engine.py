@@ -14,12 +14,16 @@ from yt_dlp.postprocessor.common import PostProcessor
 from yt_dlp.utils import DownloadCancelled, DownloadError
 
 from . import drive
-from .conversion import stoppable
+from .conversion import failed_output, stoppable
+from .errors import (BlokiMusicError, before_processing, cause_of, explain, is_transient, raw_text, too_busy,
+                     whole_text)
 from .files import move_into_place
+from .formats import VideoPreview, preview
 from .fragments import SIZE, PiecesPP, arrived, pieces_per_item
-from .info import parse_info
+from .info import parse_info, picture_size
 from .job import DownloadPaused, Job, release
-from . import finalpp, movpp  # noqa: F401  (registers our steps with yt-dlp before any download)
+from .log import log
+from . import finalpp, videopp  # noqa: F401  (registers our steps with yt-dlp before any download)
 from .models import DownloadRequest, DownloadResult, MediaInfo, Mode, Progress, Status
 from .options import build_ydl_opts
 from .playlist import Item, ListProgress, is_playlist, playlist_fields, playlist_items, run_items
@@ -37,88 +41,15 @@ _MEDIA_EXTS = ('.mp4', '.mkv', '.webm', '.mov', '.avi', '.m4a', '.mp3', '.opus',
 _FORMAT_PART = re.compile(r'\.f[\w-]+\.\w+$')     # 'Cím.f137.mp4': one stream before the merge
 
 
-class BlokiMusicError(Exception):
-    busy = False            # the site was too busy: it may work when fewer downloads are running
-    """Error with a message that can be shown to the user as-is (Hungarian)."""
-
-
-_FRIENDLY = [
-    ('Unsupported URL', 'Ez a link nem támogatott, vagy nem médiát tartalmaz.'),
-    ('is not a valid URL', 'Érvénytelen link.'),
-    ('Video unavailable', 'A videó nem érhető el.'),
-    ('Private video', 'Ez egy privát videó.'),
-    ('not available in your country', 'A tartalom nem érhető el ebben az országban.'),
-    ('Sign in to confirm your age', 'Korhatáros tartalom: a Beállításokban válassz böngészőt a sütikhez.'),
-    ('not a bot', 'A YouTube most túl sok kérést lát erről a gépről. Várj néhány percet, és próbáld újra; '
-                  'segít, ha a Beállításokban kevesebb elem jön egyszerre.'),
-    ('Sign in', 'Bejelentkezés szükséges: a Beállításokban válassz böngészőt a sütikhez.'),
-    ('HTTP Error 404', 'A tartalom nem található (404).'),
-    # no 'update the engine' advice: the installed .exe cannot do that yet (B5, US-42)
-    ('HTTP Error 403', 'A szerver megtagadta a hozzáférést (403), újrapróbálás után is. Próbáld újra kicsit később.'),
-    ('ffmpeg not found', 'Az FFmpeg nem található. Telepítsd: winget install ffmpeg'),
-    ('ffprobe and ffmpeg not found', 'Az FFmpeg nem található. Telepítsd: winget install ffmpeg'),
-    ('Requested format is not available', 'A kért formátum nem érhető el ennél a tartalomnál.'),
-    ('write to closed file', 'A szerver a fájl egy részét újrapróbálás után sem adta oda. Próbáld újra kicsit később.'),
-    ('unable to continue', 'A szerver a fájl egy részét újrapróbálás után sem adta oda. Próbáld újra kicsit később.'),
-    ('timed out', 'A kapcsolat időtúllépés miatt megszakadt.'),
-    ('Conversion failed', 'Az átalakítás nem sikerült.'),
-    ('Unable to download', 'A letöltés nem sikerült (hálózati hiba).'),
-]
-
-
-# US-43 (B4): errors that are often gone a moment later (YouTube's 403 on a stream URL that went stale,
-# a dropped connection). One automatic retry runs the whole download again, with a fresh analysis.
-AUTO_RETRIES = 1
-_TRANSIENT = ('http error 403', 'http error 429', 'http error 500', 'http error 502', 'http error 503',
-              'http error 504', 'timed out', 'connection reset', 'connection aborted', 'remote end closed',
-              'incompleteread', 'unable to download', 'got error',
-              # a piece of the file was refused, even when asked again. yt-dlp closes the file then, and a
-              # piece arriving on another connection may run into that first
-              'not found, unable to continue', 'write to closed file')
-
+AUTO_RETRIES = 1        # US-43: a passing error (core/errors.py) gets the whole download run once more
 LATER_WAIT = 5.0        # s: before the songs a site was too busy for get another chance, at the end of a list
-
-
-def _whole_text(exc: BaseException) -> str:
-    chain, e = [], exc
-    while e is not None and len(chain) < 5:
-        chain.append(str(e).lower())
-        e = e.__cause__ or e.__context__
-    return ' | '.join(chain)
-
-
-def is_transient(exc: BaseException) -> bool:
-    """True for download errors worth one more try (never for a failed conversion)."""
-    text = _whole_text(exc)
-    return 'postprocessing' not in text and any(t in text for t in _TRANSIENT)
-
-
-def _too_busy(text: str) -> bool:
-    """True for an error that may be gone when nothing else is loading any more."""
-    text = text.lower()
-    return is_transient(Exception(text)) and not any(
-        no in text for no in ('http error 404', 'http error 410', 'not a bot'))
 
 
 def _tell_trouble(job: Job, position: int, text: str) -> None:
     """US-64: tells the queue when an error may come from too many downloads at once."""
     robot = 'not a bot' in text.lower()
-    if robot or _too_busy(text):
+    if robot or too_busy(text):
         job.trouble(position, robot)
-
-
-def _before_processing(exc: BaseException) -> bool:
-    """False when the download itself was fine and only the conversion failed: no use downloading again."""
-    return 'postprocessing' not in str(exc.__cause__ or exc).lower()
-
-
-def friendly_error(exc: BaseException) -> str:
-    msg = str(exc)
-    for needle, text in _FRIENDLY:
-        if needle.lower() in msg.lower():
-            return text
-    msg = msg.replace('ERROR: ', '').strip()
-    return msg[:300] or exc.__class__.__name__
 
 
 class _QuietLogger:
@@ -129,15 +60,18 @@ class _QuietLogger:
         self._on_step = on_step
 
     def debug(self, msg: str) -> None:
+        if 'error' in msg.lower():              # 'Got error: ... Retrying (1/10)...'
+            log.info('%s', msg)
         self._on_step()
 
     def info(self, msg: str) -> None:
         pass
 
     def warning(self, msg: str) -> None:
-        pass
+        log.warning('%s', msg)
 
     def error(self, msg: str) -> None:
+        log.error('%s', msg)
         self.errors.append(msg)
 
 
@@ -179,9 +113,31 @@ class _FinalFilePP(PostProcessor):
                                               os.path.join(os.path.abspath(self._req.output_dir), rel))
             files = self._deliver()
         info['filepath'] = files[0]
+        log.info('Elkészült: %s | %s', files[0], _chosen(info))
         # the result lists the media and its subtitle files (the cover JPG stays out, as before)
         self.collected += [p for p in files if not (covers and p == files[-1])]
         return [], info
+
+
+def _found(info: dict[str, Any]) -> str:
+    """One line for the log about an analysis."""
+    what = (f'lista, {len([e for e in info.get("entries") or [] if e])} elem' if is_playlist(info)
+            else f'{len(info.get("formats") or [])} formátum')
+    return f'{info.get("extractor_key") or "?"}, {what}'
+
+
+def _wanted(req: DownloadRequest) -> str:
+    if req.mode is Mode.AUDIO:
+        return f'{req.audio_format}, {req.audio_bitrate} kbps' + (', lista' if req.playlist else '')
+    return (f'{req.video_format}, {req.max_height or "legjobb"}, fps {req.max_fps or "legjobb"}'
+            + (', lista' if req.playlist else ''))
+
+
+def _chosen(info: dict[str, Any]) -> str:
+    """The streams yt-dlp took: number, size, codecs."""
+    return ' + '.join(f'{f.get("format_id")} {f.get("width") or "?"}x{f.get("height") or "?"} '
+                      f'{f.get("fps") or "?"} fps {f.get("vcodec") or "?"}/{f.get("acodec") or "?"}'
+                      for f in info.get('requested_formats') or [info])
 
 
 class _WaitPP(PostProcessor):
@@ -344,6 +300,11 @@ class NotDelivered(DownloadCancelled):
         super().__init__(message)
         self.message, self.files = message, files
 
+    @property
+    def detail(self) -> str:
+        """The raw text behind it, for the log and for „Részletek”."""
+        return raw_text(self.__cause__) if self.__cause__ else ''
+
 
 def stop_if_asked(cancel: threading.Event, job: Job) -> None:
     if cancel.is_set():
@@ -397,7 +358,7 @@ def expected_size(info: dict[str, Any] | None, req: DownloadRequest) -> int:
     """About how big the download will be; before that is known, a generous guess."""
     sizes = [f.get('filesize') or f.get('filesize_approx') or 0 for f in (info or {}).get('formats') or []
              if (f.get('vcodec') in (None, 'none') if req.mode is Mode.AUDIO
-                 else not req.max_height or (f.get('height') or 0) <= req.max_height)]
+                 else not req.max_height or picture_size(f) <= req.max_height)]
     return max(sizes, default=0) or (512 << 20 if req.mode is Mode.AUDIO else 4 << 30)
 
 
@@ -466,6 +427,7 @@ class Engine:
 
     def _analyse(self, url: str, playlist: bool, cookies_browser: str | None,
                  items: list[int] | None = None, quick: bool | None = None) -> dict[str, Any]:
+        log.info('Elemzés: %s', url)
         opts = self._base() | {
             'skip_download': True,
             'noplaylist': not playlist,
@@ -486,14 +448,16 @@ class Engine:
                 break
             except DownloadError as e:
                 if not (quick and lookup_failed(e)):
-                    raise BlokiMusicError(friendly_error(e)) from e
+                    raise explain(e) from e
                 release(e)
                 quick = False
+                log.info('A gyors lekérdezés nem ismeri, most a teljes jön')
         if not info:
             raise BlokiMusicError('Nem sikerült adatot olvasni a linkről.')
         if learn:
             self._quick.learn(quick, info, cookies_browser)
         info = ydl.sanitize_info(info)
+        log.info('Elemezve: %s', _found(info))
         if quick:
             info[QUICK_MARK] = True
         return info
@@ -540,6 +504,17 @@ class Engine:
             pass
         return self._kept_info(req, quick=False)
 
+    def preview(self, req: DownloadRequest) -> VideoPreview | None:
+        """US-47: what the download will give, for an analysed video; None = nothing to tell."""
+        info = self._kept_info(req) if req.mode is Mode.VIDEO else None
+        if not info or is_playlist(info):
+            return None
+        try:
+            return preview(info, req)
+        except Exception:                       # it is only a hint, the download tells what is wrong
+            log.exception('Az előnézet nem sikerült')
+            return None
+
     # ---- download ---------------------------------------------------------------
     def download(self, req: DownloadRequest, on_progress: ProgressCb | None = None,
                  cancel: threading.Event | None = None, on_file: FileCb | None = None,
@@ -558,13 +533,15 @@ class Engine:
         attempt = 0
         quick = (bool(job.info.get(QUICK_MARK)) if job.info else
                  job.quick.get(0, self._quick.wanted(req.url, req.cookies_browser)))
+        log.info('Letöltés: %s (%s)', req.url, _wanted(req))
         while True:
             job.quick[0] = quick
             try:
                 result = self._download_once(req, emit, cancel, on_file or finish_file, attempt, job, quick)
                 break
             except NotDelivered as e:
-                failure: BaseException = BlokiMusicError(e.message)
+                failure: BaseException = BlokiMusicError(e.message, e.detail)
+                log.error('Nem sikerült átmásolni: %s [%s]', e.message, e.detail)
                 release(e)
             except DownloadPaused as e:
                 release(e)
@@ -573,12 +550,14 @@ class Engine:
                 release(e)
                 failure = DownloadCancelled('cancelled')
             except BlokiMusicError as e:
-                stale, transient = job.reused and _before_processing(e), is_transient(e)
-                refused, text = quick and (transient or lookup_failed(e)), _whole_text(e)
-                e.busy = _too_busy(text)
+                stale, transient = job.reused and before_processing(e), is_transient(e)
+                refused, text = quick and (transient or lookup_failed(e)), whole_text(e)
+                e.busy = too_busy(text)
                 release(e)
                 failure = e
+                log.error('Nem sikerült: %s [%s]', e, e.detail)
                 if self._make_room(job) and not cancel.is_set():
+                    log.info('Betelt a gyorsabb meghajtó, újra a letöltési mappában')
                     continue
                 # the quick way is refused now and then however few are running, and an old link always
                 if not (refused or stale or cancel.is_set()):
@@ -591,20 +570,26 @@ class Engine:
                     if job.info:
                         self._quick.learn(False, job.info, req.cookies_browser)
                     job.make_continuable()
+                    log.info('Újra, teljes elemzéssel')
                     if not stale and not refused:
                         attempt += 1
                         emit(Progress(Status.DOWNLOADING, 0.0, message='Újrapróbálás…', retry=attempt))
                     continue
             if isinstance(failure, DownloadPaused):
                 job.make_continuable()
+                log.info('Szünetel: %s', req.url)
                 emit(Progress(Status.PAUSED))
                 raise failure
             job.discard()
             if isinstance(failure, DownloadCancelled):
                 job.remove_files()
+                log.info('Megszakítva: %s', req.url)
                 emit(Progress(Status.CANCELLED, 0.0))
             raise failure
         job.discard()
+        log.info('Kész: %s', ', '.join(result.files))
+        for title, why in result.failed:
+            log.warning('Kimaradt a listából: %s: %s', title, why)
         emit(Progress(Status.DONE, 100.0))
         return result
 
@@ -661,27 +646,29 @@ class Engine:
                 job.percents[0] = p.percent = max(p.percent, before)
             emit(p)
 
+        errors: list[str] = []
         try:
             with _Downloader(self._base(), req, cancel, job, on_file, attempt) as d:
-                info, files = d.run(folder, start, show, quick, 0 if attempt else self._pieces(req, job))
                 errors = d.logger.errors
+                info, files = d.run(folder, start, show, quick, 0 if attempt else self._pieces(req, job))
         except DownloadCancelled:
             raise
         except Exception as e:
             kept = (self._keep_original(folder, req.output_dir, job.half(0))
                     if 'postprocessing' in str(e).lower() else None)
+            shown = cause_of(e, errors, failed_output())
             if kept:
                 # US-45: a failed conversion must not throw away a finished download
-                raise BlokiMusicError('Az átalakítás nem sikerült, de a letöltött eredeti fájl megmaradt a '
-                                      f'mappában: {os.path.basename(kept)}') from e
-            raise BlokiMusicError(friendly_error(e)) from e
+                shown = BlokiMusicError('Az átalakítás nem sikerült, de a letöltött eredeti fájl megmaradt a '
+                                        f'mappában: {os.path.basename(kept)}', shown.detail)
+            raise shown from e
         if files:
             job.finish(0, files)
         if cancel.is_set():
             raise DownloadCancelled('cancelled')
         if not files:
-            detail = Exception(errors[-1] if errors else 'A letöltés nem hozott létre fájlt.')
-            raise BlokiMusicError(friendly_error(detail)) from detail
+            shown = cause_of(None, errors)
+            raise shown from Exception(shown.detail)
         if job.info is None:                     # it was looked up here, not taken from the info card
             self._quick.learn(quick, info, req.cookies_browser)
         return DownloadResult(files, (info or {}).get('title', ''))
@@ -759,10 +746,11 @@ class Engine:
                 else:
                     info, files = d.run(folder, start, lambda p: progress.item(item.order, p), quick,
                                         1 if retried else pieces, item.index)
-                error = d.logger.errors[-1] if d.logger.errors else 'A letöltés nem hozott létre fájlt.'
+                shown = cause_of(None, d.logger.errors, failed_output())
             except NotDelivered as e:
                 files = e.files
                 job.failed[item.index] = (item.title, e.message)
+                log.error('Nem sikerült átmásolni: %s: %s [%s]', item.title, e.message, e.detail)
                 release(e)
                 break
             except DownloadCancelled as e:       # paused or cancelled: run_items stops the others
@@ -770,15 +758,17 @@ class Engine:
                 progress.dropped(item.order)
                 return False
             except Exception as e:
-                files, error = [], str(e)
+                files, shown = [], cause_of(e, d.logger.errors, failed_output())
                 release(e)
             if files:
                 self._quick.learn(quick, info, req.cookies_browser)
                 job.failed.pop(item.index, None)
                 break
             if self._make_room(job, item.index):
+                log.info('Betelt a gyorsabb meghajtó, újra a letöltési mappában: %s', item.title)
                 folder = job.workplace(item.index)
                 continue
+            error = shown.detail
             transient = is_transient(Exception(error))
             if quick and (transient or lookup_failed(Exception(error))):
                 quick = False                    # YouTube's quick way did not work: the complete one
@@ -787,13 +777,14 @@ class Engine:
             if transient and not retried:
                 retried = True
             else:
-                message = friendly_error(Exception(error))
+                message = str(shown)
+                log.error('Nem sikerült: %s: %s [%s]', item.title, message, error)
                 kept = (self._keep_original(folder, req.output_dir, job.half(item.index))
                         if 'postprocessing' in error.lower() else None)
                 if kept:
                     files = [kept]
                     message = 'Az átalakítás nem sikerült, az eredeti fájl megmaradt.'
-                busy = not files and _too_busy(error)
+                busy = not files and too_busy(error)
                 job.failed[item.index] = (item.title, message)
                 break
         if files:
