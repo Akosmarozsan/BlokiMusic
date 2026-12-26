@@ -1,5 +1,6 @@
 """US-23, US-25: polished GUI (icons), one-time taskbar tip, self-test mode."""
 import os
+import re
 import subprocess
 import sys
 
@@ -74,3 +75,4 @@ def test_self_test_mode(tmp_path):
                        capture_output=True, text=True, timeout=60)
     assert p.returncode == 0, p.stderr
     assert 'icon+window OK' in out.read_text(encoding='utf-8')
+    assert re.search(r'\| drive (0|1|2|None) work \S', out.read_text(encoding='utf-8'))      # US-63

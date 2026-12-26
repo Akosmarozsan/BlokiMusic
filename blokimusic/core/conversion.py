@@ -6,6 +6,7 @@ also looks at the cancel event of the download that runs in the same thread.
 """
 from __future__ import annotations
 
+import os
 import subprocess
 import threading
 from collections.abc import Iterator
@@ -17,6 +18,7 @@ from yt_dlp.utils import DownloadCancelled, Popen
 from .job import DownloadPaused
 
 CHECK_EVERY = 0.25      # s
+_running: set[int] = set()       # the FFmpegs at work
 _current = threading.local()
 
 
@@ -31,8 +33,20 @@ def stoppable(cancel: threading.Event, leave: threading.Event | None = None) -> 
         _current.cancel, _current.leave = before
 
 
+def converting_enough() -> bool:
+    """True when there is an FFmpeg at work for every processor: more downloads would only wait for it (US-64)."""
+    return len(_running) >= (os.cpu_count() or 1)
+
+
 class StoppablePopen(Popen):
     def communicate_or_kill(self, input=None, timeout=None):
+        _running.add(id(self))
+        try:
+            return self._wait_for(input, timeout)
+        finally:
+            _running.discard(id(self))
+
+    def _wait_for(self, input, timeout):
         cancel = getattr(_current, 'cancel', None)
         if cancel is None or timeout is not None:
             return super().communicate_or_kill(input=input, timeout=timeout)

@@ -22,6 +22,10 @@ QUICK_PIECE_RETRIES = 0      # a refused piece stays refused (98 retries, none o
 QUICK_MARK = '_blokimusic_quick'         # in an analysis made in the quick way; yt-dlp drops '_' keys
 
 
+def is_youtube(url: str) -> bool:
+    return bool(_YOUTUBE.match(url.strip()))
+
+
 def lookup_failed(exc: BaseException) -> bool:
     """True when YouTube did not tell where the streams are (and not the download itself went wrong)."""
     seen = 0
@@ -51,7 +55,7 @@ class QuickLookup:
     def wanted(self, url: str, cookies_browser: str | None = None) -> bool:
         """Not with cookies: the quick player cannot sign in."""
         with self._lock:
-            return bool(_YOUTUBE.match(url.strip())) and not cookies_browser and self._misses < self.GIVE_UP
+            return is_youtube(url) and not cookies_browser and self._misses < self.GIVE_UP
 
     def learn(self, quick: bool, info: dict[str, Any] | None, cookies_browser: str | None = None) -> None:
         """`info`: what was found in the end, `quick`: in which way."""
