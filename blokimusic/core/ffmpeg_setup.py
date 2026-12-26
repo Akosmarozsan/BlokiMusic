@@ -270,6 +270,11 @@ def install_ffmpeg(on_progress: ProgressCb | None = None, cancel: threading.Even
                    system: str | None = None, machine: str | None = None) -> InstallResult:
     emit = on_progress or (lambda p: None)
     cancel = cancel or threading.Event()
+
+    def stop_if_cancelled():
+        if cancel.is_set():
+            raise SetupError('A telepítést megszakítottad.')
+
     root = root or install_root()
     asset = asset_for(system, machine)
     if not asset:
@@ -290,8 +295,7 @@ def install_ffmpeg(on_progress: ProgressCb | None = None, cancel: threading.Even
         if sha256_file(archive) != expected:
             raise SetupError('A letöltött fájl ellenőrzőösszege nem egyezik – lehet sérült vagy hamisított. '
                              'Nem telepítettük.')
-        if cancel.is_set():
-            raise SetupError('A telepítést megszakítottad.')
+        stop_if_cancelled()
 
         emit(SetupProgress(Step.EXTRACT))
         staging = os.path.join(work, 'bin')
@@ -299,9 +303,11 @@ def install_ffmpeg(on_progress: ProgressCb | None = None, cancel: threading.Even
         if not any(n.startswith('ffmpeg') for n in names) or not any(n.startswith('ffprobe') for n in names):
             raise SetupError('A csomagból hiányzik az ffmpeg vagy az ffprobe.')
         os.remove(archive)
+        stop_if_cancelled()
 
         emit(SetupProgress(Step.TEST))
         version = verify_bin_dir(staging)
+        stop_if_cancelled()
 
         final = os.path.join(root, 'bin')
         old = os.path.join(work, 'old-bin')
