@@ -132,7 +132,7 @@ class SetupDialog(QDialog):
         self.primary.setEnabled(False)
         job = Job(lambda: self.checker(self.output_dir))
         job.signals.done.connect(self.show_checks)
-        job.signals.failed.connect(lambda m: self.show_checks([]))
+        job.signals.failed.connect(lambda _msg, _detail: self.show_checks([]))
         self._jobs.append(job)
         QThreadPool.globalInstance().start(job)
 
@@ -306,6 +306,7 @@ class SetupDialog(QDialog):
         self._installing = False
         self._mark_steps(None, done=True)
         self.size_lbl.setText(f'Telepítve: {res.version}')
+        self.cancel_btn.setEnabled(True)          # „Mégse” may have come when everything was in place already
         self.cancel_btn.setText('Vissza az ellenőrzéshez')
         self.ffmpeg_installed.emit(res.bin_dir)
         self.set_step(2)

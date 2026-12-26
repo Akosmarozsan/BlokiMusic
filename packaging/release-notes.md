@@ -2,7 +2,18 @@
 
 Ha a Windows azt írja, hogy „A Windows megvédte a számítógépet”, kattints a „További információ”, majd a „Futtatás mindenképp” gombra. A program még nem rendelkezik fizetős digitális aláírással.
 
-Újdonságok a 2.3.0 verzióban:
+Újdonságok a 2.4.0 verzióban:
+- **Letöltőmotor frissítése egy gombbal:** ha egy oldal hirtelen nem működik, a Beállítások → Motor frissítése gomb letölti a legújabb yt-dlp-t, a telepített programban is. A program előbb ellenőrzi és kipróbálja az új motort, az „Újraindítás most” gomb után pedig már azt használja. Ha az új motor mégsem indul el, a program a beépítettel működik tovább, és ezt megírja.
+- **Érthető hibaüzenetek:** minden hiba magyar mondattal jelenik meg, és a valódi okot mutatja. Mellette a „Részletek” gomb az eredeti hibaszöveget is megmutatja, onnan ki is másolható.
+- **Napló:** a program a letöltések lépéseit és hibáit egy legfeljebb 1 MB-os fájlba írja, ezt a Beállításokból nyithatod meg. Jelszó és linkben lévő kulcs nem kerül bele, és a program nem küldi el sehova.
+- **Tényleg az a formátum, amit választottál:** az MP4 H.264-es képpel és AAC-hanggal készül, ha a videó a kért méretben megvan így. Ha nincs (YouTube-on ilyen az 1440p és a 4K), a program letöltés előtt szól, és egy pipával kérheted az átkódolást; ez hosszú videónál sokáig tart. Lejátszási listánál nem szól előre.
+- **Max. 30 fps:** a videó a kért méretben marad, és csak a képkockák száma csökken. Eddig 720p helyett 480p lett belőle, ha a 720p csak 60 fps-sel volt meg.
+- **Álló videók (Shorts, TikTok):** az „1080p” most tényleg 1080×1920. Eddig 480×854 lett belőle.
+- **Internet Archive:** a videói videóként jelennek meg, a minőséglista pedig a valóban létező méreteket mutatja.
+- **Javítva, kilépés:** a program bezáráskor ritkán összeomlott, vagy a háttérben futva maradt, ha közben még dolgozott valamin.
+- **Javítva, FFmpeg telepítése:** a „Mégse” a letöltés után, a kicsomagolás és a próba közben is leállítja a telepítést.
+
+A 2.3.0 verzió újdonságai:
 - **Több elem egyszerre egy listából:** egy lejátszási lista alapból 8 elemet tölt egymás mellett (eddig 3-at). A Beállításokban az új „Egy listából egyszerre” mezővel 1 és 8 között átállítható. Ha korábban a 3 helyett más számot választottál, a listáknál is az marad érvényben.
 - **Gyorsabb kezdés YouTube-nál:** egy videó adatai hamarabb megjelennek, mert a program előbb a gyorsabb lekérdezéssel próbálkozik. Magától a teljes lekérdezésre vált, ha az nem ismeri a videót, vagy a YouTube közben visszautasítja a letöltést. A böngésző sütijeivel beállított letöltések a régi úton mennek.
 - **Kevesebb kimaradt elem:** ha egy listából valami azért nem jön le, mert az oldal épp túlterhelt, a program a lista végén egyesével újra megpróbálja.

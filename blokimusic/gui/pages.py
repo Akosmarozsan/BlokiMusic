@@ -11,19 +11,21 @@ from PySide6.QtWidgets import (QAbstractItemView, QButtonGroup, QCheckBox, QComb
                                QTableWidget, QVBoxLayout, QWidget)
 
 from ..core.engine import Engine
+from ..core.formats import video_note
 from ..core.links import ClipboardOffer
 from ..core.models import DownloadRequest, MediaInfo, Mode
-from ..core.presets import AUDIO_BITRATES, AUDIO_FORMATS, VIDEO_FORMATS, qualities_for
+from ..core.presets import AUDIO_BITRATES, AUDIO_FORMATS, VIDEO_FORMATS, nearest_quality, qualities_for
 from ..core.queue import MAX_PARALLEL
 from ..core.settings import SUBTITLE_LANGS, History, Settings, human_size
 from ..core.subtitles import SubtitleLang, default_choice
 from ..core.tagger import prepare_cover
+from .error_dialog import LOG_TIP, ErrorDialog, open_log
 from .flow_layout import FlowLayout
 from .notices import ClipboardBar
 from .queue_page import QueuePage, describe_format  # noqa: F401  (the main window takes both from here)
 from .theme import THEMES
 from .track_picker import TrackPicker
-from .widgets import label, open_folder
+from .widgets import label, open_folder, restyle
 from .workers import Job, analyze
 
 SITE_NAMES = {'Youtube': 'YouTube', 'YoutubeTab': 'YouTube', 'Soundcloud': 'SoundCloud', 'Vimeo': 'Vimeo',
@@ -117,6 +119,7 @@ class DownloadPage(QWidget):
         self.settings, self.engine, self.pool = settings, engine, pool
         self.info: MediaInfo | None = None
         self._analyzed_url = ''
+        self._detail = ''               # the raw text behind the error in the status line
         self._cover: bytes | None = None
         self._jobs: list[Job] = []
 
@@ -152,7 +155,16 @@ class DownloadPage(QWidget):
         self.url.textChanged.connect(self._hide_clip_bar_if_used)
         root.addWidget(self.clip_bar)
         self.status = StatusLabel()
-        root.addWidget(self.status)
+        self.detail_btn = QPushButton('Részletek')
+        self.detail_btn.setObjectName('small')
+        self.detail_btn.setToolTip('Az eredeti hibaüzenet és a napló')
+        self.detail_btn.clicked.connect(self.show_details)
+        self.detail_btn.hide()
+        sr = QHBoxLayout()
+        sr.setSpacing(16)
+        sr.addWidget(self.status, 1)
+        sr.addWidget(self.detail_btn, 0, Qt.AlignTop)
+        root.addLayout(sr)
 
         # --- info card
         self.info_card, ic = card()
@@ -223,6 +235,7 @@ class DownloadPage(QWidget):
         self.track_picker.selection_changed.connect(self._update_dl_btn)
         self.playlist_chk.toggled.connect(self._update_picker)
         self.url.textChanged.connect(self._update_dl_btn)
+        self.url.textChanged.connect(self._update_note)
 
         line = QFrame()
         line.setFrameShape(QFrame.HLine)
@@ -262,12 +275,27 @@ class DownloadPage(QWidget):
         self.vformat = combo([(f.label, k) for k, f in VIDEO_FORMATS.items()])
         select_data(self.vformat, self.settings.video_format)
         self.quality = QComboBox()
+        self._wanted_height = self.settings.max_height      # what the user chose; a smaller video does not change it
         self._fill_qualities([])
+        self.quality.currentIndexChanged.connect(self._quality_chosen)
         self.fps = combo([('Legjobb', None), ('Max. 30 fps', 30)])
         grid.addWidget(field('Formátum', self.vformat), 0, 0)
         grid.addWidget(field('Minőség', self.quality), 0, 1)
         grid.addWidget(field('Képkocka', self.fps), 0, 2)
         lay.addLayout(grid)
+        self.video_note = QFrame()
+        self.video_note.setObjectName('videoNote')
+        nl = QVBoxLayout(self.video_note)
+        nl.setContentsMargins(16, 12, 16, 12)
+        nl.setSpacing(8)
+        self.note_lbl = label('', 'bannerText', True)
+        self.h264_chk = QCheckBox('Átkódolás H.264-re: mindenhol lejátszható lesz, de hosszú videónál sokáig tart')
+        nl.addWidget(self.note_lbl)
+        nl.addWidget(self.h264_chk)
+        self.video_note.hide()
+        lay.addWidget(self.video_note)
+        for c in (self.vformat, self.quality, self.fps):
+            c.currentIndexChanged.connect(self._update_note)
         lay.addWidget(self._subtitle_row())
         chk = QHBoxLayout()
         chk.setSpacing(20)
@@ -396,6 +424,7 @@ class DownloadPage(QWidget):
             pol = QSizePolicy.Preferred if i == idx else QSizePolicy.Ignored
             self.panels.widget(i).setSizePolicy(QSizePolicy.Preferred, pol)
         self.panels.adjustSize()
+        self._update_note()
 
     def _vformat_changed(self, *_):
         vf = VIDEO_FORMATS[self.vformat.currentData()]
@@ -412,6 +441,18 @@ class DownloadPage(QWidget):
     def sub_mode(self) -> str:
         b = self.subs_group.checkedButton()
         return b.property('subMode') if b is not None else 'off'
+
+    def _update_note(self, *_):
+        """US-47: says before the download when the file will not be the plain H.264 the list promises."""
+        note, asks = '', False
+        if self._info_applies() and not self.info.is_playlist and self.mode() is Mode.VIDEO:
+            req = self.build_request()
+            p = self.engine.preview(req)
+            note = video_note(p, req)
+            asks = bool(note) and p.h264 is False and req.video_format == 'mp4'
+        self.note_lbl.setText(note)
+        self.h264_chk.setVisible(asks)
+        self.video_note.setVisible(bool(note))
 
     def _subs_mode_changed(self, *_):
         on = self.sub_mode() != 'off'
@@ -537,11 +578,16 @@ class DownloadPage(QWidget):
         self.bitrate.setEnabled(not AUDIO_FORMATS[self.aformat.currentData()].lossless)
 
     def _fill_qualities(self, heights: list[int]):
-        keep = self.quality.currentData() if self.quality.count() else self.settings.max_height
+        offered = qualities_for(heights)
+        self.quality.blockSignals(True)
         self.quality.clear()
-        for text, h in qualities_for(heights):
+        for text, h in offered:
             self.quality.addItem(text, h)
-        select_data(self.quality, keep)
+        select_data(self.quality, nearest_quality([h for _, h in offered], self._wanted_height))
+        self.quality.blockSignals(False)
+
+    def _quality_chosen(self, *_):
+        self._wanted_height = self.quality.currentData()
 
     def paste(self):
         text = QGuiApplication.clipboard().text().strip()
@@ -558,9 +604,9 @@ class DownloadPage(QWidget):
     def analyze(self):
         url = self.url.text().strip()
         if not url:
-            self.status.setText('Adj meg egy linket.')
+            self._tell('Adj meg egy linket.')
             return
-        self.status.setText('Elemzés…')
+        self._tell('Elemzés…')
         self.analyze_btn.setEnabled(False)
         self._analyzed_url = url
         job = Job(lambda: analyze(self.engine, url, True, self.settings.cookies_browser))
@@ -569,16 +615,26 @@ class DownloadPage(QWidget):
         self._jobs.append(job)
         self.pool.start(job)
 
-    def _analyze_failed(self, msg: str):
+    def _analyze_failed(self, msg: str, detail: str = ''):
         self.analyze_btn.setEnabled(True)
-        self.status.setText(msg)
+        self._tell(msg, detail, failed=True)
         self.info = None
         self.info_card.hide()
         self._update_picker()
 
+    def _tell(self, text: str, detail: str = '', failed: bool = False):
+        """The status line; `detail`: the raw text of an error, behind the „Részletek” button."""
+        restyle(self.status, 'errorText' if failed else 'muted')
+        self.status.setText(text)
+        self._detail = detail
+        self.detail_btn.setVisible(bool(detail))
+
+    def show_details(self):
+        ErrorDialog(self.status.text(), self._detail, self._analyzed_url, self).exec()
+
     def _analyzed(self, result):
         self.analyze_btn.setEnabled(True)
-        self.status.setText('')
+        self._tell('')
         self.set_info(*result)
 
     def set_info(self, info: MediaInfo, thumb: bytes | None = None):
@@ -612,6 +668,8 @@ class DownloadPage(QWidget):
             e.clear()
         self._show_thumb()
         self._show_cover()
+        self.h264_chk.setChecked(False)
+        self._update_note()
         self.info_card.show()
 
     @staticmethod
@@ -675,6 +733,8 @@ class DownloadPage(QWidget):
             cookies_browser=s.cookies_browser or None,
         )
         if mode is Mode.VIDEO:
+            # a tick that is not shown (another size or video was chosen since) converts nothing
+            req.to_h264 = self.h264_chk.isChecked() and not self.h264_chk.isHidden()
             req.embed_subtitles, req.subtitle_file, req.subtitle_langs = self.subtitle_choice()
         if req.playlist and self._picker_active() and not self.track_picker.all_selected():
             req.playlist_items = self.track_picker.selected_indices()
@@ -695,11 +755,20 @@ class DownloadPage(QWidget):
     def start_download(self):
         req = self.build_request()
         if not req.url:
-            self.status.setText('Adj meg egy linket.')
+            self._tell('Adj meg egy linket.')
             return
+        self.remember_choices(req)
+        same = self.info is not None and req.url in (self._analyzed_url, self.info.url)
+        title = self.info.title if same else req.url
+        if req.playlist_items:
+            title = f'{title} ({len(req.playlist_items)} / {self.track_picker.total()} elem)'
+        self.download_requested.emit(req, title)
+        self._tell('Hozzáadva a sorhoz.')
+
+    def remember_choices(self, req: DownloadRequest) -> None:
         s = self.settings
         s.last_mode = req.mode.value
-        s.video_format, s.max_height = req.video_format, req.max_height
+        s.video_format, s.max_height = req.video_format, self._wanted_height
         s.audio_format, s.audio_bitrate = req.audio_format, req.audio_bitrate
         s.output_dir = req.output_dir
         if req.mode is Mode.VIDEO:
@@ -707,12 +776,6 @@ class DownloadPage(QWidget):
             s.embed_subtitles, s.subtitle_file = SUB_FLAGS[self.sub_mode()]
             if req.subtitle_langs:
                 s.subtitle_langs = list(req.subtitle_langs)
-        same = self.info is not None and req.url in (self._analyzed_url, self.info.url)
-        title = self.info.title if same else req.url
-        if req.playlist_items:
-            title = f'{title} ({len(req.playlist_items)} / {self.track_picker.total()} elem)'
-        self.download_requested.emit(req, title)
-        self.status.setText('Hozzáadva a sorhoz.')
 
 
 # ===================================================================== Előzmények
@@ -794,6 +857,7 @@ class HistoryPage(QWidget):
 class SettingsPage(QWidget):
     saved = Signal()
     update_requested = Signal()
+    restart_requested = Signal()
     check_requested = Signal()
     theme_changed = Signal(str)   # chosen in the Téma list, applied at once
 
@@ -870,19 +934,34 @@ class SettingsPage(QWidget):
         root.addWidget(c2)
 
         c3, l3 = card()
-        row = QHBoxLayout()
-        col = QVBoxLayout()
-        col.addWidget(label('Letöltőmotor', 'h3'))
+        l3.addWidget(label('Letöltőmotor', 'h3'))
         self.engine_lbl = label('', 'muted', True)
-        col.addWidget(self.engine_lbl)
-        row.addLayout(col, 1)
+        self.engine_note = label('', 'muted', True)       # the result of an update, or why the new engine is not used
+        self.engine_note.hide()
+        texts = QVBoxLayout()
+        texts.setSpacing(6)
+        texts.addWidget(self.engine_lbl)
+        texts.addWidget(self.engine_note)
+        l3.addLayout(texts)
+        buttons = FlowLayout(hspacing=8, vspacing=8)        # two lines in a narrow window
+        self.update_btn = QPushButton('Motor frissítése')
+        self.update_btn.setToolTip('Letölti a legújabb yt-dlp-t a PyPI-ról. Akkor segít, ha egy oldal hirtelen nem működik.')
+        self.update_btn.clicked.connect(self.update_requested)
+        self.restart_btn = QPushButton('Újraindítás most')
+        self.restart_btn.setObjectName('filled')
+        self.restart_btn.clicked.connect(self.restart_requested)
+        self.restart_btn.hide()
         self.check_btn = QPushButton('Rendszerellenőrzés')
         self.check_btn.setToolTip('Megnyitja a beállító varázslót: ellenőrzés és FFmpeg-letöltés.')
         self.check_btn.clicked.connect(self.check_requested)
-        row.addWidget(self.check_btn)
-        self.update_btn = QPushButton('Motor frissítése')
-        self.update_btn.clicked.connect(self.update_requested)
-        row.addWidget(self.update_btn)
+        self.log_btn = QPushButton('Napló megnyitása')
+        self.log_btn.setToolTip(LOG_TIP)
+        self.log_btn.clicked.connect(open_log)
+        for b in (self.update_btn, self.restart_btn, self.check_btn, self.log_btn):
+            buttons.addWidget(b)
+        row = QHBoxLayout()
+        row.setSpacing(16)
+        row.addLayout(buttons, 1)
         self.save_btn = QPushButton('Mentés')
         self.save_btn.setObjectName('primary')
         self.save_btn.clicked.connect(self.save)
@@ -898,6 +977,14 @@ class SettingsPage(QWidget):
 
     def set_engine_text(self, text: str) -> None:
         self.engine_lbl.setText(text)
+
+    def engine_told(self, text: str, kind: str = 'muted', restart: bool = False) -> None:
+        """The second line of the engine card. `restart`: the new engine is there, only a restart is missing."""
+        self.engine_note.setText(text)
+        self.engine_note.setVisible(bool(text))
+        restyle(self.engine_note, kind)
+        self.restart_btn.setVisible(restart)
+        self.update_btn.setVisible(not restart)
 
     def save(self):
         s = self.settings

@@ -10,7 +10,7 @@ class VideoFormat:
     label: str
     merge: str               # container yt-dlp merges video+audio into
     sort: tuple[str, ...]    # yt-dlp format_sort preference (tie-breakers after resolution)
-    final_pp: str            # 'remux' (stream copy), 'convert' (re-encode) or 'mov' (copy what MOV holds, US-45)
+    final_pp: str            # 'own' (copies what fits, videopp.py), 'remux' (copies) or 'convert' (re-encodes)
     embeds_thumbnail: bool
     embeds_subtitles: bool
 
@@ -23,15 +23,17 @@ class AudioFormat:
     lossless: bool
 
 
-# US-45: our yt-dlp postprocessors for MOV (core/movpp.py)
-MOV_PP_KEY = 'BlokiMov'           # MOV holds H.264/HEVC (FFmpeg: "vp9 only supported in MP4", AV1 the same)
+# our yt-dlp postprocessors (core/videopp.py)
+VIDEO_PP_KEY = 'BlokiVideo'       # MP4 and MOV with the right codecs in them (US-45, US-47)
+FPS_PP_KEY = 'BlokiFps'           # a lower frame rate at the same size (US-47)
 MOV_TAGS_PP_KEY = 'BlokiMovTags'  # the empty tag block the cover goes into
 
 VIDEO_FORMATS: dict[str, VideoFormat] = {
-    'mp4': VideoFormat('mp4', 'MP4 (H.264 / AAC)', 'mp4', ('vext:mp4', 'aext:m4a'), 'remux', True, True),
+    'mp4': VideoFormat('mp4', 'MP4 (H.264 / AAC)', 'mp4', ('vext:mp4', 'vcodec:h264', 'aext:m4a', 'acodec:aac', 'hdr:sdr'),
+                       'own', True, True),
     'mkv': VideoFormat('mkv', 'MKV', 'mkv', (), 'remux', True, True),
     'webm': VideoFormat('webm', 'WEBM (VP9 / Opus)', 'webm', ('vext:webm', 'aext:webm'), 'convert', False, True),
-    'mov': VideoFormat('mov', 'MOV', 'mp4', ('vcodec:h264', 'acodec:aac'), 'mov', True, True),
+    'mov': VideoFormat('mov', 'MOV', 'mp4', ('vcodec:h264', 'acodec:aac', 'hdr:sdr'), 'own', True, True),
     'avi': VideoFormat('avi', 'AVI (Xvid, újrakódolva)', 'mkv', (), 'convert', False, False),
 }
 
@@ -54,7 +56,8 @@ AUDIO_BITRATES: list[int] = [320, 256, 192, 128]
 
 
 def qualities_for(available_heights: list[int]) -> list[tuple[str, int | None]]:
-    """Only offer the heights the media really has (plus 'best').
+    """Only offer the heights the media really has (plus 'best'): each with the smallest preset it fits
+    into, because that is what the settings remember.
 
     With no height information (e.g. audio-only sites) every preset stays.
     """
@@ -62,7 +65,20 @@ def qualities_for(available_heights: list[int]) -> list[tuple[str, int | None]]:
         return list(QUALITIES)
     top = max(available_heights)
     out: list[tuple[str, int | None]] = [(f'Legjobb ({top}p)', None)]
-    for label, h in QUALITIES[1:]:
-        if h is not None and h < top and any(a <= h for a in available_heights):
-            out.append((label, h))
+    presets = [(label, h) for label, h in QUALITIES if h is not None and h < top]
+    for (label, h), smaller in zip(presets, [h for _, h in presets[1:]] + [0]):
+        real = max((a for a in available_heights if a <= h), default=0)
+        if real > smaller:
+            out.append((label if real == h else f'{real}p', h))
     return out
+
+
+def nearest_quality(offered: list[int | None], wanted: int | None) -> int | None:
+    """The offered height for a remembered one: the largest that is not above it. Within the best one's
+    size (nothing between) that is the best itself (None)."""
+    heights = sorted(h for h in offered if h is not None)
+    if wanted is None or not heights or wanted in heights:
+        return wanted if heights else None
+    if wanted > heights[-1]:
+        return None
+    return max((h for h in heights if h <= wanted), default=heights[0])

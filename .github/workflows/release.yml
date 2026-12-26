@@ -34,7 +34,7 @@ jobs:
         run: python -m pip install -r requirements.txt pyinstaller pytest pyyaml
 
       - name: Gyors tesztek Windowson (hálózat nélkül)
-        run: python -m pytest tests/test_sprint1_units.py tests/test_sprint4_settings.py tests/test_sprint6_release.py tests/test_sprint9_signing.py tests/test_sprint12_pause_files.py -q
+        run: python -m pytest tests/test_sprint1_units.py tests/test_sprint4_settings.py tests/test_sprint6_release.py tests/test_sprint9_signing.py tests/test_sprint12_pause_files.py tests/test_sprint14_errors.py tests/test_sprint14_motor.py -q
 
       - name: Verzió
         id: ver
@@ -55,7 +55,7 @@ jobs:
           pyinstaller --noconfirm --windowed --name BlokiMusic --paths .
           --icon blokimusic\assets\icon.ico --add-data "blokimusic\assets;blokimusic\assets"
           --version-file build\version_info.txt
-          --collect-submodules yt_dlp --collect-data yt_dlp
+          --collect-submodules yt_dlp --collect-data yt_dlp --additional-hooks-dir packaging\hooks
           packaging\run_blokimusic.py
 
       # US-41: deno (JavaScript-futtató a YouTube-hoz) a program mellé: rögzített verzió, SHA-256, MIT-licenc.
@@ -71,6 +71,10 @@ jobs:
           Get-Content $env:BLOKIMUSIC_SELFTEST_OUT
           if ($p.ExitCode -ne 0) { throw "self-test: $($p.ExitCode)" }
 
+      # US-42: a program a felhasználó mappájába letöltött motorral is elindul, és ha az hibás, visszavált
+      - name: Motorfrissítés a kész programban
+        run: python packaging\test_motor.py dist\BlokiMusic\BlokiMusic.exe
+
       - name: Program verzióadatai
         shell: pwsh
         run: |
@@ -79,6 +83,16 @@ jobs:
           if ($vi.ProductName -ne 'BlokiMusic' -or $vi.ProductVersion -ne '${{ steps.ver.outputs.version }}') {
             throw 'BlokiMusic.exe: hibás termékadatok (packaging/version_info.py)'
           }
+
+      # Kézi indításnál (kiadás előtti próba): a kész programmappa néhány napig letölthető, így telepítés
+      # nélkül is kipróbálható egy gépen, amelyen a BlokiMusic már telepítve van.
+      - name: Programmappa feltöltése a próbához
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v4
+        with:
+          name: BlokiMusic-mappa
+          path: dist/BlokiMusic
+          retention-days: 7
 
       # Kódaláírás a SignPath Foundationnel (CODE_SIGNING.md). Magától bekapcsol, amint a repó
       # Settings > Secrets and variables > Actions alatt beállítod: SIGNPATH_ORGANIZATION_ID (változó)

@@ -151,3 +151,14 @@ def test_full_suite_runs_on_every_push_and_gates_the_release():
     rel = yaml.safe_load(read('.github', 'workflows', 'release.yml'))['jobs']
     assert rel['tests']['uses'] == './.github/workflows/tests.yml'
     assert rel['windows']['needs'] == 'tests'                            # no build/release without green tests
+
+
+def test_program_folder_is_kept_only_for_a_trial_run_by_hand():
+    """A trial on a PC where BlokiMusic is installed: the installer would replace that one, the folder does not."""
+    yaml = pytest.importorskip('yaml')
+    steps = yaml.safe_load(read('.github', 'workflows', 'release.yml'))['jobs']['windows']['steps']
+    names = [s.get('name', '') for s in steps]
+    step = steps[names.index('Programmappa feltöltése a próbához')]
+    assert step['if'] == "github.event_name == 'workflow_dispatch'"
+    assert step['with'] == {'name': 'BlokiMusic-mappa', 'path': 'dist/BlokiMusic', 'retention-days': 7}
+    assert names.index('Motorfrissítés a kész programban') < names.index(step['name'])

@@ -10,6 +10,9 @@ def self_test() -> int:
     os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
     import tempfile
 
+    from .core import motor
+    engine = motor.activate()           # before anything imports yt_dlp
+
     import mutagen
     import PIL
     import yt_dlp
@@ -39,7 +42,8 @@ def self_test() -> int:
             f'settings {config_dir()} | output {settings.output_dir} | theme {settings.theme} | '
             f'history {len(history.items)} | '
             f'engine impersonate {feats["impersonate"]} ejs {"OK" if feats["ejs"] else "HIBA"} '
-            f'{"OK" if engine_ok else "HIBA"} | js deno {feats["deno"] or "nincs"}')
+            f'{"OK" if engine_ok else "HIBA"} | motor {"frissített" if engine.updated else "beépített"}'
+            f'{" (" + engine.problem + ")" if engine.problem else ""} | js deno {feats["deno"] or "nincs"}')
     # a windowed .exe has no console (sys.stdout is None), so CI can ask for a file instead
     out = os.environ.get('BLOKIMUSIC_SELFTEST_OUT')
     if out:
@@ -49,6 +53,18 @@ def self_test() -> int:
         print(line)
     win.close()
     return 0 if ok and engine_ok else 1
+
+
+EXIT_WAIT = 10      # s, for what still runs in the background when the window is closed
+
+
+def finish(code: int) -> int:
+    """Lets the background jobs end while the window they report to is still in memory: one that finds it
+    half taken apart crashes the program. One that hangs (a dead site) must not keep it alive either."""
+    from PySide6.QtCore import QThreadPool
+    if not QThreadPool.globalInstance().waitForDone(int(EXIT_WAIT * 1000)):
+        os._exit(code)
+    return code
 
 
 def set_windows_app_id() -> None:
@@ -64,6 +80,13 @@ def set_windows_app_id() -> None:
 def main() -> int:
     if '--self-test' in sys.argv:
         return self_test()
+    if '--motor-proba' in sys.argv:         # a new engine tried out by the running program (US-42)
+        from .core import trial
+        return trial.run(*sys.argv[sys.argv.index('--motor-proba') + 1:][:2])
+    from .core import log, motor
+    log.start()
+    motor.activate()                        # before anything imports yt_dlp
+    log.log_versions()
     from PySide6.QtCore import QTimer
     from PySide6.QtWidgets import QApplication
 
@@ -78,7 +101,10 @@ def main() -> int:
     win.show()
     QTimer.singleShot(0, win.first_start)
     QTimer.singleShot(1500, win.start_update_check)   # US-29: a moment after start, in the background
-    return app.exec()
+    code = app.exec()
+    if win.restart_wanted:                  # „Újraindítás most” after an update of the engine (US-42)
+        motor.restart()
+    return finish(code)
 
 
 if __name__ == '__main__':
