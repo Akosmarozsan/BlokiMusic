@@ -16,7 +16,8 @@ from blokimusic.core.models import MediaInfo, Mode  # noqa: E402
 from blokimusic.core.subtitles import SubtitleLang  # noqa: E402
 from blokimusic.core.updates import Release, parse_version  # noqa: E402
 from blokimusic.gui.main_window import MainWindow  # noqa: E402
-from blokimusic.gui.pages import describe_format, subtitle_summary  # noqa: E402
+from blokimusic.gui.pages import subtitle_summary  # noqa: E402
+from blokimusic.gui.queue_page import describe_format  # noqa: E402
 from blokimusic.gui.theme import THEMES  # noqa: E402
 
 SHOTS = os.path.join(os.path.dirname(os.path.dirname(__file__)), 'screens')
