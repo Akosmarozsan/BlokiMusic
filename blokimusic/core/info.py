@@ -4,8 +4,6 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from yt_dlp.utils import MEDIA_EXTENSIONS
-
 from .models import MediaInfo, PlaylistEntry
 from .quality import audio_source
 from .sites import person
@@ -19,16 +17,32 @@ _TAG_KEYS = ('title', 'track', 'artist', 'artists', 'album', 'album_artist', 'al
              'playlist_index', 'playlist_title', 'webpage_url')
 
 
+_VIDEO_EXTS = frozenset({'mp4', 'm4v', 'webm', 'mkv', 'mov', 'avi', 'ogv', 'flv', 'mpg', 'mpeg', 'wmv', '3gp', 'ts'})
+
+
+def _is_video(fmt: dict[str, Any]) -> bool:
+    """Some sites (Internet Archive, B13) do not tell the codec: then the kind of file decides."""
+    vcodec = fmt.get('vcodec')
+    if vcodec is None:
+        return (fmt.get('ext') or '').lower() in _VIDEO_EXTS
+    return vcodec != 'none'
+
+
+def picture_size(fmt: dict[str, Any]) -> int:
+    """The 1080 of '1080p': the shorter side, so an upright 1080x1920 video is 1080p too, as the sites call it
+    (yt-dlp's 'res' is the same). 0 = unknown."""
+    return int(min((side for side in (fmt.get('height'), fmt.get('width')) if side), default=0))
+
+
 def available_heights(formats: list[dict[str, Any]] | None) -> list[int]:
-    hs = {int(f['height']) for f in (formats or [])
-          if f.get('height') and f.get('vcodec') not in (None, 'none')}
-    return sorted(hs, reverse=True)
+    return sorted({picture_size(f) for f in formats or [] if f.get('height') and _is_video(f)}, reverse=True)
 
 
 def _has_video(info: dict[str, Any]) -> bool:
-    """Many sites do not tell the codecs: then the kind of the file does."""
-    return any(f.get('vcodec') != 'none' and (f.get('vcodec') or f.get('ext') not in MEDIA_EXTENSIONS.audio)
-               for f in info.get('formats') or [info])
+    fmts = info.get('formats') or []
+    if fmts:
+        return any(_is_video(f) for f in fmts)
+    return info.get('vcodec') not in ('none',)
 
 
 def playlist_entries(entries: list[dict[str, Any]] | None) -> list[PlaylistEntry]:

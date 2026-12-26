@@ -50,6 +50,10 @@ class SetupError(Exception):
     """Failure with a Hungarian message that can be shown as-is."""
 
 
+class ConnectionLost(SetupError):
+    """The server could not be reached, or the answer broke off: it may be fine a moment later."""
+
+
 class Step(str, Enum):
     DOWNLOAD = 'Letöltés a GitHubról'
     VERIFY = 'SHA-256 ellenőrzés a hivatalos listával'
@@ -124,6 +128,9 @@ def sha256_file(path: str) -> str:
     return h.hexdigest()
 
 
+_BROKE_OFF = 'A kapcsolat megszakadt letöltés közben. Próbáld újra.'
+
+
 def _open(url: str, timeout: int):
     req = urllib.request.Request(url, headers={'User-Agent': 'BlokiMusic-setup'})
     try:
@@ -131,13 +138,19 @@ def _open(url: str, timeout: int):
     except urllib.error.HTTPError as e:
         raise SetupError(f'A letöltés nem sikerült (HTTP {e.code}).') from e
     except (urllib.error.URLError, OSError) as e:
-        raise SetupError('Nincs internetkapcsolat, vagy a GitHub nem érhető el. '
-                         'Próbáld újra később, vagy telepítsd kézzel.') from e
+        raise ConnectionLost('Nincs internetkapcsolat, vagy a GitHub nem érhető el. '
+                             'Próbáld újra később, vagy telepítsd kézzel.') from e
 
 
-def fetch_text(url: str, timeout: int = 20) -> str:
+def fetch_text(url: str, timeout: int = 20, limit: int = 1024 * 1024) -> str:
     with _open(url, timeout) as r:
-        return r.read(1024 * 1024).decode('utf-8', 'replace')
+        try:
+            data = r.read(limit)
+        except OSError as e:
+            raise ConnectionLost(_BROKE_OFF) from e
+        if len(data) < min(limit, int(r.headers.get('Content-Length') or 0)):
+            raise ConnectionLost(_BROKE_OFF)
+        return data.decode('utf-8', 'replace')
 
 
 def download(url: str, dest: str, on_progress: ProgressCb | None = None,
@@ -154,7 +167,7 @@ def download(url: str, dest: str, on_progress: ProgressCb | None = None,
             try:
                 chunk = r.read(CHUNK)
             except OSError as e:
-                raise SetupError('A kapcsolat megszakadt letöltés közben. Próbáld újra.') from e
+                raise ConnectionLost(_BROKE_OFF) from e
             if not chunk:
                 break
             f.write(chunk)
@@ -165,7 +178,7 @@ def download(url: str, dest: str, on_progress: ProgressCb | None = None,
                 el = max(now - start, 1e-6)
                 on_progress(SetupProgress(Step.DOWNLOAD, done, total, done / el))
     if total and done != total:
-        raise SetupError('A letöltött fájl hiányos. Próbáld újra.')
+        raise ConnectionLost('A letöltött fájl hiányos. Próbáld újra.')
 
 
 def _safe_name(member_path: str) -> str | None:
@@ -257,6 +270,11 @@ def install_ffmpeg(on_progress: ProgressCb | None = None, cancel: threading.Even
                    system: str | None = None, machine: str | None = None) -> InstallResult:
     emit = on_progress or (lambda p: None)
     cancel = cancel or threading.Event()
+
+    def stop_if_cancelled():
+        if cancel.is_set():
+            raise SetupError('A telepítést megszakítottad.')
+
     root = root or install_root()
     asset = asset_for(system, machine)
     if not asset:
@@ -277,8 +295,7 @@ def install_ffmpeg(on_progress: ProgressCb | None = None, cancel: threading.Even
         if sha256_file(archive) != expected:
             raise SetupError('A letöltött fájl ellenőrzőösszege nem egyezik – lehet sérült vagy hamisított. '
                              'Nem telepítettük.')
-        if cancel.is_set():
-            raise SetupError('A telepítést megszakítottad.')
+        stop_if_cancelled()
 
         emit(SetupProgress(Step.EXTRACT))
         staging = os.path.join(work, 'bin')
@@ -286,9 +303,11 @@ def install_ffmpeg(on_progress: ProgressCb | None = None, cancel: threading.Even
         if not any(n.startswith('ffmpeg') for n in names) or not any(n.startswith('ffprobe') for n in names):
             raise SetupError('A csomagból hiányzik az ffmpeg vagy az ffprobe.')
         os.remove(archive)
+        stop_if_cancelled()
 
         emit(SetupProgress(Step.TEST))
         version = verify_bin_dir(staging)
+        stop_if_cancelled()
 
         final = os.path.join(root, 'bin')
         old = os.path.join(work, 'old-bin')

@@ -45,5 +45,5 @@ class BlokiAudioPP(FFmpegExtractAudioPP):
         super().run_ffmpeg(path, out_path, codec, more_opts)
 
 
-# yt-dlp builds its postprocessors by key from this table (see movpp.py)
+# yt-dlp builds its postprocessors by key from this table (see videopp.py)
 postprocessors.value.setdefault(AUDIO_PP_KEY + 'PP', BlokiAudioPP)

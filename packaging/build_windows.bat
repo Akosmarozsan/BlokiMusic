@@ -9,7 +9,7 @@ python packaging\version_info.py build\version_info.txt
 pyinstaller --noconfirm --windowed --name BlokiMusic --paths . ^
   --icon blokimusic\assets\icon.ico --add-data "blokimusic\assets;blokimusic\assets" ^
   --version-file build\version_info.txt ^
-  --collect-submodules yt_dlp --collect-data yt_dlp ^
+  --collect-submodules yt_dlp --collect-data yt_dlp --additional-hooks-dir packaging\hooks ^
   packaging\run_blokimusic.py
 rem US-41: deno (JavaScript-futtato a YouTube-hoz), rogzitett verzio es SHA-256
 python packaging\get_deno.py dist\BlokiMusic\deno
