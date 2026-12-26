@@ -129,6 +129,24 @@ class UndoBar(QFrame):
         self.show()
 
 
+class SpotifyBar(QFrame):
+    """What a Spotify link means here. Shown from the moment such a link is in the field, so nobody starts a
+    download without knowing it."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setObjectName('updateBar')
+        lay = QHBoxLayout(self)
+        lay.setContentsMargins(16, 12, 16, 12)
+        self.text = QLabel('<b>A hang nem a Spotifyról jön.</b> A program minden dalhoz a teljesen megegyező felvételt '
+                           'keresi meg a YouTube-on, a cím, az előadó és a hossz alapján, és azt tölti le. '
+                           'Ha nincs ilyen, nem tölt le helyette mást.')
+        self.text.setWordWrap(True)
+        self.text.setTextFormat(Qt.RichText)
+        lay.addWidget(self.text, 1)
+        self.hide()
+
+
 class ClipboardBar(QFrame):
     """'Link a vágólapon: youtube.com/…' with one button that pastes and analyses it, and a close cross."""
     accepted = Signal(str)

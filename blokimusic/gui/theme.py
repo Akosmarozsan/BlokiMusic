@@ -105,6 +105,8 @@ QFrame#segment {{ background: {c['seg_bg']}; border-radius: 10px; }}
 QPushButton#primarySmall {{ background: {c['accent']}; color: {c['on_accent']}; border: none; min-height: 32px;
     padding: 0 14px; font-weight: 700; }}
 QPushButton#primarySmall:hover {{ background: {c['accent_hover']}; }}
+QPushButton#link {{ border: none; min-height: 24px; padding: 0; color: {c['accent_line']}; text-decoration: underline; }}
+QPushButton#link:hover {{ color: {c['text']}; }}
 QPushButton#iconBtn {{ border: none; min-height: 30px; min-width: 30px; max-width: 30px; padding: 0; color: {c['muted']};
     font-size: 14pt; border-radius: 6px; }}
 QPushButton#iconBtn:hover {{ color: {c['text']}; background: {c['nav_active']}; }}

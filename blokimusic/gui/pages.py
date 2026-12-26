@@ -3,8 +3,8 @@ from __future__ import annotations
 
 import datetime as dt
 
-from PySide6.QtCore import QSize, Qt, QThreadPool, Signal
-from PySide6.QtGui import QGuiApplication, QImage, QPixmap
+from PySide6.QtCore import QSize, Qt, QThreadPool, QUrl, Signal
+from PySide6.QtGui import QDesktopServices, QGuiApplication, QImage, QPixmap
 from PySide6.QtWidgets import (QAbstractItemView, QButtonGroup, QCheckBox, QComboBox, QFileDialog, QFrame,
                                QGridLayout, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMenu,
                                QPushButton, QScrollArea, QSizePolicy, QSpinBox,
@@ -19,10 +19,11 @@ from ..core.quality import quality_note
 from ..core.queue import MAX_PARALLEL
 from ..core.settings import SUBTITLE_LANGS, History, Settings, human_size
 from ..core.sites import site_name
+from ..core.spotify import is_spotify
 from ..core.subtitles import SubtitleLang, default_choice
 from ..core.tagger import prepare_cover
 from .flow_layout import FlowLayout
-from .notices import ClipboardBar, UndoBar
+from .notices import ClipboardBar, SpotifyBar, UndoBar
 from .queue_page import QueuePage  # noqa: F401  (the main window takes it from here)
 from .tag_fields import TagFields
 from .theme import THEMES
@@ -92,6 +93,16 @@ def page_scroll(inner: QWidget) -> QScrollArea:
     return sa
 
 
+def source_note(info: MediaInfo) -> str:
+    """What was found for a link that has no sound of its own; '' for all other links."""
+    if info.sound_from and not info.is_playlist:
+        return f'Megegyező felvétel a {info.sound_from}-ról.'
+    if info.missing:
+        return (f'A {info.site} ebből a listából csak {info.entry_count} dalt mutat meg, '
+                f'a többi {info.missing} kimarad.')
+    return ''
+
+
 # ===================================================================== Letöltés
 class DownloadPage(QWidget):
     download_requested = Signal(object, str)   # DownloadRequest, title
@@ -111,7 +122,7 @@ class DownloadPage(QWidget):
         root.setContentsMargins(40, 32, 40, 24)
         root.setSpacing(20)
         root.addWidget(label('Letöltés', 'h1'))
-        root.addWidget(label('Illessz be egy linket YouTube-ról, SoundCloudról, Vimeóról vagy bármely más '
+        root.addWidget(label('Illessz be egy linket YouTube-ról, Spotifyról, SoundCloudról vagy bármely más '
                              'támogatott oldalról – egyedi videót vagy teljes lejátszási listát.', 'muted', True))
 
         # --- URL row
@@ -137,6 +148,8 @@ class DownloadPage(QWidget):
         self.clip_bar.accepted.connect(self._use_clipboard_link)
         self.url.textChanged.connect(self._hide_clip_bar_if_used)
         root.addWidget(self.clip_bar)
+        self.spotify_bar = SpotifyBar()
+        root.addWidget(self.spotify_bar)
         self.status = StatusLabel()
         root.addWidget(self.status)
 
@@ -165,6 +178,16 @@ class DownloadPage(QWidget):
         self.sub_lbl = label('', 'muted', True)
         meta.addWidget(self.title_lbl)
         meta.addWidget(self.sub_lbl)
+        # US-66: where the sound of a Spotify link comes from, and what Spotify does not show of a list
+        self.source_lbl = label('', 'muted', True)
+        self.source_lbl.hide()
+        self.source_btn = QPushButton('A megtalált felvétel megnyitása')
+        self.source_btn.setObjectName('link')
+        self.source_btn.setCursor(Qt.PointingHandCursor)
+        self.source_btn.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(self.info.url)))
+        self.source_btn.hide()
+        meta.addWidget(self.source_lbl)
+        meta.addWidget(self.source_btn, 0, Qt.AlignLeft)
         meta.addStretch(1)
         ih.addLayout(meta, 1)
         ic.addLayout(ih)
@@ -348,7 +371,7 @@ class DownloadPage(QWidget):
         meta_row.addLayout(right, 1)
         lay.addLayout(meta_row)
 
-        chk = QGridLayout()
+        chk = FlowLayout(hspacing=24, vspacing=8)       # one row, or two when the window is narrow
         self.acover_chk = QCheckBox('Borító beágyazása')
         self.acover_chk.setChecked(self.settings.embed_thumbnail)
         self.square_chk = QCheckBox('Négyzetes borító')
@@ -357,8 +380,8 @@ class DownloadPage(QWidget):
         self.savejpg_chk.setChecked(self.settings.save_cover_jpg)
         self.split_chk = QCheckBox('„Előadó – Cím” szétválasztása')
         self.split_chk.setChecked(self.settings.split_artist_title)
-        for i, c in enumerate((self.acover_chk, self.square_chk, self.savejpg_chk, self.split_chk)):
-            chk.addWidget(c, 0, i)
+        for c in (self.acover_chk, self.square_chk, self.savejpg_chk, self.split_chk):
+            chk.addWidget(c)
         self.square_chk.toggled.connect(self._show_cover)
         self.split_chk.toggled.connect(self._fill_tags)
         lay.addLayout(chk)
@@ -586,6 +609,9 @@ class DownloadPage(QWidget):
         self.title_lbl.setText(info.title)
         parts = [p for p in (info.artist or info.uploader, self._date(info.upload_date), info.duration_text) if p]
         self.sub_lbl.setText(' · '.join(parts))
+        self.source_lbl.setText(source_note(info))
+        self.source_lbl.setVisible(bool(self.source_lbl.text()))
+        self.source_btn.setVisible(bool(info.sound_from) and not info.is_playlist)
         self.track_picker.set_entries(info.entries if info.is_playlist else [])
         self.playlist_chk.setChecked(info.is_playlist)
         self.playlist_chk.setText(f'Teljes lejátszási lista ({info.entry_count} elem)' if info.is_playlist
@@ -605,6 +631,9 @@ class DownloadPage(QWidget):
     def _link_changed(self, text: str):
         """What the music panel shows belongs to one link, and so does what was typed there."""
         old, self._link = self._link, text.strip()
+        self.spotify_bar.setVisible(is_spotify(text))
+        if is_spotify(text):
+            self.audio_btn.setChecked(True)         # there is no picture to choose
         if old and old != self._link:
             self.tags.forget()
         self._show_music()
