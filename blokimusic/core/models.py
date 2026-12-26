@@ -103,6 +103,8 @@ class MediaInfo:
     entries: list[PlaylistEntry] = field(default_factory=list)
     subtitles: list[SubtitleLang] = field(default_factory=list)   # hu and en first
     audio: AudioSource | None = None    # the best sound on offer
+    sound_from: str = ''                # the link names the songs only, their sound is from this site
+    missing: int = 0                    # songs of the list that its site does not show
     tag_source: dict[str, Any] = field(default_factory=dict)   # what info.suggested_tags() works from
 
     @property

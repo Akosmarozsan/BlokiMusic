@@ -33,6 +33,11 @@ blokimusic/
     quality.py (valódi bitráta a sorhoz és az előzményekhez)  cover.py (fekete csíkok levágása)
     audiopp.py (veszteséges forrásból 16 bites FLAC; mono és régi hanghoz olyan bitráta, amelyet az Opus és a Vorbis elfogad)
     job.py (szünet/folytatás állapota)  playlist.py (lista elemei egymás mellett)
+    spotify.py (Spotify-link: a dal adatai a Spotify nyilvános beágyazott oldaláról és a dal oldalának leírásából, belépés és
+                süti nélkül; a hang mindig YouTube-ról jön, a Spotify védett hangjához nem nyúlunk; `MARK`: ezek az adatok
+                pontosak, nem kell tisztítani őket; `Known`: egy dalhoz mindig ugyanaz a felvétel)
+    songsearch.py (dal keresése: előbb a YouTube Music dalai, aztán a YouTube videói)
+    matching.py (biztosan ugyanaz a felvétel-e: cím, előadó, hossz; élő, remix, karaoke nem jó; kétes esetben inkább semmi)
     sites.py (egyes oldalak adatai: SoundCloud-lista dalcímei, e-mail-cím nem lehet előadó, az oldalak neve a felületen)
     fragments.py (YouTube darabokban; javítja a yt-dlp darabszámlálóját, enélkül a folytatott fájl sérülhet;
                 a félkész fájl darabolását a mellette lévő .pieces őrzi; a HLS-listát folytatáskor is elejétől olvastatja,

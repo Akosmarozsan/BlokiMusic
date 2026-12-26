@@ -9,6 +9,7 @@ from yt_dlp.utils import MEDIA_EXTENSIONS
 from .models import MediaInfo, PlaylistEntry
 from .quality import audio_source
 from .sites import person
+from .spotify import MARK
 from .subtitles import available_langs
 from .text import plain_commas
 from .titles import artist_and_title, channel_name, clean_title, without_artist
@@ -16,7 +17,7 @@ from .titles import artist_and_title, channel_name, clean_title, without_artist
 # what tags_from_info() looks at; kept from the analysis for suggested_tags()
 _TAG_KEYS = ('title', 'track', 'artist', 'artists', 'album', 'album_artist', 'album_artists', 'uploader', 'channel',
              'creator', 'release_year', 'release_date', 'upload_date', 'genre', 'genres', 'track_number',
-             'playlist_index', 'playlist_title', 'webpage_url')
+             'playlist_index', 'playlist_title', 'webpage_url', MARK)
 
 
 def available_heights(formats: list[dict[str, Any]] | None) -> list[int]:
@@ -41,7 +42,7 @@ def playlist_entries(entries: list[dict[str, Any]] | None) -> list[PlaylistEntry
         out.append(PlaylistEntry(
             index=i,
             title=str(e.get('title') or e.get('track') or ('' if name.isdigit() else name) or f'{i}. elem'),
-            uploader=re.sub(r'\s*-\s*Topic$', '', e.get('artist') or person(e)),
+            uploader=re.sub(r'\s*-\s*Topic$', '', _joined(e, 'artists', 'artist') or person(e)),
             duration=int(dur) if isinstance(dur, (int, float)) and dur > 0 else None,
         ))
     return out
@@ -58,7 +59,7 @@ def parse_info(info: dict[str, Any], url: str) -> MediaInfo:
         thumb = info['thumbnails'][-1].get('url')
     if not thumb and entries:
         thumb = entries[0].get('thumbnail') or ((entries[0].get('thumbnails') or [{}])[-1].get('url'))
-    track = info.get('track_number')
+    track, spotify = info.get('track_number'), info.get(MARK)
     return MediaInfo(
         url=info.get('webpage_url') or url,
         title=info.get('title') or info.get('id') or url,
@@ -67,11 +68,11 @@ def parse_info(info: dict[str, Any], url: str) -> MediaInfo:
         album=info.get('album') or '',
         duration=int(info['duration']) if info.get('duration') else None,
         thumbnail=thumb,
-        site=info.get('extractor_key') or info.get('ie_key') or info.get('extractor') or '',
+        site='Spotify' if spotify else info.get('extractor_key') or info.get('ie_key') or info.get('extractor') or '',
         upload_date=info.get('upload_date') or '',
-        heights=available_heights(fmts) if not is_pl else [],
+        heights=available_heights(fmts) if not is_pl and not spotify else [],
         max_fps=max(fps_vals) if fps_vals else None,
-        has_video=_has_video(info) if not is_pl else True,
+        has_video=not spotify and (is_pl or _has_video(info)),
         is_playlist=is_pl,
         entry_count=info.get('playlist_count') or len(entries),
         genre=_joined(info, 'genres', 'genre'),
@@ -79,6 +80,8 @@ def parse_info(info: dict[str, Any], url: str) -> MediaInfo:
         entries=playlist_entries(raw_entries),
         subtitles=available_langs(info) if not is_pl else [],
         audio=(audio_source({'formats': fmts}) or audio_source(info)) if not is_pl else None,
+        sound_from='YouTube' if spotify else '',
+        missing=(spotify or {}).get('missing') or 0,
         tag_source={k: info[k] for k in _TAG_KEYS if info.get(k)},
     )
 
@@ -92,22 +95,27 @@ def tags_from_info(info: dict[str, Any], split: bool = True,
                    overrides: dict[str, str] | None = None) -> dict[str, str]:
     """Best metadata for a music file from what the site gives us.
     Order: explicit site fields > 'Artist - Title' split of the title > uploader.
-    `overrides`: typed by the user; an empty one clears the field (but a file always has a title)."""
+    `overrides`: typed by the user; an empty one clears the field (but a file always has a title).
+    What Spotify says is exact: nothing to tidy or to split, and a playlist is not the album of its songs."""
+    exact = bool(info.get(MARK))
     title = plain_commas(clean_title(info.get('track') or info.get('title') or ''))
     artist = _joined(info, 'artists', 'artist')
     uploader = person(info)
-    if split and artist:
+    if exact:
+        title = info.get('title') or title
+    elif split and artist:
         artist, title = without_artist(title, artist)
     elif split:
         artist, title = artist_and_title(info.get('title') or title, uploader)
     artist = artist or channel_name(uploader)
     date = info.get('release_date') or info.get('upload_date') or ''
     year = str(info.get('release_year') or (date[:4] if len(date) >= 4 else ''))
-    track = info.get('track_number') or info.get('playlist_index') or ''
+    in_list = info.get('playlist_index') and not exact
+    track = info.get('track_number') or (info['playlist_index'] if in_list else '') or ''
     tags = {
         'title': title,
         'artist': artist,
-        'album': info.get('album') or (info.get('playlist_title') if info.get('playlist_index') else '') or '',
+        'album': info.get('album') or (info.get('playlist_title') if in_list else '') or '',
         'album_artist': _joined(info, 'album_artists', 'album_artist') or artist,
         'year': year,
         'genre': _joined(info, 'genres', 'genre'),
@@ -124,7 +132,8 @@ def suggested_tags(media: MediaInfo, split: bool = True) -> dict[str, str]:
     """What the fields hold after the analysis: the tags the file gets if nobody changes them (US-48).
     For a playlist only the album, the rest differs from song to song."""
     if media.is_playlist:
-        return {'album': media.title}
+        mixed = media.tag_source.get(MARK, {}).get('kind') in ('playlist', 'artist')
+        return {'album': '' if mixed else media.title}
     tags = tags_from_info(media.tag_source, split)
     del tags['comment']
     return tags
