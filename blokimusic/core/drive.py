@@ -59,13 +59,14 @@ def drive_kind(folder: str) -> int | None:
 
 
 _REMOVABLE, _FIXED, _REMOTE, _CDROM, _RAMDISK = 2, 3, 4, 5, 6           # GetDriveTypeW
-_BUS_1394, _BUS_USB, _BUS_SD, _BUS_MMC = 4, 7, 12, 13                   # STORAGE_BUS_TYPE
-_DEVICE, _SEEK_PENALTY = 0, 7                                           # STORAGE_PROPERTY_ID
+_BUS_1394, _BUS_USB, _BUS_SD, _BUS_MMC = 4, 7, 12, 13                   # STORAGE_BUS_TYPE (winioctl.h)
+_DEVICE, _SEEK_PENALTY, _TRIM = 0, 7, 8                                 # STORAGE_PROPERTY_ID
 _QUERY_PROPERTY = 0x2D1400                                              # IOCTL_STORAGE_QUERY_PROPERTY
 
 
-def _judge(kind: int, bus: int | None, seeks: bool | None) -> int | None:
-    """`kind`: GetDriveTypeW, `bus`: how it is connected, `seeks`: it has a moving head. None = it did not say."""
+def _judge(kind: int, bus: int | None, seeks: bool | None, trims: bool | None = None) -> int | None:
+    """`kind`: GetDriveTypeW, `bus`: how it is connected, `seeks`: it has a moving head, `trims`: it wants to be
+    told what was deleted, as an SSD does. None = it did not say."""
     if kind == _RAMDISK:
         return FAST
     if kind in (_REMOVABLE, _REMOTE, _CDROM):
@@ -77,7 +78,9 @@ def _judge(kind: int, bus: int | None, seeks: bool | None) -> int | None:
     if bus in (_BUS_SD, _BUS_MMC):               # the built-in eMMC of a cheap laptop counts as a hard disk
         return DISK
     if seeks is None:                            # an external disk whose adapter does not know the question
-        return DISK if bus in (_BUS_USB, _BUS_1394) else None
+        if bus in (_BUS_USB, _BUS_1394):
+            return DISK
+        return FAST if trims else None           # the disk of a virtual machine, some RAID drivers
     return FAST
 
 
@@ -112,11 +115,11 @@ def _windows_kind(folder: str) -> int | None:
                                ctypes.byref(got), None)
         return answer.raw[:got.value] if ok else b''
     try:
-        device, penalty = ask(_DEVICE), ask(_SEEK_PENALTY)
+        device, penalty, trim = ask(_DEVICE), ask(_SEEK_PENALTY), ask(_TRIM)
     finally:
         k.CloseHandle(handle)
     return _judge(kind, int.from_bytes(device[28:32], 'little') if len(device) >= 32 else None,
-                  bool(penalty[8]) if len(penalty) > 8 else None)
+                  bool(penalty[8]) if len(penalty) > 8 else None, bool(trim[8]) if len(trim) > 8 else None)
 
 
 _NETWORK = ('nfs', 'nfs4', 'cifs', 'smb3', 'fuse.sshfs', 'fuse.rclone', '9p', 'davfs')
@@ -152,7 +155,9 @@ def faster_place(output_dir: str, size: int, name_length: int = 0) -> str | None
         if files.drive_of(root) == files.drive_of(output_dir):
             return None
         here, there = drive_kind(root), drive_kind(output_dir)
-        if here is None or there is None or there <= here:
+        if here is None:                         # it does not say, but at worst it is a hard disk
+            here = DISK
+        if there is None or there <= here:
             return None
         if len(root) + NAMES + name_length > MAX_PATH:
             return None

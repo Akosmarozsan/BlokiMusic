@@ -111,6 +111,16 @@ def test_the_kind_of_a_windows_drive(kind, bus, seeks, judged):
     assert drive._judge(kind, bus, seeks) == judged
 
 
+@pytest.mark.parametrize('bus, seeks, trims, judged', [
+    (10, None, True, drive.FAST),        # GitHub's Windows: does not know the first question, only the second
+    (11, True, True, drive.DISK),        # some hard disks trim too
+    (7, None, True, drive.DISK),
+    (8, None, False, None),
+])
+def test_a_drive_that_does_not_say_whether_it_seeks(bus, seeks, trims, judged):
+    assert drive._judge(3, bus, seeks, trims) == judged
+
+
 def test_asking_this_computer_works(tmp_path):
     assert drive.drive_kind(str(tmp_path)) in (drive.FAST, drive.DISK, drive.SLOW, None)
     assert drive.drive_kind(str(tmp_path / 'nincs' / 'ilyen')) is None or os.name == 'nt'
@@ -137,11 +147,12 @@ def test_the_faster_drive_is_chosen_only_when_it_helps(drives):
     slow = str(drives.slow)
     assert drive.faster_place(slow, GB) == str(drives.work)
     assert drive.faster_place(str(drives.fast), GB) is None              # it is there already
-    for here, there in [(0, 0), (1, 1), (2, 2), (1, 0), (None, 2), (0, None)]:
+    for here, there in [(0, 0), (1, 1), (2, 2), (1, 0), (None, 1), (0, None), (None, None)]:
         drives.kinds = {'gyors': here, 'lassu': there}
         assert drive.faster_place(slow, GB) is None
-    drives.kinds = {'gyors': drive.DISK, 'lassu': drive.SLOW}
-    assert drive.faster_place(slow, GB) == str(drives.work)
+    for here in (drive.DISK, None):                                      # the computer's own is never that slow
+        drives.kinds = {'gyors': here, 'lassu': drive.SLOW}
+        assert drive.faster_place(slow, GB) == str(drives.work)
 
 
 def test_windows_keeps_its_free_space(drives):
