@@ -46,7 +46,8 @@ blokimusic/
                 meghajtó fajtája számít, nem mérés)  files.py (carry: meghajtónként egyszerre egy, folytatható másolás; a kész, de még
                 át nem másolt fájl a `Job.ready`-ben van, szünet és kilépés után onnan megy tovább)
     pace.py (US-64: hány letöltés fusson; csak akkor marad több, ha attól összesen gyorsabb, két bajba jutott letöltés után felez;
-                YouTube-ról legfeljebb 8. A sor `auto` kapcsolója, a Beállításokban a „Több is futhat egyszerre…” jelölő)
+                YouTube-ról legfeljebb 8, robotellenőrzés után (elemzéskor is: `Engine.on_robot`) 10 percig csak 1, a többi
+                oldal nem lassul. A sor `auto` kapcsolója, a Beállításokban a „Több is futhat egyszerre…” jelölő)
     finalpp.py (US-65: címkék, fejezetek és borító egyszerre a videóba; a tartalomjegyzéknek előre hagy helyet, hiba esetén a
                 yt-dlp régi lépései jönnek)
     videopp.py (saját yt-dlp lépések: MP4/MOV a megígért kodekkel, kevesebb képkocka, MOV-címkeblokk)

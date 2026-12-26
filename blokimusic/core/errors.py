@@ -182,11 +182,16 @@ def is_transient(exc: BaseException) -> bool:
     return 'postprocessing' not in text and any(t in text for t in _TRANSIENT)
 
 
+def asks_if_robot(text: str) -> bool:
+    """True when the site takes the program for a robot: more questions would only make that longer."""
+    return 'not a bot' in text.lower()
+
+
 def too_busy(text: str) -> bool:
     """True for an error that may be gone when nothing else is loading any more."""
     text = text.lower()
-    return is_transient(Exception(text)) and not any(
-        no in text for no in ('http error 404', 'http error 410', 'not a bot'))
+    return is_transient(Exception(text)) and not asks_if_robot(text) and not any(
+        no in text for no in ('http error 404', 'http error 410'))
 
 
 def before_processing(exc: BaseException) -> bool:

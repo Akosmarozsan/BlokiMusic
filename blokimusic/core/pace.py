@@ -4,6 +4,7 @@ What is best differs from line to line and from site to site, so it is tried out
 two more may start every few seconds; if everything together does not come clearly faster then, those two were
 too many, and there is no new attempt for a minute. When a site refuses or drops several downloads one after
 the other, half as many go on, and it takes minutes to get back. The numbers in the settings are the beginning.
+YouTube has a limit of its own; when it takes the program for a robot, only one goes on from there.
 """
 from __future__ import annotations
 
@@ -40,6 +41,7 @@ class Pace:
         self._trouble: tuple[float, object] | None = None        # the last one, and whose it was
         self._deaf = 0.0
         self._ceiling, self._ceiling_until = TOP, 0.0
+        self._robot: float | None = None         # when YouTube last took the program for one
 
     @property
     def level(self) -> int:
@@ -53,6 +55,15 @@ class Pace:
     def items(self) -> int:
         return max(1, min(TOP, self._base[1] + self._level))
 
+    @property
+    def youtube(self) -> int:
+        """So many may run from YouTube; more than YOUTUBE only by the user's choice."""
+        most = max(YOUTUBE, *self._base)
+        if self._robot is None:
+            return most
+        rested = self._clock() - self._robot - REMEMBER
+        return 1 if rested < 0 else min(most, 1 + STEP * (1 + int(rested // CALM)))
+
     def arrived(self, count: int) -> None:
         """`count` bytes came, for any download."""
         with self._lock:
@@ -65,22 +76,22 @@ class Pace:
             self._begun = self._before = None
 
     def trouble(self, running: int, whose: object = None, robot: bool = False) -> bool:
-        """A site refused or dropped the download `whose` while `running` of them were going on; `robot`: it
-        takes the program for one, and more questions would only make that longer. True = fewer now."""
+        """A site refused or dropped the download `whose` while `running` of them were going on; `robot`: it is
+        YouTube, and it takes the program for one. The other sites go on as before then. True = fewer now."""
         with self._lock:
             now = self._clock()
-            if now < self._deaf and not robot:
+            if robot:
+                self._robot = now
+                return True
+            if now < self._deaf:
                 return False
             last, self._trouble = self._trouble, (now, whose)
             self._begun = self._before = None
             self._rest = max(self._rest, now + CALM)
-            if not robot and (last is None or last[1] == whose or now - last[0] > TOGETHER):
+            if last is None or last[1] == whose or now - last[0] > TOGETHER:
                 return False
             self._ceiling, self._ceiling_until = self._level - 1, now + REMEMBER
-            lowest = 1 - max(self._base)
-            self._level = lowest if robot else max(lowest, self._level - max(1, running // 2))
-            if robot:
-                self._rest = now + REMEMBER
+            self._level = max(1 - max(self._base), self._level - max(1, running // 2))
             self._trouble, self._deaf = None, now + DEAF
             return True
 

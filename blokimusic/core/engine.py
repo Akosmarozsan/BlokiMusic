@@ -13,10 +13,10 @@ import yt_dlp
 from yt_dlp.postprocessor.common import PostProcessor
 from yt_dlp.utils import DownloadCancelled, DownloadError
 
-from . import drive
+from . import drive, pace
 from .conversion import failed_output, stoppable
-from .errors import (BlokiMusicError, before_processing, cause_of, explain, is_transient, raw_text, too_busy,
-                     whole_text)
+from .errors import (BlokiMusicError, asks_if_robot, before_processing, cause_of, explain, is_transient, raw_text,
+                     too_busy, whole_text)
 from .files import move_into_place
 from .formats import VideoPreview, preview
 from .fragments import SIZE, PiecesPP, arrived, pieces_per_item
@@ -43,13 +43,6 @@ _FORMAT_PART = re.compile(r'\.f[\w-]+\.\w+$')     # 'Cím.f137.mp4': one stream 
 
 AUTO_RETRIES = 1        # US-43: a passing error (core/errors.py) gets the whole download run once more
 LATER_WAIT = 5.0        # s: before the songs a site was too busy for get another chance, at the end of a list
-
-
-def _tell_trouble(job: Job, position: int, text: str) -> None:
-    """US-64: tells the queue when an error may come from too many downloads at once."""
-    robot = 'not a bot' in text.lower()
-    if robot or too_busy(text):
-        job.trouble(position, robot)
 
 
 class _QuietLogger:
@@ -387,6 +380,8 @@ class Engine:
         self._infos_lock = threading.Lock()
         self._looking: dict[tuple, threading.Event] = {}        # complete lookups in the background
         self._quick = QuickLookup()
+        self.on_robot: Callable[[], None] = lambda: None        # the queue wants to know (US-64)
+        self._robot: float | None = None         # when YouTube last took the program for one
 
     def _base(self) -> dict[str, Any]:
         o: dict[str, Any] = {'quiet': True, 'no_warnings': True, 'noprogress': True,
@@ -394,6 +389,14 @@ class Engine:
         if self.ffmpeg_dir:
             o['ffmpeg_location'] = self.ffmpeg_dir
         return o
+
+    def _tell_trouble(self, job: Job, position: int, text: str) -> None:
+        """US-64: tells the queue when an error may come from too many downloads at once."""
+        robot = asks_if_robot(text)
+        if robot:
+            self._robot = time.monotonic()
+        if robot or too_busy(text):
+            job.trouble(position, robot)
 
     # ---- analysis ---------------------------------------------------------------
     def fetch_info(self, url: str, playlist: bool = True, cookies_browser: str | None = None) -> MediaInfo:
@@ -408,7 +411,10 @@ class Engine:
 
     def _look_completely(self, key: tuple) -> None:
         """While the user looks at the info card: the complete analysis of a YouTube video, in the background.
-        Its streams are faster and never refused, but it takes longer, and YouTube makes them wait."""
+        Its streams are faster and never refused, but it takes longer, and YouTube makes them wait. While
+        YouTube takes the program for a robot, nothing is asked that is not needed."""
+        if self._robot is not None and time.monotonic() - self._robot < pace.REMEMBER:
+            return
         with self._infos_lock:
             if key in self._looking:
                 return
@@ -447,6 +453,10 @@ class Engine:
                     info = ydl.extract_info(url, download=False)
                 break
             except DownloadError as e:
+                if asks_if_robot(whole_text(e)):
+                    log.warning('A YouTube robotnak nézi a programot (elemzés közben)')
+                    self._robot = time.monotonic()
+                    self.on_robot()
                 if not (quick and lookup_failed(e)):
                     raise explain(e) from e
                 release(e)
@@ -560,8 +570,8 @@ class Engine:
                     log.info('Betelt a gyorsabb meghajtó, újra a letöltési mappában')
                     continue
                 # the quick way is refused now and then however few are running, and an old link always
-                if not (refused or stale or cancel.is_set()):
-                    _tell_trouble(job, 0, text)
+                if not cancel.is_set() and (asks_if_robot(text) or not (refused or stale)):
+                    self._tell_trouble(job, 0, text)
                 if not cancel.is_set() and (stale or refused or (transient and attempt < AUTO_RETRIES)):
                     # once more, with a complete analysis, going on with what has arrived so far
                     job.info = self._complete_info(req, lambda: cancel.is_set() or job.pause.is_set()) if refused else None
@@ -770,10 +780,12 @@ class Engine:
                 continue
             error = shown.detail
             transient = is_transient(Exception(error))
-            if quick and (transient or lookup_failed(Exception(error))):
+            refused = quick and (transient or lookup_failed(Exception(error)))
+            if asks_if_robot(error) or not refused:
+                self._tell_trouble(job, item.index, error)
+            if refused:
                 quick = False                    # YouTube's quick way did not work: the complete one
                 continue
-            _tell_trouble(job, item.index, error)
             if transient and not retried:
                 retried = True
             else:

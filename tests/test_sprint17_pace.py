@@ -109,15 +109,26 @@ def test_it_can_go_below_the_settings_and_back_to_them():
     assert (line.pace.rows, line.pace.items) == (3, 8)
 
 
-def test_taken_for_a_robot_it_goes_down_to_one_and_stays_there():
+def test_taken_for_a_robot_one_from_youtube_is_left_for_ten_minutes():
     line = Line()
     line.run(60)
+    rows = line.pace.rows
+    assert rows > 3 and line.pace.youtube == pace.YOUTUBE
     assert line.pace.trouble(8, 'a', robot=True)
-    assert (line.pace.rows, line.pace.items) == (1, 1)
-    line.run(590)
-    assert (line.pace.rows, line.pace.items) == (1, 1)
+    assert line.pace.youtube == 1 and line.pace.rows == rows     # the other sites have nothing to do with it
     line.pace.idle()                                     # also for the downloads added after these
-    assert (line.pace.rows, line.pace.items) == (1, 1)
+    line.run(590)
+    assert line.pace.youtube == 1
+    line.run(20)
+    assert line.pace.youtube == 3                        # and back in steps
+    line.run(30)
+    assert line.pace.youtube == 5
+    line.run(200)
+    assert line.pace.youtube == pace.YOUTUBE
+
+
+def test_more_from_youtube_only_by_the_users_choice():
+    assert Pace(3, 3).youtube == pace.YOUTUBE and Pace(12, 3).youtube == 12
 
 
 def test_an_empty_queue_forgets_how_far_it_went():
@@ -277,10 +288,56 @@ def test_a_row_waiting_to_come_again_can_be_paused_cancelled_and_retried(quickly
 def test_taken_for_a_robot_the_row_does_not_ask_again(quickly):
     site = Site(took=0.5, most=2, robot=True)
     q = DownloadQueue(site, max_parallel=3, auto=True)
-    tasks = _fill(q, 8)
+    tasks = _fill(q, 8, TUBE)
     assert q.wait(30)
     assert site.refused == 1 and sum(t.status is Status.ERROR for t in tasks) == 1
-    assert q.max_parallel == 1
+
+
+TUBE = 'https://www.youtube.com/watch?v={}'
+
+
+def _running(tasks):
+    return sum(t.running for t in tasks)
+
+
+def test_a_robot_check_while_a_link_is_looked_up_leaves_one_from_youtube(quickly, monkeypatch):
+    """On the owner's PC the question came in the complete lookup in the background; nobody told the queue."""
+    monkeypatch.setattr(pace, 'REMEMBER', 60)
+    site = Site(took=0.3)
+    q = DownloadQueue(site, max_parallel=3, auto=True)
+    site.on_robot()                                      # nothing is running yet
+    tube, other = _fill(q, 5, TUBE), _fill(q, 30)
+    most = both = 0
+    while not all(t.finished for t in tube):
+        most, both = max(most, _running(tube)), max(both, _running(other))
+        time.sleep(0.01)
+    assert most == 1 and both >= 3                       # the other sites go on as before
+    assert q.wait(20) and all(t.status is Status.DONE for t in tube + other)
+
+
+def test_a_list_from_youtube_gives_its_places_back_then(quickly, monkeypatch):
+    monkeypatch.setattr(pace, 'REMEMBER', 60)
+    site = Site(took=0.3)
+    q = DownloadQueue(site, max_parallel=1, list_parallel=4, auto=True)
+    monkeypatch.setattr(queue, 'is_youtube', lambda url: True)
+    task = _fill(q, 1, 'lista:60')[0]
+    end = time.monotonic() + 5
+    while site.now < 4 and time.monotonic() < end:
+        time.sleep(0.01)
+    assert site.now >= 4
+    site.on_robot()
+    time.sleep(0.8)
+    assert site.now == 1 and task.running
+    q.cancel_all()
+    assert q.wait(5)
+
+
+def test_with_a_fixed_number_the_robot_check_changes_nothing(quickly):
+    site = Site(took=0.3)
+    q = DownloadQueue(site, max_parallel=3)
+    site.on_robot()
+    _fill(q, 6, TUBE)
+    assert q.wait(10) and site.peak == 3
 
 
 def test_the_setting_can_be_changed_while_downloading(quickly):
@@ -378,5 +435,5 @@ def test_a_refused_song_of_a_list_is_told_to_the_queue(site, tmp_path, monkeypat
 def test_what_counts_as_trouble(text, told):
     job, seen = Job(), []
     job.trouble = lambda position, robot: seen.append((position, robot))
-    engine._tell_trouble(job, 0, text)
+    Engine()._tell_trouble(job, 0, text)
     assert seen == told

@@ -11,6 +11,7 @@ waiting ones."""
 from __future__ import annotations
 
 import itertools
+import sys
 import threading
 import time
 from dataclasses import dataclass, field
@@ -24,7 +25,7 @@ from .errors import BlokiMusicError, explain
 from .job import DownloadPaused, Job
 from .log import log
 from .models import DownloadRequest, Progress, Status
-from .pace import CONNECTIONS, YOUTUBE, Pace
+from .pace import CONNECTIONS, Pace
 from .youtube import is_youtube
 
 _ids = itertools.count(1)
@@ -115,6 +116,7 @@ class DownloadQueue:
         different that should not be lost when the program ends (US-35); progress alone is not. `auto`: more of
         both when it helps (US-64)."""
         self.engine = engine or Engine()
+        self.engine.on_robot = self._taken_for_a_robot
         self._max = max(1, int(max_parallel))
         self._list = max(1, int(list_parallel or max_parallel))
         self._on_update = on_update or (lambda t: None)
@@ -307,7 +309,8 @@ class DownloadQueue:
 
     def _needs(self, p: _Places) -> bool:
         with self._lock:
-            return self._running > self._places or p.lent + 1 > self.list_parallel or self._next() is not None
+            return (self._running > self._places or p.lent + 1 > self.list_parallel or self._next() is not None
+                    or self._from_youtube(p.task) > self._most_from_youtube)
 
     # ---- internals --------------------------------------------------------------
     @property
@@ -324,12 +327,19 @@ class DownloadQueue:
                      if t.status is Status.QUEUED and t.not_before <= now and not self._full(t)), None)
 
     def _full(self, task: Task) -> bool:
-        """US-64: YouTube has a limit of its own, whatever the pace; more than that only by the user's choice."""
-        if not self._pace or not is_youtube(task.request.url):
-            return False
-        now = sum(1 + (t.job.slots.lent if t.job.slots else 0) for t in self._tasks
-                  if t.running and is_youtube(t.request.url))
-        return now >= max(YOUTUBE, self._max, self._list)
+        """US-64: YouTube has a limit of its own, whatever the pace."""
+        return self._from_youtube(task) >= self._most_from_youtube
+
+    @property
+    def _most_from_youtube(self) -> int:
+        return self._pace.youtube if self._pace else sys.maxsize
+
+    def _from_youtube(self, task: Task) -> int:
+        """So many are loading from YouTube, if `task` is from there too."""
+        if not is_youtube(task.request.url):
+            return 0
+        return sum(1 + (t.job.slots.lent if t.job.slots else 0) for t in self._tasks
+                   if t.running and is_youtube(t.request.url))
 
     # ---- the pace (US-64)
     def _beat(self) -> None:
@@ -360,6 +370,12 @@ class DownloadQueue:
         with self._lock:
             if self._pace:
                 self._pace.trouble(self._running, (task.id, position), robot)
+
+    def _taken_for_a_robot(self) -> None:
+        """YouTube asked that for a link that is looked up, perhaps before any download."""
+        with self._lock:
+            if self._pace:
+                self._pace.trouble(self._running, robot=True)
 
     def _comes_again(self, task: Task, e: BlokiMusicError) -> bool:
         """The site could not take so many downloads: this one waits a little and starts again."""

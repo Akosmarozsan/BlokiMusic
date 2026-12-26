@@ -11,7 +11,7 @@ from yt_dlp.extractor.youtube import YoutubeIE
 from yt_dlp.extractor.youtube._base import INNERTUBE_CLIENTS
 from yt_dlp.utils import ExtractorError
 
-from blokimusic.core import engine
+from blokimusic.core import engine, pace
 from blokimusic.core.engine import BlokiMusicError, Engine
 from blokimusic.core.fragments import pieces_per_item
 from blokimusic.core.job import DownloadPaused, Job
@@ -320,6 +320,50 @@ def test_the_complete_analysis_may_fail_in_the_background(youtube, tmp_path, mon
     eng.fetch_info(req.url)
     assert _until(lambda: not eng._looking)
     assert eng.download(req).files and youtube.names() == [(_id(1), 'gyors')]
+
+
+def _robot(youtube, *vids):
+    youtube.bot_check = True
+    youtube.busy.update(dict.fromkeys(vids, 1))
+    eng, told = Engine(), []
+    eng.on_robot = lambda: told.append(True)
+    return eng, told
+
+
+def test_a_robot_check_in_the_background_is_told_and_no_more_is_asked_there(youtube, tmp_path, monkeypatch):
+    """US-64, seen on the owner's PC: the quick lookup answered, then the complete one was asked whether this is
+    a robot. The queue has to know, and the next links are not looked up twice for a while."""
+    eng, told = _robot(youtube)
+    real = eng._keep_info
+
+    def keep(key, info):                         # the quick one is there: now YouTube loses its patience
+        youtube.busy[_id(1)] = 1
+        return real(key, info)
+    monkeypatch.setattr(eng, '_keep_info', keep)
+    eng.fetch_info(_song(_id(1), tmp_path).url)
+    assert _until(lambda: not eng._looking) and told == [True] and youtube.names() == BOTH
+    eng.fetch_info(_song(_id(2), tmp_path).url)
+    assert not eng._looking and youtube.names()[2:] == [(_id(2), 'gyors')]
+    assert eng.download(_song(_id(2), tmp_path / 'ki')).files
+    monkeypatch.setattr(pace, 'REMEMBER', 0)
+    eng.fetch_info(_song(_id(3), tmp_path).url)
+    assert _until(lambda: (_id(3), 'teljes') in youtube.names())
+
+
+def test_a_robot_check_for_the_quick_lookup_is_told_too(youtube, tmp_path):
+    eng, told = _robot(youtube, _id(1))
+    assert eng.fetch_info(_song(_id(1), tmp_path).url).title and told == [True]      # the complete one answered
+
+
+@pytest.mark.parametrize('as_list', [False, True])
+def test_a_robot_check_is_told_although_the_other_way_helped(youtube, tmp_path, as_list):
+    eng, _ = _robot(youtube, _id(1))
+    job, seen = _list_job([_id(1), _id(2)]) if as_list else Job(), []
+    job.trouble = lambda position, robot: seen.append((position, robot))
+    req = _song(_id(1), tmp_path / 'ki', playlist=as_list)
+    assert eng.download(req, job=job).files and seen == [(int(as_list), True)]
+    eng.fetch_info(_song(_id(3), tmp_path).url)
+    assert not eng._looking                      # nothing extra is asked now
 
 
 def test_a_list_or_another_site_is_not_analysed_twice(youtube, site_page, tmp_path):
