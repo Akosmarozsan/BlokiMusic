@@ -9,6 +9,13 @@ Ha a Windows azt írja, hogy „A Windows megvédte a számítógépet”, katti
 - **Két ablak:** ha a BlokiMusicot kétszer indítod el, a sort az elsőként indított ablak őrzi meg. A második ablak kilépéskor továbbra is rákérdez a futó letöltésekre.
 - A be nem fejezett letöltések listája csak a gépeden, a beállítások mellett tárolódik.
 
+A 2.6.0 verzió újdonságai:
+- **Spotify-linkek:** dal, album, lejátszási lista és előadó linkje is beilleszthető, Spotify-bejelentkezés nélkül. A hang nem a Spotifyról jön: a program a Spotify nyilvános oldaláról csak a dalok adatait olvassa ki, és a megegyező felvételt keresi meg a YouTube-on. Ezt a letöltés előtt ki is írja.
+- **Csak a biztosan egyező felvétel:** a címnek, az előadónak és a hossznak is egyeznie kell. Élő felvételt, remixet vagy karaokét csak akkor tölt le, ha a Spotifyon is az volt. Ha nincs biztos találat, nem tölt le mást helyette, hanem megmondja, melyik dal maradt ki.
+- **Pontos zenei adatok:** a fájlba a Spotify címe, előadói, albuma, éve, sorszáma és borítója kerül. A megtalált felvételt letöltés előtt meg is nyithatod a YouTube-on.
+- **Hosszú Spotify-listák:** belépés nélkül a Spotify egy listából legfeljebb 100 dalt mutat meg. A program kiírja, hány dal marad ki.
+- **Javítva, kis ablak:** a legkisebb ablakméretben a zenei beállítások jelölőnégyzetei nem lógnak ki, hanem két sorba kerülnek.
+
 A 2.5.0 verzió újdonságai:
 - **Kitöltött zenei adatok:** elemzés után a cím, az előadó, az album, az év és a többi mezőben már az áll, ami a fájlba kerül. Letöltés előtt bármelyiket átírhatod vagy kiürítheted. Teljes lejátszási listánál a cím, az előadó és a sorszám számonként töltődik ki.
 - **Tiszta cím és előadó:** a „| Official Video”-féle toldalék és az előadó neve nem marad a címben. Az élő, remix és akusztikus jelölés megmarad.

@@ -27,6 +27,7 @@ from .playlist import Item, ListProgress, is_playlist, playlist_fields, playlist
 from .postprocess import finish_file
 from .quality import audio_source
 from .sites import TidyPP, name_tracks
+from .spotify import Known, OwnFolderPP, open_ydl
 from .subtitles import SUB_EXTS
 from .system import find_deno, find_ffmpeg, js_runtimes
 from .youtube import QUICK_MARK, QUICK_PIECE_RETRIES, QuickLookup, lookup_failed, starts_in
@@ -171,7 +172,7 @@ class _Downloader:
     worker gets from a playlist (kept between them, so what yt-dlp learnt about the site is reused)."""
 
     def __init__(self, base: dict[str, Any], req: DownloadRequest, cancel: threading.Event, job: Job,
-                 on_file: FileCb, attempt: int):
+                 on_file: FileCb, attempt: int, songs: Known):
         self._cancel, self._job, self._attempt, self._retries = cancel, job, attempt, req.retries
         self._emit: ProgressCb = lambda p: None
         self._index = self._count = None
@@ -181,8 +182,9 @@ class _Downloader:
         opts = base | build_ydl_opts(req, '', self._hook, self._pp_hook, self.logger, careful=attempt > 0)
         if job.info:
             opts.pop('playlist_items', None)     # the items are picked already
-        self.ydl = yt_dlp.YoutubeDL(opts)
+        self.ydl = open_ydl(opts, songs)
         self.ydl.add_post_processor(TidyPP(self.ydl), when='pre_process')
+        self.ydl.add_post_processor(OwnFolderPP(self.ydl), when='pre_process')
         self.ydl.add_post_processor(PiecesPP(self.ydl), when='before_dl')
         self.ydl.add_post_processor(_WaitPP(self.ydl, self._stop_if_asked), when='before_dl')
         self._final = _FinalFilePP(self.ydl, req, on_file, cancel)
@@ -284,6 +286,7 @@ class Engine:
         self._infos_lock = threading.Lock()
         self._looking: dict[tuple, threading.Event] = {}        # complete lookups in the background
         self._quick = QuickLookup()
+        self._songs = Known()
 
     def _base(self) -> dict[str, Any]:
         o: dict[str, Any] = {'quiet': True, 'no_warnings': True, 'noprogress': True,
@@ -340,7 +343,7 @@ class Engine:
             quick = self._quick.wanted(url, cookies_browser)
         while True:
             try:
-                with yt_dlp.YoutubeDL(opts | {'extractor_args': QuickLookup.args(quick)}) as ydl:
+                with open_ydl(opts | {'extractor_args': QuickLookup.args(quick)}, self._songs) as ydl:
                     ydl.add_post_processor(TidyPP(ydl), when='pre_process')
                     info = ydl.extract_info(url, download=False)
                     name_tracks(ydl, info)
@@ -509,7 +512,7 @@ class Engine:
 
         errors: list[str] = []
         try:
-            with _Downloader(self._base(), req, cancel, job, on_file, attempt) as d:
+            with _Downloader(self._base(), req, cancel, job, on_file, attempt, self._songs) as d:
                 errors = d.logger.errors
                 info, files = d.run(folder, start, show, quick)
         except DownloadCancelled:
@@ -549,7 +552,7 @@ class Engine:
         later: list[Item] = []                   # the site was too busy for these
 
         def worker(next_item: Callable[[], Item | None]) -> None:
-            with _Downloader(self._base(), req, cancel, job, on_file, attempt) as d:
+            with _Downloader(self._base(), req, cancel, job, on_file, attempt, self._songs) as d:
                 while (item := next_item()) is not None:
                     if self._download_item(d, item, playlist_fields(info, item, len(items)), req, job,
                                            os.path.join(folder, f'{item.index:04d}'), progress, pieces):

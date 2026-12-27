@@ -14,6 +14,8 @@ import threading
 import time
 from typing import Any
 
+from .spotify import is_spotify
+
 # without the '-' ones yt-dlp would ask other players for a video made for children, and be content with
 # the fewer qualities those know
 QUICK = {'youtube': {'player_client': ['visionos', '-ios_producer', '-web_embedded']}}
@@ -49,9 +51,9 @@ class QuickLookup:
         self._misses = 0
 
     def wanted(self, url: str, cookies_browser: str | None = None) -> bool:
-        """Not with cookies: the quick player cannot sign in."""
+        """Not with cookies: the quick player cannot sign in. The sound of a Spotify link is from YouTube too."""
         with self._lock:
-            return bool(_YOUTUBE.match(url.strip())) and not cookies_browser and self._misses < self.GIVE_UP
+            return bool(_YOUTUBE.match(url.strip()) or is_spotify(url)) and not cookies_browser and self._misses < self.GIVE_UP
 
     def learn(self, quick: bool, info: dict[str, Any] | None, cookies_browser: str | None = None) -> None:
         """`info`: what was found in the end, `quick`: in which way."""

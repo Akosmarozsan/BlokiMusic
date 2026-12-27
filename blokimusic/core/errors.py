@@ -10,6 +10,9 @@ import re
 
 from yt_dlp.utils import GeoRestrictedError
 
+from .spotify import CHANGED, NOT_FOUND, NOT_SHOWN, NOTHING, OTHER_KIND
+
+
 class BlokiMusicError(Exception):
     """Error with a message that can be shown to the user as-is (Hungarian)."""
 
@@ -38,6 +41,12 @@ _LOCAL = [
 
 # the first line that fits is told, so the exact ones come before the general ones
 _KNOWN = [
+    # Spotify links (US-66..68), core/spotify.py
+    (NOT_FOUND.lower(), 'Ehhez a dalhoz nem találtunk biztosan ugyanolyan felvételt a YouTube-on, ezért nem töltöttük le.'),
+    (NOT_SHOWN.lower(), 'Ezt a Spotify belépés nélkül nem mutatja meg. A lejátszási listát a Spotifyban lehet nyilvánossá tenni.'),
+    (NOTHING.lower(), 'Ezen a linken a Spotify nem mutat semmit. Nézd meg, jó-e a link.'),
+    (CHANGED.lower(), 'A Spotify oldala megváltozott, ezért a dal adatait most nem tudjuk kiolvasni.'),
+    (OTHER_KIND.lower(), 'A Spotifyról dal, album és lejátszási lista linkje használható.'),
     (r'unsupported url', 'Ez a link nem támogatott, vagy nem médiát tartalmaz.'),
     (r'is not a valid url', 'Érvénytelen link.'),
     (r'cookie database|cookies database|decrypt with dpapi|failed to load cookies',

@@ -7,6 +7,8 @@ import re
 import threading
 from urllib.parse import urlsplit
 
+from .spotify import LINKS
+
 _URL_RE = re.compile(r'https?://[^\s<>"\'`]+', re.I)
 _TRAILING = '.,;:!?)]}»”’\''
 MAX_SCAN = 4000   # a huge clipboard (a whole document) is only looked at this far
@@ -14,6 +16,7 @@ MAX_SCAN = 4000   # a huge clipboard (a whole document) is only looked at this f
 MEDIA_EXT = ('.mp4', '.m4v', '.mkv', '.webm', '.mov', '.avi', '.mp3', '.m4a', '.aac', '.ogg', '.opus',
              '.flac', '.wav', '.m3u8', '.mpd')
 
+_NOT_SITES = ('Generic', 'KnownDRM', 'KnownPiracy', 'KnownLiability')
 _extractors: list | None = None
 _lock = threading.Lock()
 
@@ -40,12 +43,13 @@ def first_link(text: str | None) -> str | None:
 
 
 def _site_extractors() -> list:
-    """yt-dlp's extractors except the catch-all generic one (built once, ~0.2 s)."""
+    """The program's own and yt-dlp's extractors, except the catch-all generic one and those that only refuse
+    a site (built once, ~0.2 s)."""
     global _extractors
     with _lock:
         if _extractors is None:
             from yt_dlp.extractor import gen_extractor_classes
-            _extractors = [ie for ie in gen_extractor_classes() if ie.ie_key() != 'Generic']
+            _extractors = [*LINKS, *(ie for ie in gen_extractor_classes() if ie.ie_key() not in _NOT_SITES)]
         return _extractors
 
 
