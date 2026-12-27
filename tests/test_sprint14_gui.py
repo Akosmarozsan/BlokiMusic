@@ -241,6 +241,12 @@ def test_the_note_is_only_about_the_analysed_video(page):
     assert not page.video_note.isVisible()
 
 
+def test_the_note_goes_when_the_same_link_fails_next_time(win, page):
+    page.h264_chk.click()
+    _analyze(win, URL, BlokiMusicError(UNKNOWN, RAW))
+    assert not page.video_note.isVisible() and page.build_request().to_h264 is False
+
+
 @pytest.mark.skipif(not FF, reason='ffmpeg missing')
 def test_the_tick_really_converts(win, server, media_root, tmp_path):
     """From the analysis to the finished file, with a real VP9 video."""

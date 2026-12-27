@@ -17,7 +17,7 @@ from test_sprint13_core import _id, _list_job, _song, youtube  # noqa: F401 (a f
 
 from blokimusic.core.engine import Engine
 from blokimusic.core.job import RUNNING, DownloadPaused
-from blokimusic.core.models import DownloadRequest, DownloadResult, Mode, Progress, Status
+from blokimusic.core.models import AudioSource, DownloadRequest, DownloadResult, Mode, Progress, Status
 from blokimusic.core.queue import DownloadQueue, Task
 from blokimusic.core.saved_queue import SavedQueue
 
@@ -107,6 +107,27 @@ def test_what_is_not_finished_comes_back_in_order(tmp_path, path):
     assert all(t.status is Status.PAUSED and t.job.pause.is_set() for t in back)
     assert not {t.id for t in back} & {t.id for t in q.tasks}
     assert ready.finished and bad.finished
+
+
+def test_the_sound_of_the_source_is_still_known(tmp_path, path):
+    """US-48: else a copied sound of 130 kbps would be shown with the chosen 320 until it is continued."""
+    q = DownloadQueue(Idle(), max_parallel=1)
+    sounds = [AudioSource('opus', 130), AudioSource('flac'), None]
+    for n, sound in enumerate(sounds):
+        q.add(_req(f'v{n}', tmp_path, mode=Mode.AUDIO, audio_format='opus'), source=sound)
+    saved = SavedQueue(path)
+    assert q.suspend(5)
+    assert saved.save(q.tasks)
+    saved.close()
+    assert [t.source for t in _after_restart(path)] == sounds
+
+
+@pytest.mark.parametrize('sound', ['opus', ['opus', 130], {'kbps': 130}, {'codec': None, 'kbps': 130}, {'codec': 'opus', 'kbps': 'sok'}])
+def test_a_damaged_sound_does_not_cost_the_download(tmp_path, path, sound):
+    os.makedirs(os.path.dirname(path))
+    with open(path, 'w', encoding='utf-8') as f:
+        json.dump({'version': 1, 'tasks': [{'title': 'Dal', 'source': sound, 'request': {'url': 'v', 'output_dir': str(tmp_path)}}]}, f)
+    assert [(t.title, t.source) for t in _after_restart(path)] == [('Dal', None)]
 
 
 def test_nothing_is_kept_of_an_empty_queue(tmp_path, path):
@@ -428,7 +449,7 @@ def test_a_killed_program_loses_only_the_half_finished_file(site, tmp_path, path
         p.wait(10)
     site.rate = 2_000_000
     single, songs = _after_restart(path)
-    assert (single.title, songs.title) == ('Nagy', 'Lista')
+    assert (single.title, songs.title) == ('nagy', 'Lista')     # what its site calls it (B17)
     assert single.job.folder is None and single.percent == 0.0 and len(songs.job.finished) >= 2
     assert [n for n in os.listdir(out) if n.startswith('.')] == []       # the half-finished files are gone
     q = DownloadQueue(Engine(), max_parallel=2, list_parallel=2)

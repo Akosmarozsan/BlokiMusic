@@ -2,12 +2,26 @@
 
 Ha a Windows azt írja, hogy „A Windows megvédte a számítógépet”, kattints a „További információ”, majd a „Futtatás mindenképp” gombra. A program még nem rendelkezik fizetős digitális aláírással.
 
-Újdonságok a 2.5.0 verzióban:
+Újdonságok a 2.7.0 verzióban:
 - **A letöltési sor megmarad:** letöltés közben is nyugodtan bezárhatod a programot, kilépéskor nem kérdez semmit. A következő indításkor egy sáv szól, hogy hány letöltés maradt félbe, és a „Folytatás” gombbal onnan mennek tovább, ahol abbamaradtak. A „Később” gombbal szüneteltetve maradnak a Sor oldalon. Magától semmi nem indul el.
 - **Áramszünet vagy Windows-újraindítás után is megvan a sor.** Ilyenkor a félkész fájl elölről indul, de a lejátszási listák már kész dalai megmaradnak.
 - **Újraindítás motorfrissítés után:** a futó letöltések ekkor sem vesznek el, az újraindított program felajánlja a folytatásukat.
 - **Két ablak:** ha a BlokiMusicot kétszer indítod el, a sort az elsőként indított ablak őrzi meg. A második ablak kilépéskor továbbra is rákérdez a futó letöltésekre.
 - A be nem fejezett letöltések listája csak a gépeden, a beállítások mellett tárolódik.
+
+A 2.5.0 verzió újdonságai:
+- **Kitöltött zenei adatok:** elemzés után a cím, az előadó, az album, az év és a többi mezőben már az áll, ami a fájlba kerül. Letöltés előtt bármelyiket átírhatod vagy kiürítheted. Teljes lejátszási listánál a cím, az előadó és a sorszám számonként töltődik ki.
+- **Tiszta cím és előadó:** a „| Official Video”-féle toldalék és az előadó neve nem marad a címben. Az élő, remix és akusztikus jelölés megmarad.
+- **Valódi bitráta:** a formátum alatt látod, milyen a forrás hangja, a sor és az előzmények pedig a kész fájl valódi bitrátáját mutatják. Gyengébb forrásból a 320 kbps sem szól jobban, ezt a program most megmondja.
+- **Borító fekete csíkok nélkül:** a régi, 4:3-as képkeretbe tett videók borítójáról lekerülnek a fekete sávok.
+- **Kisebb FLAC:** veszteséges forrásból (ilyen a YouTube és a SoundCloud) 16 bites FLAC készül. Eddig 24 bites volt, ami nagyobb fájl, de nem szól jobban.
+- **SoundCloud-lista:** a dalok választójában a címek állnak, nem számok.
+- **Visszavonható törlés:** az előzmények törlése után a „Visszavonás” gomb visszahozza a listát, amíg az oldalon maradsz. A letöltött fájlokhoz a törlés sem nyúl.
+- **Keresés ékezet nélkül:** az előzményekben az „eloado” az „Előadó”-t is megtalálja.
+- **Görgetés:** az egér görgője az oldalt mozgatja, és nem írja át véletlenül a számokat és a listák értékét.
+- **Az új letöltés látszik:** hosszú sorban a lista magától az új letöltéshez gördül.
+- **Javítva, OPUS és OGG:** mono vagy régi felvételből 320 kbps-nál hibával megállt a letöltés.
+- **Javítva, hibás adatok:** a feltöltő e-mail-címe nem kerül az előadó helyére, egy oldal egyetlen száma nem kap „(1)”-et a címe végére, és az ismeretlen kodekű videóra nem írja a program, hogy „Csak hang”.
 
 A 2.4.0 verzió újdonságai:
 - **Letöltőmotor frissítése egy gombbal:** ha egy oldal hirtelen nem működik, a Beállítások → Motor frissítése gomb letölti a legújabb yt-dlp-t, a telepített programban is. A program előbb ellenőrzi és kipróbálja az új motort, az „Újraindítás most” gomb után pedig már azt használja. Ha az új motor mégsem indul el, a program a beépítettel működik tovább, és ezt megírja.
