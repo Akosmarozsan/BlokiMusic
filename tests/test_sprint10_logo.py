@@ -1,9 +1,9 @@
-"""US-40: the owner's new logo everywhere (app icon, installer, download page, social card, README).
+"""US-40, US-69: the owner's logo everywhere (app icon, installer, download page, social card, README).
 
-The master is the owner's file packaging/brand/BlokiMusic-banner.svg; every picture is cut from it
-by packaging/brand_assets.py. These tests check that the master is unchanged, that every picture
-is up to date with it, that small sizes stay sharp, and that the app, the installer and the page
-use the new files.
+The master is packaging/brand/BlokiMusic-banner.svg (the owner's tile and wordmark); every picture is
+cut from it by packaging/brand_assets.py. These tests check that the master is unchanged, that every
+picture (the screenshots too) is up to date with it, that small sizes stay sharp, and that the app,
+the installer and the page use the new files.
 """
 import hashlib
 import importlib.util
@@ -14,13 +14,13 @@ import sys
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 
 import pytest  # noqa: E402
-from PIL import Image  # noqa: E402
+from PIL import Image, ImageChops, ImageStat  # noqa: E402
 
 import blokimusic  # noqa: E402
 from test_sprint6_site import browser, open_page, site  # noqa: E402,F401  (fixtures)
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-MASTER_SHA256 = '70943623915aab0befdb62793bc56bd435ec4d7cc20295874750214a97da4a3d'   # as uploaded 2026-12-21
+MASTER_SHA256 = 'c8fb14bc5cbd0424220b61f690eab15a2e1868961110fc16bae4cae40faa6c4c'   # the owner's tile of 2026-12-27
 
 spec = importlib.util.spec_from_file_location('brand_assets', os.path.join(ROOT, 'packaging', 'brand_assets.py'))
 ba = importlib.util.module_from_spec(spec)
@@ -157,6 +157,10 @@ def test_installer_pictures_fit_every_dpi_step():
         assert not os.path.exists(path('packaging', old))
 
 
+def test_update_makes_windows_drop_the_cached_icons():
+    assert iss_value('ChangesAssociations') == 'yes'
+
+
 def test_installer_needs_inno_that_reads_png():
     assert 'Inno Setup 6.6+' in read('packaging', 'blokimusic.iss')     # PNG wizard images: 6.5.2 and later
 
@@ -203,6 +207,29 @@ def test_header_logo_is_crisp_on_every_screen(browser, site, dpr, want):  # noqa
     for rel in ('favicon-16.png', 'favicon-32.png', 'favicon.png', 'apple-touch-icon.png', 'og.png'):
         assert page.request.get(site + 'assets/' + rel).status == 200
     ctx.close()
+
+
+@pytest.mark.parametrize('name, n', [
+    ('beallitasok.png', 32), ('letoltes-video.png', 32), ('letoltes-zene.png', 32), ('sor.png', 32),
+    ('tema-oled.png', 32), ('tema-vilagos.png', 32), ('beallito-varazslo.png', 40)])
+def test_screenshots_show_the_current_logo(name, n):
+    shot = Image.open(path('docs', 'screenshots', name)).convert('RGB').tobytes()
+    icon = Image.open(path('blokimusic', 'assets', f'icon-{n}.png')).convert('RGB')
+    for y in (n // 4, n // 2, n * 3 // 4):                                # whole pixel rows of the icon
+        assert icon.crop((2, y, n - 2, y + 1)).tobytes() in shot, f'{name}: run packaging/screenshots.py'
+
+
+def test_page_picture_is_the_current_screenshot():
+    shot = Image.open(path('docs', 'screenshots', 'letoltes-video.png')).convert('RGB')
+    row = Image.open(path('blokimusic', 'assets', 'icon-32.png')).convert('RGB').crop((2, 16, 30, 17)).tobytes()
+    y, x = divmod(shot.tobytes().index(row) // 3, shot.width)              # the logo's place in the sidebar
+    for name in ('app.webp', 'app-800.webp'):
+        im = Image.open(path('docs', 'assets', name)).convert('RGB')
+        k = im.width / shot.width
+        box = tuple(round(v * k) for v in (x, y - 14, x + 28, y + 14))
+        want = shot.resize(im.size, Image.LANCZOS).crop(box)
+        diff = ImageStat.Stat(ImageChops.difference(im.crop(box), want)).mean
+        assert max(diff) < 12, (name, diff)                              # WebP is lossy; another logo is ~36 off
 
 
 def test_readme_and_notes_show_the_new_logo():
