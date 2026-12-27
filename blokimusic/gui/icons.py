@@ -40,6 +40,12 @@ def app_icon() -> QIcon:
     return icon
 
 
+def images_ok() -> bool:
+    """For the build check: the icon and the arrows of the lists and number fields are there and can be drawn."""
+    arrows = (QIcon(asset_path(f'chevron-{d}.svg')).pixmap(12, 12) for d in ('up', 'down'))
+    return not app_icon().isNull() and not any(p.isNull() for p in arrows)
+
+
 def svg_pixmap(key: str, color: str, size: int = 20, dpr: float = 2.0) -> QPixmap:
     svg = (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="{color}" '
            f'stroke-width="2" stroke-linecap="round" stroke-linejoin="round">{_SVG[key]}</svg>')

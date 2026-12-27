@@ -268,7 +268,7 @@ def test_the_program_really_ends_and_the_file_goes_on(app, start, tmp_path, monk
         site.log.clear()
         from blokimusic.core.engine import Engine
         win = start(Engine())
-        assert _bar(win) == '1 letöltés félbemaradt. Nagy'
+        assert _bar(win) == '1 letöltés félbemaradt. nagy'         # what its site calls it (B17)
         task, = win.queue.tasks
         assert 30 < task.percent < 100
         win.resume_bar.go_btn.click()

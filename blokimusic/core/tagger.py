@@ -4,6 +4,7 @@ from __future__ import annotations
 import base64
 import io
 import os
+from collections.abc import Iterable
 
 from PIL import Image
 from mutagen.flac import FLAC, Picture
@@ -13,16 +14,18 @@ from mutagen.oggopus import OggOpus
 from mutagen.oggvorbis import OggVorbis
 from mutagen.wave import WAVE
 
+from .cover import trim_bars
+
 COVER_MAX = 1200
 
 
 def prepare_cover(data_or_path: bytes | str, square: bool = True, max_size: int = COVER_MAX) -> bytes:
-    """Any image -> baseline RGB JPEG; optionally centre-cropped to a square."""
+    """Any image -> baseline RGB JPEG without black bars; optionally centre-cropped to a square."""
     if isinstance(data_or_path, (bytes, bytearray)):
         img = Image.open(io.BytesIO(data_or_path))
     else:
         img = Image.open(data_or_path)
-    img = img.convert('RGB')
+    img = trim_bars(img.convert('RGB'))
     if square:
         w, h = img.size
         s = min(w, h)
@@ -79,7 +82,8 @@ def _track_no(value: str) -> int | None:
         return None
 
 
-def write_tags(path: str, tags: dict[str, str], cover: bytes | None = None) -> None:
+def write_tags(path: str, tags: dict[str, str], cover: bytes | None = None, cleared: Iterable[str] = ()) -> None:
+    """`cleared`: fields the source file may have filled, and the user emptied."""
     ext = os.path.splitext(path)[1].lower().lstrip('.')
     if ext == 'mp3':
         try:
@@ -101,9 +105,13 @@ def write_tags(path: str, tags: dict[str, str], cover: bytes | None = None) -> N
         for k, atom in _MP4.items():
             if tags.get(k):
                 f.tags[atom] = [tags[k]]
+            elif k in cleared:
+                f.tags.pop(atom, None)
         n = _track_no(tags.get('track', ''))
         if n:
             f.tags['trkn'] = [(n, 0)]
+        elif 'track' in cleared:
+            f.tags.pop('trkn', None)
         if cover:
             f.tags['covr'] = [MP4Cover(cover, imageformat=MP4Cover.FORMAT_JPEG)]
         f.save()
@@ -112,6 +120,8 @@ def write_tags(path: str, tags: dict[str, str], cover: bytes | None = None) -> N
         for k, name in _VORBIS.items():
             if tags.get(k):
                 f[name] = tags[k]
+            elif k in cleared:
+                f.pop(name, None)
         if cover:
             f.clear_pictures()
             f.add_picture(_picture(cover))
@@ -121,6 +131,8 @@ def write_tags(path: str, tags: dict[str, str], cover: bytes | None = None) -> N
         for k, name in _VORBIS.items():
             if tags.get(k):
                 f[name] = [tags[k]]
+            elif k in cleared:
+                f.pop(name, None)
         if cover:
             f['METADATA_BLOCK_PICTURE'] = [base64.b64encode(_picture(cover).write()).decode('ascii')]
         f.save()

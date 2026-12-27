@@ -20,7 +20,7 @@ from typing import IO, Any
 
 from . import drive
 from .job import FOLDER_PREFIX, RUNNING, Job, delete, traces
-from .models import DownloadRequest, Mode, Status
+from .models import AudioSource, DownloadRequest, Mode, Status
 from .playlist import is_playlist
 from .presets import AUDIO_FORMATS, VIDEO_FORMATS
 from .queue import Task
@@ -67,7 +67,8 @@ def _small_list(info: dict[str, Any] | None) -> dict[str, Any] | None:
 def _to_dict(task: Task) -> dict[str, Any]:
     job = task.job
     return {'title': task.title, 'site': task.site, 'count': task.playlist_count, 'percent': task.percent,
-            'request': asdict(task.request), 'folder': job.folder, 'finished': dict(job.finished),
+            'source': asdict(task.source) if task.source else None, 'request': asdict(task.request),
+            'folder': job.folder, 'finished': dict(job.finished),
             'percents': dict(job.percents), 'quick': dict(job.quick), 'list': _small_list(job.info),
             'ready': dict(job.ready), 'cramped': job.cramped}
 
@@ -102,6 +103,12 @@ def _noted(folder: str) -> dict[int, list[str]]:
     return found
 
 
+def _sound(raw: Any) -> AudioSource | None:
+    if isinstance(raw, dict) and isinstance(raw.get('codec'), str) and isinstance(raw.get('kbps'), int | None):
+        return AudioSource(raw['codec'], raw.get('kbps'))
+    return None
+
+
 def _to_task(raw: dict[str, Any], leftover: list[str]) -> Task:
     """`leftover` gets the temp folder if it is of no more use."""
     known = {f.name for f in fields(DownloadRequest)}
@@ -109,7 +116,8 @@ def _to_task(raw: dict[str, Any], leftover: list[str]) -> Task:
     req.mode = Mode(req.mode)
     if req.video_format not in VIDEO_FORMATS or req.audio_format not in AUDIO_FORMATS:
         raise ValueError('unknown format')
-    task = Task(req, str(raw['title']), status=Status.PAUSED, playlist_count=raw.get('count'), site=raw.get('site') or '')
+    task = Task(req, str(raw['title']), status=Status.PAUSED, playlist_count=raw.get('count'), site=raw.get('site') or '',
+                source=_sound(raw.get('source')))
     job: Job = task.job
     job.pause.set()
     job.info = raw.get('list')

@@ -29,6 +29,8 @@ FPS_PP_KEY = 'BlokiFps'           # a lower frame rate at the same size (US-47)
 MOV_TAGS_PP_KEY = 'BlokiMovTags'  # the empty tag block the cover goes into
 FINAL_PP_KEY = 'BlokiFinal'       # tags, chapters and cover written at once (US-65, core/finalpp.py)
 
+AUDIO_PP_KEY = 'BlokiAudio'         # core/audiopp.py: FLAC with the source's bit depth (US-48)
+
 VIDEO_FORMATS: dict[str, VideoFormat] = {
     'mp4': VideoFormat('mp4', 'MP4 (H.264 / AAC)', 'mp4', ('vext:mp4', 'vcodec:h264', 'aext:m4a', 'acodec:aac', 'hdr:sdr'),
                        'own', True, True),

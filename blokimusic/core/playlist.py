@@ -107,7 +107,8 @@ class ListProgress:
         return Progress(Status.DOWNLOADING if loading or not parts else Status.PROCESSING, percent,
                         sum(p.speed or 0 for p in loading) or None, eta,
                         playlist_index=self._order, playlist_count=self.total, playlist_done=self._done,
-                        playlist_active=len(parts), playlist_failed=len(self._failed), retry=self.retry)
+                        playlist_active=len(parts), playlist_failed=len(self._failed), retry=self.retry,
+                        source=next((p.source for p in parts if p.source), None))
 
 
 def run_items(items: list[Item], worker: Callable[[Callable[[], Item | None]], None], slots=None,

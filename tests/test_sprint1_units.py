@@ -1,10 +1,11 @@
 import pytest
 from yt_dlp.utils import FormatSorter
 
-from blokimusic.core.info import available_heights, clean_title, parse_info, split_artist_title, tags_from_info
+from blokimusic.core.info import available_heights, parse_info, tags_from_info
 from blokimusic.core.models import DownloadRequest, MediaInfo, Mode
 from blokimusic.core.options import STEREO, build_ydl_opts, format_selector, format_sort, output_template
 from blokimusic.core.presets import AUDIO_FORMATS, VIDEO_FORMATS, qualities_for
+from blokimusic.core.titles import clean_title, split_artist_title
 
 
 def req(**kw):
@@ -43,14 +44,14 @@ def test_video_postprocessors_per_container():
 
 def test_audio_postprocessors_and_bitrate():
     o = build_ydl_opts(req(mode=Mode.AUDIO, audio_format='mp3', audio_bitrate=256), '/tmp/t')
-    ex = next(p for p in o['postprocessors'] if p['key'] == 'FFmpegExtractAudio')
+    ex = next(p for p in o['postprocessors'] if p['key'] == 'BlokiAudio')
     assert ex['preferredcodec'] == 'mp3' and ex['preferredquality'] == '256'
     assert o['writethumbnail'] is True and 'merge_output_format' not in o
     o = build_ydl_opts(req(mode=Mode.AUDIO, audio_format='flac'), '/tmp/t')
-    ex = next(p for p in o['postprocessors'] if p['key'] == 'FFmpegExtractAudio')
+    ex = next(p for p in o['postprocessors'] if p['key'] == 'BlokiAudio')
     assert ex['preferredquality'] is None
     assert next(p for p in build_ydl_opts(req(mode=Mode.AUDIO, audio_format='ogg'), '/t')['postprocessors']
-                if p['key'] == 'FFmpegExtractAudio')['preferredcodec'] == 'vorbis'
+                if p['key'] == 'BlokiAudio')['preferredcodec'] == 'vorbis'
 
 
 def test_audio_codecs_exist_in_ytdlp():
