@@ -7,6 +7,7 @@ Ha a Windows azt írja, hogy „A Windows megvédte a számítógépet”, katti
 - **Áramszünet vagy Windows-újraindítás után is megvan a sor.** Ilyenkor a félkész fájl elölről indul, de a lejátszási listák már kész dalai megmaradnak.
 - **Újraindítás motorfrissítés után:** a futó letöltések ekkor sem vesznek el, az újraindított program felajánlja a folytatásukat.
 - **Két ablak:** ha a BlokiMusicot kétszer indítod el, a sort az elsőként indított ablak őrzi meg. A második ablak kilépéskor továbbra is rákérdez a futó letöltésekre.
+- **Javítva, előzmények két ablaknál:** mindkét ablak letöltései megmaradnak az Előzményekben. Eddig az egyik ablak felülírhatta a másik bejegyzéseit.
 - A be nem fejezett letöltések listája csak a gépeden, a beállítások mellett tárolódik.
 
 A 2.6.0 verzió újdonságai:
