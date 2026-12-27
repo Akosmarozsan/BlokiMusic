@@ -2,7 +2,10 @@
 
 Ha a Windows azt írja, hogy „A Windows megvédte a számítógépet”, kattints a „További információ”, majd a „Futtatás mindenképp” gombra. A program még nem rendelkezik fizetős digitális aláírással.
 
-Újdonságok a 2.8.0 verzióban:
+Újdonságok a 2.8.1 verzióban:
+- **Új logó:** a BlokiMusic logója mostantól egy acélkék pixelekből rajzolt kockafej. Ez látszik a programban, a tálcán, a Start menüben, az asztali parancsikonon, a telepítőben és a letöltőoldalon is. Minden más változatlan.
+
+A 2.8.0 verzió újdonságai:
 - **Gyors letöltés pendrive-ra, külső és hálózati meghajtóra:** ha a letöltési mappa lassabb meghajtón van, a program a gép gyorsabb meghajtóján készíti el a fájlt, és csak a készet másolja át. A sorban ilyenkor a „Másolás a mappába” felirat látszik. Beállítani nem kell semmit.
 - **Ha közben betelik vagy kihúzod a meghajtót,** a kész fájl nem vész el: a Letöltések mappába kerül, és a program megírja, hová.
 - **Több letöltés egyszerre, amíg gyorsabb:** ha sok letöltés vár, a program magától többet is indít a beállított számnál (legfeljebb 16-ot, a YouTube-ról a Spotify-linkekkel együtt 8-at), de csak akkor marad így, ha attól összesen gyorsabb. Ha egy oldal nem bírja, visszavesz, és az emiatt megszakadt letöltéseket magától újraindítja. A Beállításokban kikapcsolható.

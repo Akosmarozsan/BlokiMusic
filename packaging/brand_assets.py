@@ -2,9 +2,9 @@
 
     python packaging/brand_assets.py
 
-The master is the owner's own file, packaging/brand/BlokiMusic-banner.svg (1080x1080: a 48x48
-steel-blue pixel mosaic on a dark rounded tile, the "BlokiMusic" wordmark and a short brand-colour
-bar). It is never edited; everything below is cut from it. Needs Pillow and Playwright (Chrome or
+The master is packaging/brand/BlokiMusic-banner.svg (1080x1080: the owner's tile, a 48x48 steel-blue
+pixel mosaic of a cartoon block head, the "BlokiMusic" wordmark and a short brand-colour bar). It is
+never edited; everything below is cut from it. Needs Pillow and Playwright (Chrome or
 Chromium; the tests use the same). Writes:
 
   blokimusic/assets/  icon.svg (the tile), icon-1024.png, icon.png (256), icon-<n>.png, icon.ico
