@@ -209,6 +209,7 @@ class MainWindow(QMainWindow):
         self.nav_buttons[index].setChecked(True)
         self.resume_bar.show_on(index != 1)
         if index == 2:
+            self.history.reload()                # another window may have written it
             self.history_page.refresh()
         if index == 0 and self.isActiveWindow():
             self.download_page.check_clipboard()
@@ -305,6 +306,9 @@ class MainWindow(QMainWindow):
         if not self.saved.take_over():
             return
         self._saved_timer.stop()
+        self.history.reload()                    # the old program wrote its last entries while it was closing
+        if self.stack.currentIndex() == 2:
+            self.history_page.item_added()
         left = self.saved.load()
         self.queue.restore(left)
         self.queue_page.rebuild(self.queue.tasks)

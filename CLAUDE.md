@@ -58,7 +58,8 @@ blokimusic/
     motor.py (a frissített yt-dlp a %APPDATA%\BlokiMusic\motor mappából; yt_dlp-t NEM importálhat, mert előtte fut;
               restart(): az „Újraindítás most”, a `main()` hívja, amikor az ablak már bezárult)
     trial.py (`BlokiMusic --motor-proba <mappa> <válaszfájl>`: elindul-e a letöltött motor)
-    settings.py (%APPDATA%\BlokiMusic; a régi BlokiToki- vagy MediaGrab-mappát egyszer átköltözteti)
+    settings.py (%APPDATA%\BlokiMusic; a régi BlokiToki- vagy MediaGrab-mappát egyszer átköltözteti; a `History` minden
+                változtatás előtt újraolvassa a history.json-t, mert egy másik ablak vagy a még záródó program is írhatja)
     checks.py  ffmpeg_setup.py (SHA-256, biztonságos kicsomagolás)  system.py
   gui/             PySide6: main_window, pages, queue_page, tag_fields, setup_dialog, error_dialog (a „Részletek” ablaka),
                    tip_dialog, track_picker, notices, widgets, theme, icons, workers (Job.failed: magyar mondat + nyers szöveg)
