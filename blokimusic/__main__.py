@@ -30,7 +30,7 @@ def self_test() -> int:
     app.setApplicationName('BlokiMusic')
     tmp = tempfile.mkdtemp()
     win = MainWindow(os.path.join(tmp, 's.json'), os.path.join(tmp, 'h.json'))
-    ok = images_ok() and win.stack.count() == 4
+    ok = images_ok() and win.stack.count() == 5
     # US-41: the engine must be complete in the .exe too (Bandcamp needs curl_cffi, YouTube yt-dlp-ejs)
     feats = engine_features()
     # ...and the installed program carries deno, the JavaScript runtime YouTube needs (US-41)

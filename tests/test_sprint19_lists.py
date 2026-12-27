@@ -9,6 +9,7 @@ from range_server import RangeServer, write_feed
 from test_sprint18_spotify import net  # noqa: F401 (a fixture)
 
 from blokimusic.core.engine import Engine
+from blokimusic.core.errors import BlokiMusicError
 from blokimusic.core.info import parse_info
 from blokimusic.core.lists import KnownLists, request_for
 from blokimusic.core.models import DownloadRequest, ListSeen, Mode, Status
@@ -17,6 +18,8 @@ from blokimusic.core.saved_queue import SavedQueue
 from blokimusic.core.settings import Settings
 
 URL = 'https://www.youtube.com/playlist?list=PLnyar'
+NO_TIME = json.dumps([{'key': 'YoutubeTab:PLnyar', 'have': [], 'passed': [], 'time': 'tegnap', 'request': {
+    'url': URL, 'output_dir': 'D:', 'mode': 'audio', 'video_format': 'mp4', 'audio_format': 'mp3'}}])
 
 
 def _info(*ids, key='PLnyar', url=URL):
@@ -84,12 +87,34 @@ def test_deleted_items_do_not_move_the_others(lists):
 # ---------------------------------------------------------------- the file
 def test_the_same_download_again_only_with_the_new_items(lists):
     lists.remember(_seen('ab'), _req(playlist_items=[1, 2], audio_format='flac', tag_overrides={'genre': 'Pop'}, retries=3))
-    last = lists.last_request(URL)
+    last = lists.all()[0].request
     assert last == _req(audio_format='flac', tag_overrides={'genre': 'Pop'}, retries=3)
     again = request_for(last, [4, 7], Settings(retries=5, concurrent_fragments=2, cookies_browser='firefox'))
     assert (again.playlist_items, again.audio_format, again.output_dir) == ([4, 7], 'flac', 'D:\\Zene')
     assert (again.retries, again.concurrent_fragments, again.cookies_browser) == (5, 2, 'firefox')
-    assert lists.last_request('https://masik.hu') is None
+
+
+def test_the_page_gets_the_newest_list_first(lists):
+    lists.remember(_seen('ab', passed='c'), _req(), 'YouTube', 'D:\\Zene\\Nyári válogatás')
+    lists.remember(_seen('xyz', key='SoundcloudSet:9'), _req(url='https://soundcloud.com/x/sets/y'), 'SoundCloud', 'D:\\Zene\\y')
+    lists.remember(_seen('v'), _req(mode=Mode.VIDEO), 'YouTube', 'D:\\Videó')
+    shown = [(k.key, k.site, k.folder, k.count, k.request.mode) for k in lists.all()]
+    assert shown == [('YoutubeTab:PLnyar', 'YouTube', 'D:\\Videó', 1, Mode.VIDEO),
+                     ('SoundcloudSet:9', 'SoundCloud', 'D:\\Zene\\y', 3, Mode.AUDIO),
+                     ('YoutubeTab:PLnyar', 'YouTube', 'D:\\Zene\\Nyári válogatás', 2, Mode.AUDIO)]
+    lists.remember(_seen('c', passed='ab'), _req(), 'YouTube', 'E:\\')
+    assert [(k.key, k.count, k.folder) for k in lists.all()][0] == ('YoutubeTab:PLnyar', 3, 'E:\\') and len(lists.all()) == 3
+
+
+def test_looking_at_a_list(lists):
+    lists.remember(_seen('ab'), _req(audio_format='flac', playlist_items=[1, 2]))
+    known, = lists.all()
+    now = _info('c', 'a', 'b', 'd')
+    info, req = lists.look(known, lambda url, cookies_browser: now, Settings())
+    assert info is now and (req.url, req.playlist_items, req.audio_format) == (URL, [1, 4], 'flac')
+    assert lists.look(known, lambda url, cookies_browser: _info('b', 'a'), Settings())[1] is None
+    with pytest.raises(BlokiMusicError, match='már nem ugyanaz a lista'):
+        lists.look(known, lambda url, cookies_browser: _info('b', 'a', key='PLmasik'), Settings())
 
 
 def test_two_windows_do_not_lose_each_others_lists(lists):
@@ -101,13 +126,13 @@ def test_two_windows_do_not_lose_each_others_lists(lists):
     assert second.have(_info('x', key='PLmasik'), Mode.AUDIO) == [1]
 
 
-@pytest.mark.parametrize('text', ['', 'nem json', '{}', '[1, null, {}]', '[{"key": "YoutubeTab:PLnyar", "have": 5}]',
+@pytest.mark.parametrize('text', ['', 'nem json', '{}', '[1, null, {}]', '[{"key": "YoutubeTab:PLnyar", "have": 5}]', NO_TIME,
                                   '[{"key": "YoutubeTab:PLnyar", "have": [], "passed": [], "request": {"mode": "x"}}]'])
 def test_a_damaged_file_is_like_none(lists, text):
     os.makedirs(os.path.dirname(lists.path))
     with open(lists.path, 'w', encoding='utf-8') as f:
         f.write(text)
-    assert lists.new(_info('a'), Mode.AUDIO) is None and lists.last_request(URL) is None
+    assert lists.new(_info('a'), Mode.AUDIO) is None and lists.all() == []
     lists.remember(_seen('a'), _req())
     assert lists.new(_info('a', 'b'), Mode.AUDIO) == [2]
 
@@ -120,7 +145,7 @@ def test_what_a_newer_version_wrote_does_not_stop_this_one(lists):
     raw[0]['valami_uj'] = 1
     with open(lists.path, 'w', encoding='utf-8') as f:
         json.dump(raw, f)
-    assert lists.last_request(URL) == _req()
+    assert lists.all()[0].request == _req()
 
 
 def test_a_full_disk_does_not_stop_the_program(lists, monkeypatch):
@@ -170,7 +195,7 @@ def test_the_next_download_brings_only_what_was_added(site, tmp_path, lists):
     info = eng.fetch_info(feed)
     assert lists.new(info, Mode.AUDIO) == [2, 4]              # the added one, and the one that did not work then
     site.log.clear()
-    second = _download(eng, request_for(lists.last_request(feed), lists.new(info, Mode.AUDIO), Settings()))
+    second = _download(eng, lists.look(lists.all()[0], eng.fetch_info, Settings())[1])
     assert _names(second.files) == ['02 - Második dal.m4a', '04 - Negyedik dal.m4a']
     assert site.requests('s1.m4a') == site.requests('s3.m4a') == []
     assert {os.path.dirname(f) for f in second.files} == {os.path.dirname(f) for f in first.files}

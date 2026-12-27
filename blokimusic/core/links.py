@@ -14,7 +14,8 @@ _URL_RE = re.compile(r'https?://[^\s<>"\'`]+', re.I)
 _TRAILING = '.,;:!?)]}»”’\''
 # where a link was pasted right behind another one; a link can also hold one ('...?url=https://...')
 _GLUED = re.compile(r'(?<=[\w,;)\]-])(?=https?://)', re.I)
-MAX_SCAN = 4000   # a huge clipboard (a whole document) is only looked at this far
+MAX_SCAN = 4000   # a huge clipboard (a whole document) is offered only when a link comes this early in it
+MAX_ASKED = 50    # ...and of very many links the rest is taken as it is: each question takes some ms
 # direct media files are fine too, even on a site yt-dlp has no extractor for
 MEDIA_EXT = ('.mp4', '.m4v', '.mkv', '.webm', '.mov', '.avi', '.mp3', '.m4a', '.aac', '.ogg', '.opus',
              '.flac', '.wav', '.m3u8', '.mpd')
@@ -94,7 +95,8 @@ def short_link(url: str, limit: int = 48) -> str:
 class ClipboardOffer:
     """Decides whether the link on the clipboard should be offered.
 
-    The same link is offered once: after that it is remembered until a different link shows up."""
+    The same link is offered once: after that it is remembered until a different link shows up. When the first link
+    is a supported one, the other supported ones come with it, with a space between them (US-70)."""
 
     def __init__(self, supported=is_supported) -> None:
         self.last: str | None = None
@@ -103,10 +105,12 @@ class ClipboardOffer:
     def check(self, clipboard_text: str | None, field_text: str = '', enabled: bool = True) -> str | None:
         if not enabled:
             return None
-        url = first_link(clipboard_text)
-        if not url or url == self.last:
+        links = all_links(clipboard_text) if first_link(clipboard_text) else []
+        text = ' '.join(links)
+        if not links or text == self.last:
             return None
-        self.last = url
-        if url == (field_text or '').strip():
+        self.last = text
+        if links == all_links(field_text):
             return None   # it is already in the field
-        return url if self._supported(url) else None
+        good = [url for url in links[:MAX_ASKED] if self._supported(url)]
+        return ' '.join(good + links[MAX_ASKED:]) if links[0] in good else None

@@ -1,11 +1,13 @@
 """Small pieces shared by the pages."""
 from __future__ import annotations
 
+import datetime as dt
 import os
 
 from PySide6.QtCore import QEvent, QObject, QSize, Qt, QUrl
 from PySide6.QtGui import QDesktopServices, QFont, QFontMetrics
-from PySide6.QtWidgets import QComboBox, QLabel, QPushButton, QSpinBox, QVBoxLayout, QWidget
+from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QHeaderView, QLabel, QPushButton, QSizePolicy, QSpinBox,
+                               QTableWidget, QVBoxLayout, QWidget)
 
 
 def label(text: str, name: str = '', wrap: bool = False) -> QLabel:
@@ -50,6 +52,59 @@ class Elided(QLabel):
 
     def _fit(self) -> None:
         super().setText(self.fontMetrics().elidedText(self._full, Qt.ElideRight, self.contentsRect().width()))
+
+
+class StatusLabel(QLabel):
+    """A line that says what has just happened; takes no room while it is empty."""
+
+    def __init__(self):
+        super().__init__('')
+        self.setObjectName('muted')
+        self.setWordWrap(True)
+        self.hide()
+
+    def setText(self, text: str) -> None:
+        super().setText(text)
+        self.setVisible(bool(text))
+
+
+def plain_table(columns: list[str], widths: dict[int, int]) -> QTableWidget:
+    """A table to look at, without selection or editing; the first column gets the room the `widths` leave."""
+    t = QTableWidget(0, len(columns))
+    t.setHorizontalHeaderLabels(columns)
+    t.verticalHeader().hide()
+    t.setShowGrid(False)
+    t.setEditTriggers(QAbstractItemView.NoEditTriggers)
+    t.setSelectionMode(QAbstractItemView.NoSelection)
+    t.setFocusPolicy(Qt.NoFocus)
+    hh = t.horizontalHeader()
+    hh.setSectionResizeMode(0, QHeaderView.Stretch)
+    for i, w in widths.items():
+        hh.setSectionResizeMode(i, QHeaderView.Fixed)
+        t.setColumnWidth(i, w)
+    hh.setDefaultAlignment(Qt.AlignLeft | Qt.AlignVCenter)
+    return t
+
+
+def fill_row(table: QTableWidget, row: int, texts: tuple[str, ...]) -> None:
+    """The first text is the title of the row."""
+    table.setRowHeight(row, 50)
+    for c, text in enumerate(texts):
+        lb = Elided('h3' if c == 0 else '')
+        lb.setContentsMargins(10 if c == 0 else 8, 0, 4, 0)
+        lb.setText(text)
+        lb.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+        lb.setToolTip(text)
+        table.setCellWidget(row, c, lb)
+
+
+def empty_note(table: QTableWidget) -> QLabel:
+    """What an empty table says in its middle."""
+    note = label('', 'muted', True)
+    note.setTextFormat(Qt.PlainText)
+    note.setAlignment(Qt.AlignCenter)
+    QVBoxLayout(table.viewport()).addWidget(note)
+    return note
 
 
 class Panels(QWidget):
@@ -108,6 +163,10 @@ def guard_from_wheel(page: QWidget) -> None:
     guard = _WheelGuard(page)
     for control in page.findChildren(QComboBox) + page.findChildren(QSpinBox):
         control.installEventFilter(guard)
+
+
+def when_text(seconds: float) -> str:
+    return dt.datetime.fromtimestamp(seconds).strftime('%Y.%m.%d. %H:%M')
 
 
 def open_folder(path: str) -> None:

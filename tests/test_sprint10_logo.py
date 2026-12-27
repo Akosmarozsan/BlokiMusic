@@ -210,7 +210,7 @@ def test_header_logo_is_crisp_on_every_screen(browser, site, dpr, want):  # noqa
 
 
 @pytest.mark.parametrize('name, n', [
-    ('beallitasok.png', 32), ('letoltes-video.png', 32), ('letoltes-zene.png', 32), ('sor.png', 32),
+    ('beallitasok.png', 32), ('letoltes-video.png', 32), ('letoltes-zene.png', 32), ('sor.png', 32), ('listak.png', 32),
     ('tema-oled.png', 32), ('tema-vilagos.png', 32), ('beallito-varazslo.png', 40)])
 def test_screenshots_show_the_current_logo(name, n):
     shot = Image.open(path('docs', 'screenshots', name)).convert('RGB').tobytes()

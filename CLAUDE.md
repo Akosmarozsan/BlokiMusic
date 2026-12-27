@@ -38,10 +38,15 @@ blokimusic/
                 pontosak, nem kell tisztítani őket; `Known`: egy dalhoz mindig ugyanaz a felvétel)
     songsearch.py (dal keresése: előbb a YouTube Music dalai, aztán a YouTube videói)
     matching.py (biztosan ugyanaz a felvétel-e: cím, előadó, hossz; élő, remix, karaoke nem jó; kétes esetben inkább semmi)
+    links.py (linkek egy szövegben: `all_links`, US-70; a vágólap ajánlata). Több linknél a `DownloadRequest.playlist` None: hogy lista-e,
+                azt a letöltés eleje deríti ki
+    lists.py (US-71: lists.json az előzmények mellett: melyik listából mi van már meg, és mit hagyott ki a felhasználó szándékosan; ami nem
+                sikerült, az új marad; zene és videó külön; törölt fájl vagy előzmény nem számít)
     sites.py (egyes oldalak adatai: SoundCloud-lista dalcímei, e-mail-cím nem lehet előadó, az oldalak neve a felületen)
     fragments.py (YouTube darabokban; javítja a yt-dlp darabszámlálóját, enélkül a folytatott fájl sérülhet;
                 a félkész fájl darabolását a mellette lévő .pieces őrzi; a HLS-listát folytatáskor is elejétől olvastatja,
-                különben a bevezető darab, a kulcs és a bájthelyek elcsúsznak; a valódi százalékot is ez számolja, a yt-dlp becslése téves)
+                különben a bevezető darab, a kulcs és a bájthelyek elcsúsznak; lyuk csak a legutolsó próbán
+                maradhat a fájlban, és megszámolja (US-58: `Job.holes`, `Task.incomplete`); a valódi százalékot is ez számolja, a yt-dlp becslése téves)
     youtube.py (gyors YouTube-lekérdezés a deno-rejtvény nélküli lejátszóval; ha nem ismeri a videót, vagy a YouTube 403-mal
                 visszautasítja a darabjait, jön a teljes; egyetlen videónál az infókártya alatt a háttérben készül;
                 a félkész fájl azzal a lekérdezéssel folytatódik, amelyikkel elkezdődött: `Job.quick`)
@@ -69,7 +74,7 @@ blokimusic/
     settings.py (%APPDATA%\BlokiMusic; a régi BlokiToki- vagy MediaGrab-mappát egyszer átköltözteti; a `History` minden
                 változtatás előtt újraolvassa a history.json-t, mert egy másik ablak vagy a még záródó program is írhatja)
     checks.py  ffmpeg_setup.py (SHA-256, biztonságos kicsomagolás)  system.py
-  gui/             PySide6: main_window, pages, queue_page, tag_fields, setup_dialog, error_dialog (a „Részletek” ablaka),
+  gui/             PySide6: main_window, pages, queue_page, lists_page („Listák”, a menüben a harmadik, a `stack`-ben az utolsó), tag_fields, setup_dialog, error_dialog (a „Részletek” ablaka),
                    tip_dialog, track_picker, notices, widgets, theme, icons, workers (Job.failed: magyar mondat + nyers szöveg)
   assets/          app-ikon (icon.svg, icon-<méret>.png, icon.ico; mind generált), chevron-*.svg (a listák és számmezők nyilai)
 packaging/         blokimusic.iss (Inno Setup), build_windows.bat, test_installer.ps1, release-notes.md,

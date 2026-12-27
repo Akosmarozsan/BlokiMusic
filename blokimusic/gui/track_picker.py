@@ -1,7 +1,7 @@
 """Checkable list of a playlist's items, so the user can pick which ones to download."""
 from __future__ import annotations
 
-from PySide6.QtCore import QEvent, QObject, Qt, Signal
+from PySide6.QtCore import QEvent, QObject, Qt, QTimer, Signal
 from PySide6.QtWidgets import (QAbstractItemView, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem,
                                QPushButton, QVBoxLayout, QWidget)
 
@@ -12,7 +12,7 @@ INDEX_ROLE = Qt.UserRole + 1
 
 class TrackPicker(QWidget):
     """Search box, 'all' / 'none' buttons, a counter and one checkbox per playlist item.
-    Everything is ticked after set_entries(); the buttons act on the items the search shows."""
+    Everything is ticked after set_entries(), unless it says otherwise; the buttons act on the items the search shows."""
 
     selection_changed = Signal()
 
@@ -37,9 +37,15 @@ class TrackPicker(QWidget):
         self.none_btn.setToolTip('A látható (keresésnek megfelelő) elemek kijelölésének törlése')
         self.all_btn.clicked.connect(lambda: self._set_visible(True))
         self.none_btn.clicked.connect(lambda: self._set_visible(False))
+        self.new_btn = QPushButton('Csak az újak')
+        self.new_btn.setObjectName('small')
+        self.new_btn.setToolTip('Csak az marad kijelölve, ami a legutóbbi letöltés óta került a listába')
+        self.new_btn.clicked.connect(lambda: self.tick(self._new))
+        self._new: list[int] = []
         self.count_lbl = QLabel('')
         self.count_lbl.setObjectName('muted')
         top.addWidget(self.search, 1)
+        top.addWidget(self.new_btn)
         top.addWidget(self.all_btn)
         top.addWidget(self.none_btn)
         top.addWidget(self.count_lbl)
@@ -61,13 +67,19 @@ class TrackPicker(QWidget):
         self._update_count()
 
     # ---- data
-    def set_entries(self, entries: list[PlaylistEntry]) -> None:
+    def set_entries(self, entries: list[PlaylistEntry], ticked: list[int] | None = None, have: list[int] = (),
+                    new: list[int] = ()) -> None:
+        """Positions: `ticked` at first (None: all); `have`: downloaded earlier; `new`: put into the list since (US-71)."""
+        self._new = list(new)
+        self.new_btn.setVisible(bool(new))
         self.list.blockSignals(True)
         self.list.clear()
+        self.list.scrollToTop()             # not where the list before this one stood
         width = len(str(len(entries))) if entries else 1
+        had = set(have)
         for e in entries:
             parts = [f'{e.index:0{width}d}.', e.title]
-            extra = ' · '.join(p for p in (e.uploader, e.duration_text) if p)
+            extra = ' · '.join(p for p in (e.uploader, e.duration_text, 'már megvan' if e.index in had else '') if p)
             text = '  '.join(parts) + (f'   —  {extra}' if extra else '')
             it = QListWidgetItem(text)
             it.setFlags(Qt.ItemIsEnabled | Qt.ItemIsUserCheckable)
@@ -79,8 +91,25 @@ class TrackPicker(QWidget):
         self.search.blockSignals(True)
         self.search.clear()
         self.search.blockSignals(False)
-        self._update_count()
-        self.selection_changed.emit()
+        if ticked is None:
+            self._changed()
+        else:
+            self.tick(ticked)
+
+    def tick(self, positions: list[int]) -> None:
+        """Only these stay ticked, and the first one of them is shown."""
+        wanted = set(positions)
+        self.list.blockSignals(True)
+        for it in self._items():
+            it.setCheckState(Qt.Checked if it.data(INDEX_ROLE) in wanted else Qt.Unchecked)
+        self.list.blockSignals(False)
+        QTimer.singleShot(0, self, self._show_first)        # a list that has just appeared has no size yet
+        self._changed()
+
+    def _show_first(self) -> None:
+        first = next((it for it in self._items() if it.checkState() == Qt.Checked), None)
+        if first is not None:
+            self.list.scrollToItem(first, QAbstractItemView.PositionAtCenter)
 
     def total(self) -> int:
         return self.list.count()
