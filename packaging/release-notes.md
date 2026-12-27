@@ -2,7 +2,15 @@
 
 Ha a Windows azt írja, hogy „A Windows megvédte a számítógépet”, kattints a „További információ”, majd a „Futtatás mindenképp” gombra. A program még nem rendelkezik fizetős digitális aláírással.
 
-Újdonságok a 2.6.0 verzióban:
+Újdonságok a 2.7.0 verzióban:
+- **A letöltési sor megmarad:** letöltés közben is nyugodtan bezárhatod a programot, kilépéskor nem kérdez semmit. A következő indításkor egy sáv szól, hogy hány letöltés maradt félbe, és a „Folytatás” gombbal onnan mennek tovább, ahol abbamaradtak. A „Később” gombbal szüneteltetve maradnak a Sor oldalon. Magától semmi nem indul el.
+- **Áramszünet vagy Windows-újraindítás után is megvan a sor.** Ilyenkor a félkész fájl elölről indul, de a lejátszási listák már kész dalai megmaradnak.
+- **Újraindítás motorfrissítés után:** a futó letöltések ekkor sem vesznek el, az újraindított program felajánlja a folytatásukat.
+- **Két ablak:** ha a BlokiMusicot kétszer indítod el, a sort az elsőként indított ablak őrzi meg. A második ablak kilépéskor továbbra is rákérdez a futó letöltésekre.
+- **Javítva, előzmények két ablaknál:** mindkét ablak letöltései megmaradnak az Előzményekben. Eddig az egyik ablak felülírhatta a másik bejegyzéseit.
+- A be nem fejezett letöltések listája csak a gépeden, a beállítások mellett tárolódik.
+
+A 2.6.0 verzió újdonságai:
 - **Spotify-linkek:** dal, album, lejátszási lista és előadó linkje is beilleszthető, Spotify-bejelentkezés nélkül. A hang nem a Spotifyról jön: a program a Spotify nyilvános oldaláról csak a dalok adatait olvassa ki, és a megegyező felvételt keresi meg a YouTube-on. Ezt a letöltés előtt ki is írja.
 - **Csak a biztosan egyező felvétel:** a címnek, az előadónak és a hossznak is egyeznie kell. Élő felvételt, remixet vagy karaokét csak akkor tölt le, ha a Spotifyon is az volt. Ha nincs biztos találat, nem tölt le mást helyette, hanem megmondja, melyik dal maradt ki.
 - **Pontos zenei adatok:** a fájlba a Spotify címe, előadói, albuma, éve, sorszáma és borítója kerül. A megtalált felvételt letöltés előtt meg is nyithatod a YouTube-on.

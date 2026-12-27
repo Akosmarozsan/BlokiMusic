@@ -5,7 +5,7 @@ import os
 import threading
 import time
 
-from PySide6.QtCore import QEvent, QSize, Qt, QThreadPool
+from PySide6.QtCore import QEvent, QSize, Qt, QThreadPool, QTimer
 from PySide6.QtWidgets import (QApplication, QButtonGroup, QFrame, QHBoxLayout, QLabel, QMainWindow,
                                QMessageBox, QPushButton, QStackedWidget, QVBoxLayout, QWidget)
 
@@ -13,6 +13,7 @@ from .. import __version__
 from ..core.engine import Engine
 from ..core.models import Status
 from ..core.queue import DownloadQueue, Task
+from ..core.saved_queue import SavedQueue
 from ..core.settings import History, Settings
 from ..core import links, motor
 from ..core.system import find_ffmpeg, has_ffprobe, ytdlp_version
@@ -20,7 +21,7 @@ from ..core.updates import check_due, check_for_update, fetch_latest
 from .pages import DownloadPage, HistoryPage, QueuePage, SettingsPage, site_name
 from .queue_page import format_texts
 from .icons import ICON_SIZE, app_icon, nav_icon
-from .notices import UpdateBar
+from .notices import ResumeBar, UpdateBar
 from .setup_dialog import SetupDialog
 from .theme import palette, qss
 from .tip_dialog import TaskbarTipDialog
@@ -38,11 +39,12 @@ class MainWindow(QMainWindow):
         self.pool = QThreadPool.globalInstance()
         self.bridge = QueueBridge()
         self.bridge.task_updated.connect(self._task_updated, Qt.QueuedConnection)
+        self.saved = SavedQueue(os.path.join(os.path.dirname(settings_path), 'queue.json') if settings_path else None)
         self.queue = DownloadQueue(self.engine, self.settings.max_parallel, self.bridge,
-                                   self.settings.list_parallel)
+                                   self.settings.list_parallel, self.saved.changed)
         self._recorded: set[int] = set()
         self._jobs: list[Job] = []
-        self._sites: dict[int, str] = {}
+        self._left: list[Task] = []     # the unfinished downloads of the last time that the bar offers
         self.setup_installer = None     # tests inject a local-server installer here
         self.update_fetch = fetch_latest  # tests inject a fake GitHub answer here
         self.setup_checker = None
@@ -70,6 +72,10 @@ class MainWindow(QMainWindow):
         right.addWidget(self.banner)
         self.update_bar = UpdateBar()
         right.addWidget(self.update_bar)
+        self.resume_bar = ResumeBar()
+        self.resume_bar.accepted.connect(self._resume_left)
+        self.resume_bar.dismissed.connect(lambda: self._offer([]))
+        right.addWidget(self.resume_bar)
         self.stack = QStackedWidget()
         self.download_page = DownloadPage(self.settings, self.engine, self.pool)
         self.queue_page = QueuePage()
@@ -102,6 +108,10 @@ class MainWindow(QMainWindow):
             self.settings_page.engine_told(motor.state().problem, 'warnText')
         self.apply_theme()
         self.go(0)
+        self._saved_timer = QTimer(self, interval=1000)
+        self._saved_timer.timeout.connect(self._open_saved)
+        self._saved_timer.start()
+        self._open_saved()
         # the list of sites behind the clipboard check is built once, off the GUI thread
         self._start(Job(links.warm_up))
 
@@ -197,7 +207,9 @@ class MainWindow(QMainWindow):
     def go(self, index: int) -> None:
         self.stack.setCurrentIndex(index)
         self.nav_buttons[index].setChecked(True)
+        self.resume_bar.show_on(index != 1)
         if index == 2:
+            self.history.reload()                # another window may have written it
             self.history_page.refresh()
         if index == 0 and self.isActiveWindow():
             self.download_page.check_clipboard()
@@ -245,6 +257,7 @@ class MainWindow(QMainWindow):
         for b in getattr(self, 'nav_buttons', []):
             b.setIcon(nav_icon(b.property('iconKey'), c['nav'], c['accent_line']))
         self.update_bar.set_colors(c['accent_line'], c['muted'])
+        self.resume_bar.set_colors(c['accent_line'], c['muted'])
         self.download_page.clip_bar.set_colors(c['accent_line'], c['text'])
 
     def set_theme(self, theme: str) -> None:
@@ -281,20 +294,50 @@ class MainWindow(QMainWindow):
             f'{motor.state().label} · FFmpeg ' + ('megtalálva' if self.engine.ffmpeg_dir else 'nem található'))
 
     def _enqueue(self, req, title: str) -> Task:
-        task = self.queue.add(req, title, self.download_page.chosen_count(req), self.download_page.known_sound())
         info = self.download_page.info
-        self._sites[task.id] = site_name(info.site) if info else ''
+        task = self.queue.add(req, title, self.download_page.chosen_count(req), site_name(info.site) if info else '',
+                              self.download_page.known_sound())
         self.go(1)
         return task
 
+    # ---- the downloads that were left unfinished (US-35)
+    def _open_saved(self) -> None:
+        """Only one program keeps the queue. The one that had it may still be busy closing, so try again."""
+        if not self.saved.take_over():
+            return
+        self._saved_timer.stop()
+        self.history.reload()                    # the old program wrote its last entries while it was closing
+        if self.stack.currentIndex() == 2:
+            self.history_page.item_added()
+        left = self.saved.load()
+        self.queue.restore(left)
+        self.queue_page.rebuild(self.queue.tasks)
+        self.saved.follow(lambda: self.queue.tasks)
+        self._offer(left)
+
+    def _offer(self, tasks: list[Task]) -> None:
+        self._left = tasks
+        self.resume_bar.offer([t.title for t in tasks])
+
+    def _resume_left(self) -> None:
+        tasks = self._left
+        self._offer([])
+        for t in tasks:
+            self.queue.resume(t.id)
+        self.go(1)
+
     def _task_updated(self, task: Task) -> None:
         self.queue_page.update_task(task)
+        if any(t.status is not Status.PAUSED for t in self._left):      # continued or cancelled on the Sor page
+            self._offer([t for t in self._left if t.status is Status.PAUSED])
         n = self.queue_page.active_count()
         self.nav_buttons[1].setText(f'Sor  ({n})' if n else 'Sor')
+        self._record(task)
+
+    def _record(self, task: Task) -> None:
         if task.status is Status.DONE and task.id not in self._recorded:
             self._recorded.add(task.id)
-            self.history.add(task.title, task.request.url, self._sites.get(task.id, ''),
-                             format_texts(task)[0], task.files)
+            self.history.add(task.title, task.request.url, task.site, format_texts(task)[0], task.files)
             if self.stack.currentIndex() == 2:
                 self.history_page.item_added()
 
@@ -342,7 +385,13 @@ class MainWindow(QMainWindow):
         self.restart_wanted = self.close()
 
     def closeEvent(self, event) -> None:
-        if self.queue_page.active_count():
+        if self.saved.ours:
+            # US-35: nothing to ask, the downloads go on after the next start
+            self.hide()
+            self.queue.suspend(10)
+            for t in self.queue.tasks:
+                self._record(t)                 # finished in these last seconds
+        elif self.queue_page.active_count():
             title, what = ('Újraindítás', 'újraindítod a programot') if self.restart_wanted else ('Kilépés', 'kilépsz')
             ans = QMessageBox.question(self, title, 'A sorban még van félbehagyott vagy futó letöltés. '
                                        f'Megszakítod őket és {what}?')
@@ -352,5 +401,6 @@ class MainWindow(QMainWindow):
             self.queue.cancel_all()
             self.queue.wait(10)
         self._stop_update.set()
+        self.saved.close()
         self.settings.save(self.settings_path)
         event.accept()

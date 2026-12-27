@@ -349,6 +349,7 @@ def test_restart_closes_the_window(win):
 @pytest.mark.parametrize('answer, closes', [(QMessageBox.No, False), (QMessageBox.Yes, True)])
 def test_restart_asks_when_something_is_downloading(win, tmp_path, monkeypatch, answer, closes):
     asked = []
+    win.saved.close()        # another BlokiMusic keeps the queue; else there is nothing to ask (US-35)
     monkeypatch.setattr(QMessageBox, 'question', lambda _p, title, text: asked.append((title, text)) or answer)
     win.queue_page.update_task(_task(tmp_path, Status.DOWNLOADING))
     win.settings_page.restart_btn.click()

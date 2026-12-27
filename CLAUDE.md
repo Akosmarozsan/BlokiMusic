@@ -46,6 +46,11 @@ blokimusic/
                 visszautasítja a darabjait, jön a teljes; egyetlen videónál az infókártya alatt a háttérben készül;
                 a félkész fájl azzal a lekérdezéssel folytatódik, amelyikkel elkezdődött: `Job.quick`)
     conversion.py (a „Mégse” a futó FFmpeget is leállítja)
+    saved_queue.py (US-35: queue.json, a be nem fejezett letöltések minden változás után; a queue.lock miatt csak az elsőként
+                indított program őrzi; a temp mappában a „fut” fájl jelzi, hogy a letöltést nem rendben állították le,
+                és azonnal felírja a lista kész elemeit;
+                amit Windowson még nem lehet törölni, mert a leállított program FFmpegje írja, azt később törli: `leftover`;
+                kilépéskor nincs kérdés, indításkor a `ResumeBar` ajánlja fel a folytatást)
     videopp.py (saját yt-dlp lépések: MP4/MOV a megígért kodekkel, kevesebb képkocka, MOV-címkeblokk)
     formats.py (letöltés előtt megmondja, milyen méret, fps és kodek lesz a fájlban)
     errors.py (minden hibaszöveg egy helyen: angol nyers szöveg -> magyar mondat; a nyers a `detail`-ben marad)
@@ -53,7 +58,8 @@ blokimusic/
     motor.py (a frissített yt-dlp a %APPDATA%\BlokiMusic\motor mappából; yt_dlp-t NEM importálhat, mert előtte fut;
               restart(): az „Újraindítás most”, a `main()` hívja, amikor az ablak már bezárult)
     trial.py (`BlokiMusic --motor-proba <mappa> <válaszfájl>`: elindul-e a letöltött motor)
-    settings.py (%APPDATA%\BlokiMusic; a régi BlokiToki- vagy MediaGrab-mappát egyszer átköltözteti)
+    settings.py (%APPDATA%\BlokiMusic; a régi BlokiToki- vagy MediaGrab-mappát egyszer átköltözteti; a `History` minden
+                változtatás előtt újraolvassa a history.json-t, mert egy másik ablak vagy a még záródó program is írhatja)
     checks.py  ffmpeg_setup.py (SHA-256, biztonságos kicsomagolás)  system.py
   gui/             PySide6: main_window, pages, queue_page, tag_fields, setup_dialog, error_dialog (a „Részletek” ablaka),
                    tip_dialog, track_picker, notices, widgets, theme, icons, workers (Job.failed: magyar mondat + nyers szöveg)
