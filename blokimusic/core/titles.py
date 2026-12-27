@@ -100,7 +100,7 @@ def split_artist_title(title: str) -> tuple[str, str] | None:
     return (plain_commas(parts[0]), plain_commas(parts[1])) if parts else None
 
 
-def _names(text: str) -> list[str]:
+def name_parts(text: str) -> list[str]:
     return [re.sub(r'\W+', '', n) or n for n in _BETWEEN_NAMES.split(fold(text)) if n.strip()]
 
 
@@ -112,33 +112,33 @@ def channel_name(uploader: str) -> str:
 def artist_and_title(title: str, uploader: str) -> tuple[str, str]:
     """When the site does not name the artist. The channel tells if the title has them the other way round:
     'The Emptiness Machine - Linkin Park' on Linkin Park's channel."""
-    channel = {_IN_CHANNELS.sub('', n) for n in _names(channel_name(uploader))} - {''}
+    channel = {_IN_CHANNELS.sub('', n) for n in name_parts(channel_name(uploader))} - {''}
     parts = split_artist_title(title)
     if not parts:
         clean = plain_commas(clean_title(title))
         named = _halves(clean, _COLON)
-        return named if named and set(_names(named[0])) == channel else (channel_name(uploader), clean)
+        return named if named and set(name_parts(named[0])) == channel else (channel_name(uploader), clean)
     artist, song = parts
-    if channel & set(_names(song)[:1]) and not channel & set(_names(artist)):
+    if channel & set(name_parts(song)[:1]) and not channel & set(name_parts(artist)):
         return song, artist
     again = _halves(song)
-    if again and set(_names(again[0])) == set(_names(artist)):
+    if again and set(name_parts(again[0])) == set(name_parts(artist)):
         song = again[1]
     return artist, song
 
 
 def without_artist(title: str, artist: str) -> tuple[str, str]:
     """(artist, title) when the site names the artist, and the title may begin with the name too."""
-    known = set(_names(artist))
+    known = set(name_parts(artist))
     if parts := _halves(title):
-        named = set(_names(parts[0]))
+        named = set(name_parts(parts[0]))
         if named and named <= known:
             return artist, parts[1]
         if known and known < named:              # the title knows more of them
             return plain_commas(parts[0]), parts[1]
     parts = _LINE.split(title)
     if len(parts) > 1 and known:
-        rest = [p for p in parts if p.strip() and set(_names(p)) != known]
+        rest = [p for p in parts if p.strip() and set(name_parts(p)) != known]
         if rest and len(rest) < len(parts):
             return artist, ' | '.join(rest)
     return artist, title

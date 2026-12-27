@@ -41,6 +41,7 @@
 | | |
 | --- | --- |
 | 🌐 **Sok forrás** | Több mint 1000 oldal a [yt-dlp](https://github.com/yt-dlp/yt-dlp) motorral: YouTube, SoundCloud, Vimeo, TikTok, Bandcamp, X, Facebook, Twitch… A motor böngészőként is tud kapcsolódni (curl_cffi), a YouTube-hoz pedig a telepítő hozza a [deno](https://deno.com) JavaScript-futtatót |
+| 🎧 **Spotify-linkek** | Dal, album, lejátszási lista és előadó linkje is beilleszthető, belépés nélkül. **A hang nem a Spotifyról jön:** a program a Spotify nyilvános oldaláról csak a dalok adatait olvassa ki (cím, előadó, album, borító), és minden dalhoz a teljesen megegyező felvételt keresi meg a YouTube-on, a cím, az előadó és a hossz alapján. Ha nincs ilyen, nem tölt le helyette mást, hanem megmondja. A megtalált felvétel letöltés előtt megnyitható. Hosszú listából a Spotify csak az első dalokat mutatja meg; a program kiírja, hány marad ki |
 | 🎬 **Videó** | MP4 (H.264 képpel, ahol a választott méretben van ilyen; ha nincs, a program letöltés előtt szól, és kérésre átkódolja; a hang mindig AAC), MKV, WEBM, MOV (VP9/AV1 forrásból is, H.264-re kódolva), AVI · felbontás: Legjobb, 4K, 1440p, 1080p, 720p, 480p, 360p (a lista csak a létezőket mutatja, a valódi méretükkel) · „max. 30 fps”: a méret marad, a képkockaszám csökken · borító beágyazása |
 | 💬 **Feliratok** | Az adatlapon látszik, milyen nyelvű feliratok vannak (a magyar és az angol elöl); nyelvenként kipipálhatók. Külön `.srt` fájlként a videó mellé (`Cím.hu.srt`), a videóba ágyazva (MP4, MKV, MOV, WEBM) vagy mindkettő; a választás megmarad |
 | 🎵 **Zene** | MP3, M4A, FLAC, OPUS, OGG, WAV · 320 / 256 / 192 / 128 kbps. A program kiírja, milyen a forrás hangja, a sor és az előzmények pedig a kész fájl valódi bitrátáját mutatja, így nem ígér többet a forrásnál |
@@ -167,6 +168,7 @@ blokimusic/
 ├── core/        letöltés (engine, options, presets), metaadat (info, titles, tagger, cover, postprocess), valódi bitráta (quality),
 │                sor (queue), szünet és folytatás (job), párhuzamos lista (playlist),
 │                darabolt letöltés (fragments), gyors YouTube-lekérdezés (youtube),
+│                Spotify-link adatai (spotify), a dal keresése és azonosítása (songsearch, matching),
 │                beállítások, rendszerellenőrzés (checks), FFmpeg-telepítő, deno (deno_setup)
 └── gui/         főablak, oldalak, beállító varázsló, téma
 tests/           sprintenkénti egység-, integrációs és GUI-tesztek
