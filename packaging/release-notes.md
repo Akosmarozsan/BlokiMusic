@@ -2,11 +2,19 @@
 
 Ha a Windows azt írja, hogy „A Windows megvédte a számítógépet”, kattints a „További információ”, majd a „Futtatás mindenképp” gombra. A program még nem rendelkezik fizetős digitális aláírással.
 
-Újdonságok a 2.7.0 verzióban:
+Újdonságok a 2.8.0 verzióban:
+- **Gyors letöltés pendrive-ra, külső és hálózati meghajtóra:** ha a letöltési mappa lassabb meghajtón van, a program a gép gyorsabb meghajtóján készíti el a fájlt, és csak a készet másolja át. A sorban ilyenkor a „Másolás a mappába” felirat látszik. Beállítani nem kell semmit.
+- **Ha közben betelik vagy kihúzod a meghajtót,** a kész fájl nem vész el: a Letöltések mappába kerül, és a program megírja, hová.
+- **Több letöltés egyszerre, amíg gyorsabb:** ha sok letöltés vár, a program magától többet is indít a beállított számnál (legfeljebb 16-ot, a YouTube-ról a Spotify-linkekkel együtt 8-at), de csak akkor marad így, ha attól összesen gyorsabb. Ha egy oldal nem bírja, visszavesz, és az emiatt megszakadt letöltéseket magától újraindítja. A Beállításokban kikapcsolható.
+- **Ha a YouTube robotnak nézi a programot,** 10 percig csak egy letöltés megy onnan, a többi oldal nem lassul.
+- **Kevesebb lemezírás:** a címkék, a fejezetek és a borító egyszerre kerülnek a videóba, ezért egy régi merevlemezen is hamarabb kész.
+
+A 2.7.0 verzió újdonságai:
 - **A letöltési sor megmarad:** letöltés közben is nyugodtan bezárhatod a programot, kilépéskor nem kérdez semmit. A következő indításkor egy sáv szól, hogy hány letöltés maradt félbe, és a „Folytatás” gombbal onnan mennek tovább, ahol abbamaradtak. A „Később” gombbal szüneteltetve maradnak a Sor oldalon. Magától semmi nem indul el.
 - **Áramszünet vagy Windows-újraindítás után is megvan a sor.** Ilyenkor a félkész fájl elölről indul, de a lejátszási listák már kész dalai megmaradnak.
 - **Újraindítás motorfrissítés után:** a futó letöltések ekkor sem vesznek el, az újraindított program felajánlja a folytatásukat.
 - **Két ablak:** ha a BlokiMusicot kétszer indítod el, a sort az elsőként indított ablak őrzi meg. A második ablak kilépéskor továbbra is rákérdez a futó letöltésekre.
+- **Javítva, előzmények két ablaknál:** mindkét ablak letöltései megmaradnak az Előzményekben. Eddig az egyik ablak felülírhatta a másik bejegyzéseit.
 - A be nem fejezett letöltések listája csak a gépeden, a beállítások mellett tárolódik.
 
 A 2.6.0 verzió újdonságai:

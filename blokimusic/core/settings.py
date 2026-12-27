@@ -152,23 +152,45 @@ class Settings:
         _atomic_write(path or os.path.join(config_dir(), 'settings.json'), asdict(self))
 
 
+def _patiently(action):
+    """Windows refuses a file for a moment while another program reads or writes it."""
+    for _ in range(9):
+        try:
+            return action()
+        except PermissionError:
+            time.sleep(0.05)
+    return action()
+
+
 class History:
+    """Every change starts from what the file holds then: another BlokiMusic may write it too, a second window or,
+    at an immediate restart, the old program that is still closing."""
+
     def __init__(self, path: str | None = None):
         self.path = path or os.path.join(config_dir(), 'history.json')
-        try:
+        self.items: list[dict] = []
+        self._unsaved: list[dict] = []           # entries that could not be written yet
+        self.reload()
+
+    def reload(self) -> None:
+        def read():
             with open(self.path, encoding='utf-8') as f:
-                self.items: list[dict] = json.load(f)
-            if not isinstance(self.items, list):
-                self.items = []
+                return json.load(f)
+        try:
+            there = _patiently(read)
         except (OSError, ValueError):
-            self.items = []
+            there = None
+        if isinstance(there, list):
+            self.items = there
+        self.items = [i for i in self._unsaved if i not in self.items] + self.items
+        del self.items[HISTORY_LIMIT:]
 
     def add(self, title: str, url: str, site: str, fmt: str, files: list[str]) -> dict:
         size = sum(os.path.getsize(p) for p in files if os.path.exists(p))
         item = {'title': title, 'url': url, 'site': site, 'format': fmt, 'files': files,
                 'size': size, 'time': time.time()}
-        self.items.insert(0, item)
-        del self.items[HISTORY_LIMIT:]
+        self._unsaved.insert(0, item)
+        self.reload()
         self.save()
         return item
 
@@ -180,18 +202,26 @@ class History:
 
     def clear(self) -> list[dict]:
         """Empties the list; what it returns can be given to restore() (US-49)."""
-        removed, self.items = self.items, []
+        self.reload()
+        removed, self.items, self._unsaved = self.items, [], []
         self.save()
         return removed
 
     def restore(self, removed: list[dict]) -> None:
         """Puts a cleared list back, behind what finished since then."""
+        self.reload()
         self.items += [i for i in removed if i not in self.items]
         del self.items[HISTORY_LIMIT:]
         self.save()
 
-    def save(self) -> None:
-        _atomic_write(self.path, self.items)
+    def save(self) -> bool:
+        """A full disk is no reason to stop the program: what is new is written with the next entry then."""
+        try:
+            _patiently(lambda: _atomic_write(self.path, self.items))
+        except OSError:
+            return False
+        self._unsaved.clear()
+        return True
 
 
 def human_size(n: int) -> str:

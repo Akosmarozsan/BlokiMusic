@@ -21,7 +21,7 @@ from blokimusic.gui.main_window import MainWindow  # noqa: E402
 from blokimusic.gui.notices import ResumeBar  # noqa: E402
 from blokimusic.gui.theme import THEMES, palette  # noqa: E402
 
-DOWNLOAD, QUEUE = 0, 1
+DOWNLOAD, QUEUE, HISTORY = 0, 1, 2
 
 
 @pytest.fixture(scope='module')
@@ -156,10 +156,10 @@ def test_a_restart_after_an_engine_update_keeps_the_downloads(start):
 
 
 def test_a_long_title_is_not_cut_at_an_opening_bracket(app):
-    """Found on the owner's PC: 'NCS Top 100 (NoCopyrightSounds) (… és még 1'."""
+    """Found on the owner's PC: 'NCS Top 100 (NoCopyrightSounds) (… és még 1', "Legszebb retro magyar slágerek ('…"."""
     bar = ResumeBar()
-    bar.offer(['NCS Top 100 (NoCopyrightSounds) (4 / 93 elem)', 'b'])
-    assert 'NCS Top 100 (NoCopyrightSounds)…, b' in bar.text.text()
+    bar.offer(['NCS Top 100 (NoCopyrightSounds) (4 / 93 elem)', "Legszebb retro magyar slágerek ('60-as évek)"])
+    assert 'NCS Top 100 (NoCopyrightSounds)…, Legszebb retro magyar slágerek…<' in bar.text.text()
 
 
 @pytest.mark.parametrize('theme', THEMES)
@@ -191,6 +191,43 @@ def test_what_finishes_while_closing_is_in_the_history(start, tmp_path):
     _add(first, 'a', 'b', mode=Mode.AUDIO)
     assert first.close() is True
     assert [i['title'] for i in History(str(tmp_path / 'h.json')).items] == ['a']
+    assert _bar(start()) == '1 letöltés félbemaradt. b'
+
+
+def test_what_finishes_while_closing_stays_in_the_history_of_the_next_program(start, tmp_path):
+    """Found on the owner's PC: the new program had read the history before the old one wrote its last entry."""
+    old = start(LastStep())
+    _add(old, 'a', 'b', mode=Mode.AUDIO)
+    new = start(LastStep())
+    new.go(HISTORY)
+    assert new.history_page.table.rowCount() == 0
+    old.close()
+    assert wait_until(lambda: _bar(new) == '1 letöltés félbemaradt. b')
+    assert new.history_page.table.rowCount() == 1
+    _add(new, 'c', mode=Mode.AUDIO)
+    assert new.close() is True
+    assert [i['title'] for i in History(str(tmp_path / 'h.json')).items] == ['c', 'a']
+
+
+def test_the_history_page_shows_what_the_other_window_downloaded(start, tmp_path):
+    win = start()
+    History(str(tmp_path / 'h.json')).add('a', 'u', 'YouTube', 'MP3', [])
+    win.go(HISTORY)
+    assert win.history_page.table.rowCount() == 1
+
+
+def test_the_window_closes_when_the_history_cannot_be_written(start, monkeypatch):
+    from blokimusic.core import settings
+    first = start(LastStep())
+    _add(first, 'a', 'b', mode=Mode.AUDIO)
+    real = settings._atomic_write
+
+    def write(path, data):
+        if path.endswith('h.json'):
+            raise OSError(28, 'No space left on device')
+        real(path, data)
+    monkeypatch.setattr(settings, '_atomic_write', write)
+    assert first.close() is True and not first.saved.ours
     assert _bar(start()) == '1 letöltés félbemaradt. b'
 
 
