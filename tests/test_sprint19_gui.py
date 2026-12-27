@@ -9,7 +9,7 @@ import pytest
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 pytest.importorskip('PySide6')
 from PySide6.QtCore import QCoreApplication, QEvent, QRect, Qt  # noqa: E402
-from PySide6.QtGui import QFont, QGuiApplication  # noqa: E402
+from PySide6.QtGui import QGuiApplication  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
 from PySide6.QtWidgets import QApplication, QPushButton  # noqa: E402
 
@@ -506,16 +506,15 @@ def test_a_list_that_finishes_while_the_page_is_open_appears(win):
     assert _rows(win) == [('Reggeli futás', 'YouTube', '1 dal')] and win.lists.all()[0].folder == 'D:/Zene/Reggeli futás'
 
 
-@pytest.mark.parametrize('font', ['', 'DejaVu Sans'])
+@pytest.mark.parametrize('font', ['', 'DejaVu Sans'])        # Segoe UI on Windows, and a wide one
 def test_the_page_fits_in_the_smallest_window(win, font):
     _known(win, 'abc', mode=Mode.VIDEO, title='Egy igazán hosszú című lejátszási lista, amelynek a neve sehogy sem fér ki')
-    if font:
-        for b in win.findChildren(QPushButton):
-            b.setFont(QFont(font))
     win.resize(980, 680)
     win.go(LISTS)
-    settle()
     page = win.lists_page
+    if font:
+        page.setStyleSheet(f'QPushButton {{ font-family: "{font}" }}')
+    settle()
     assert page.table.isColumnHidden(3) and not page.table.horizontalScrollBar().isVisible()
     assert page.table.columnWidth(0) >= 200
     cell = page.table.cellWidget(0, 4)
