@@ -27,7 +27,7 @@ from .log import log
 from .models import AudioSource, DownloadRequest, Mode, Progress, Status
 from .pace import CONNECTIONS, Pace
 from .quality import audio_kbps
-from .youtube import is_youtube
+from .youtube import sound_from_youtube
 
 _ids = itertools.count(1)
 
@@ -340,10 +340,10 @@ class DownloadQueue:
 
     def _from_youtube(self, task: Task) -> int:
         """So many are loading from YouTube, if `task` is from there too."""
-        if not is_youtube(task.request.url):
+        if not sound_from_youtube(task.request.url):
             return 0
         return sum(1 + (t.job.slots.lent if t.job.slots else 0) for t in self._tasks
-                   if t.running and is_youtube(t.request.url))
+                   if t.running and sound_from_youtube(t.request.url))
 
     # ---- the pace (US-64)
     def _beat(self) -> None:

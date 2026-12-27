@@ -33,6 +33,11 @@ blokimusic/
     quality.py (valódi bitráta a sorhoz és az előzményekhez)  cover.py (fekete csíkok levágása)
     audiopp.py (veszteséges forrásból 16 bites FLAC; mono és régi hanghoz olyan bitráta, amelyet az Opus és a Vorbis elfogad)
     job.py (szünet/folytatás állapota)  playlist.py (lista elemei egymás mellett)
+    spotify.py (Spotify-link: a dal adatai a Spotify nyilvános beágyazott oldaláról és a dal oldalának leírásából, belépés és
+                süti nélkül; a hang mindig YouTube-ról jön, a Spotify védett hangjához nem nyúlunk; `MARK`: ezek az adatok
+                pontosak, nem kell tisztítani őket; `Known`: egy dalhoz mindig ugyanaz a felvétel)
+    songsearch.py (dal keresése: előbb a YouTube Music dalai, aztán a YouTube videói)
+    matching.py (biztosan ugyanaz a felvétel-e: cím, előadó, hossz; élő, remix, karaoke nem jó; kétes esetben inkább semmi)
     sites.py (egyes oldalak adatai: SoundCloud-lista dalcímei, e-mail-cím nem lehet előadó, az oldalak neve a felületen)
     fragments.py (YouTube darabokban; javítja a yt-dlp darabszámlálóját, enélkül a folytatott fájl sérülhet;
                 a félkész fájl darabolását a mellette lévő .pieces őrzi; a HLS-listát folytatáskor is elejétől olvastatja,
@@ -50,7 +55,7 @@ blokimusic/
                 meghajtó fajtája számít, nem mérés)  files.py (carry: meghajtónként egyszerre egy, folytatható másolás; a kész, de még
                 át nem másolt fájl a `Job.ready`-ben van, szünet és kilépés után onnan megy tovább)
     pace.py (US-64: hány letöltés fusson; csak akkor marad több, ha attól összesen gyorsabb, két bajba jutott letöltés után felez;
-                YouTube-ról legfeljebb 8, robotellenőrzés után (elemzéskor is: `Engine.on_robot`) 10 percig csak 1, a többi
+                YouTube-ról (a Spotify-linkeknél is onnan jön a hang) legfeljebb 8, robotellenőrzés után (elemzéskor is: `Engine.on_robot`) 10 percig csak 1, a többi
                 oldal nem lassul. A sor `auto` kapcsolója, a Beállításokban a „Több is futhat egyszerre…” jelölő)
     finalpp.py (US-65: címkék, fejezetek és borító egyszerre a videóba; a tartalomjegyzéknek előre hagy helyet, hiba esetén a
                 yt-dlp régi lépései jönnek)

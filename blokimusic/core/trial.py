@@ -64,7 +64,7 @@ def check(folder: str) -> None:
         eng = engine.Engine()
         for mode in Mode:                       # every option and step a download uses
             req = DownloadRequest(url='x', output_dir=out, mode=mode, embed_subtitles=True)
-            with engine._Downloader(eng._base(), req, threading.Event(), Job(), lambda *a: None, 0):
+            with engine._Downloader(eng._base(), req, threading.Event(), Job(), lambda *a: None, 0, eng._songs):
                 pass
         info = eng.fetch_info(f'http://127.0.0.1:{httpd.server_address[1]}/proba.mp4')
     httpd.shutdown()

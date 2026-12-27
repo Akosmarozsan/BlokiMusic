@@ -7,6 +7,8 @@ import time
 
 import pytest
 from conftest import FF, ffprobe
+from fake_spotify import FakeSpotify
+from mutagen.mp4 import MP4
 from range_server import RangeServer, write_feed
 
 from blokimusic.core import drive, files
@@ -531,3 +533,27 @@ def test_forgotten_folders_are_deleted_after_a_day(drives):
     (drives.work / 'masvalami').mkdir()
     drive.sweep([str(drives.work / f'{FOLDER_PREFIX}soros')])
     assert _names(drives.work) == [f'{FOLDER_PREFIX}friss', f'{FOLDER_PREFIX}soros', 'masvalami']
+
+
+# ---------------------------------------------------------------- with Spotify links (US-67, US-68)
+@pytest.fixture
+def net(drives, media_root, tmp_path, monkeypatch):
+    fake = FakeSpotify(tmp_path / 'spotify', media_root, monkeypatch)
+    yield fake
+    fake.close()
+
+
+@pytest.mark.skipif(not FF, reason='ffmpeg missing')
+def test_a_spotify_album_is_made_on_the_faster_drive(drives, net, monkeypatch):
+    """Each recording has a folder of its own there (OwnFolderPP), and still only the finished songs are copied."""
+    songs = [net.song(f'Dal {n}', 'Előadó', 180 + n, 'Lemez', number=n) for n in range(1, 4)]
+    url, out = net.list('album', 'Lemez', songs, by='Előadó', date='2004-05-06'), drives.slow / 'Zene'
+    copied, carry = [], files.carry
+    monkeypatch.setattr(files, 'carry', lambda src, *a, **kw: copied.append(src) or carry(src, *a, **kw))
+    req = DownloadRequest(url=url, output_dir=str(out), mode=Mode.AUDIO, audio_format='m4a', playlist=True)
+    result = Engine().download(req)
+    assert _names(out / 'Lemez') == [f'0{n} - Dal {n}.m4a' for n in range(1, 4)] and not result.failed
+    assert len(copied) == 3 and all(str(src).startswith(str(drives.work)) for src in copied)
+    assert drives.left() == [] and _names(out) == ['Lemez']
+    tags = MP4(out / 'Lemez' / '02 - Dal 2.m4a').tags
+    assert (tags['©nam'], tags['©alb'], tags['trkn'][0][0]) == (['Dal 2'], ['Lemez'], 2) and tags['covr']

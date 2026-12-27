@@ -191,6 +191,10 @@ class Site:
         return DownloadResult(['x'], '')
 
 
+def _fill_one(q, url):
+    return q.add(DownloadRequest(url=url, output_dir='.'))
+
+
 def _fill(q, n, url='https://pelda.hu/{}'):
     return [q.add(DownloadRequest(url=url.format(i), output_dir='.')) for i in range(n)]
 
@@ -220,10 +224,16 @@ def test_a_list_gets_more_places_too(quickly):
     assert 8 <= site.peak <= pace.TOP and q._running == 0
 
 
-def test_youtube_keeps_to_its_own_limit(quickly):
+TUBE = 'https://www.youtube.com/watch?v={}'
+SPOTIFY = 'https://open.spotify.com/track/{:022d}'       # its sound comes from YouTube too (US-67)
+
+
+@pytest.mark.parametrize('links', [[TUBE], [SPOTIFY], [TUBE, SPOTIFY]])
+def test_youtube_keeps_to_its_own_limit(quickly, links):
     site = Site(took=0.3)
     q = DownloadQueue(site, max_parallel=3, list_parallel=3, auto=True)
-    _fill(q, 70, 'https://www.youtube.com/watch?v={}')
+    for i in range(70):
+        _fill_one(q, links[i % len(links)].format(i))
     assert q.wait(40) and 5 <= site.peak <= pace.YOUTUBE
 
 
@@ -293,20 +303,18 @@ def test_taken_for_a_robot_the_row_does_not_ask_again(quickly):
     assert site.refused == 1 and sum(t.status is Status.ERROR for t in tasks) == 1
 
 
-TUBE = 'https://www.youtube.com/watch?v={}'
-
-
 def _running(tasks):
     return sum(t.running for t in tasks)
 
 
-def test_a_robot_check_while_a_link_is_looked_up_leaves_one_from_youtube(quickly, monkeypatch):
+@pytest.mark.parametrize('link', [TUBE, SPOTIFY])
+def test_a_robot_check_while_a_link_is_looked_up_leaves_one_from_youtube(quickly, monkeypatch, link):
     """On the owner's PC the question came in the complete lookup in the background; nobody told the queue."""
     monkeypatch.setattr(pace, 'REMEMBER', 60)
     site = Site(took=0.3)
     q = DownloadQueue(site, max_parallel=3, auto=True)
     site.on_robot()                                      # nothing is running yet
-    tube, other = _fill(q, 5, TUBE), _fill(q, 30)
+    tube, other = _fill(q, 5, link), _fill(q, 30)
     most = both = 0
     while not all(t.finished for t in tube):
         most, both = max(most, _running(tube)), max(both, _running(other))
@@ -319,7 +327,7 @@ def test_a_list_from_youtube_gives_its_places_back_then(quickly, monkeypatch):
     monkeypatch.setattr(pace, 'REMEMBER', 60)
     site = Site(took=0.3)
     q = DownloadQueue(site, max_parallel=1, list_parallel=4, auto=True)
-    monkeypatch.setattr(queue, 'is_youtube', lambda url: True)
+    monkeypatch.setattr(queue, 'sound_from_youtube', lambda url: True)
     task = _fill(q, 1, 'lista:60')[0]
     end = time.monotonic() + 5
     while site.now < 4 and time.monotonic() < end:
