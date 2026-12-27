@@ -54,6 +54,7 @@ class Job:
     `percents`  how far the half-finished items of a playlist are (ListProgress keeps it); 0: not a playlist
     `quick`     position -> in which way its streams were looked up (US-57): the two ways may choose different
                 streams, and the half-finished file goes on with its own one only
+    `holes`     position -> pieces the site did not give, and the file has to do without (US-58)
     `info`      the analysis, so continuing does not analyse again; `reused` = it may be out of date
     `leave`     the program is closing: a pause does not wait for the end of a conversion either
     `arrived`   is told how many bytes came, `trouble` for which position the site refused or dropped a connection
@@ -70,6 +71,7 @@ class Job:
         self.failed: dict[int, tuple[str, str]] = {}
         self.percents: dict[int, float] = {}
         self.quick: dict[int, bool] = {}
+        self.holes: dict[int, int] = {}
         self.info: dict[str, Any] | None = None
         self.reused = False
         self.slots: Slots | None = None
@@ -131,6 +133,7 @@ class Job:
         if position:
             delete(there)
         self.percents.pop(position, None)
+        self.holes.pop(position, None)
         return self.workplace(position, room=False)
 
     def half(self, position: int) -> str:

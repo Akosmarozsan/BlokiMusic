@@ -29,7 +29,7 @@ from .settings import _atomic_write, config_dir
 VERSION = 1
 # what the download of a list needs of its analysis; the rest (descriptions, covers) would make a file of many MB
 _LIST_KEYS = ('_type', 'id', 'title', 'uploader', 'uploader_id', 'channel', 'channel_id', 'webpage_url',
-              'playlist_count', 'requested_entries')
+              'playlist_count', 'requested_entries', 'extractor_key')
 _LINK_KEYS = ('_type', 'url', 'ie_key', 'id', 'title', 'original_url')
 
 
@@ -70,7 +70,7 @@ def _to_dict(task: Task) -> dict[str, Any]:
             'source': asdict(task.source) if task.source else None, 'request': asdict(task.request),
             'folder': job.folder, 'finished': dict(job.finished),
             'percents': dict(job.percents), 'quick': dict(job.quick), 'list': _small_list(job.info),
-            'ready': dict(job.ready), 'cramped': job.cramped}
+            'ready': dict(job.ready), 'cramped': job.cramped, 'holes': dict(job.holes)}
 
 
 def _inside(path: Any, folder: str) -> bool:
@@ -134,6 +134,7 @@ def _to_task(raw: dict[str, Any], leftover: list[str]) -> Task:
                          and all(_inside(p, folder) or _inside(p, job.here()) for p in (media, *more))}
             job.percents = {int(i): float(p) for i, p in (raw.get('percents') or {}).items()}
             job.quick = {int(i): bool(q) for i, q in (raw.get('quick') or {}).items()}
+            job.holes = {int(i): int(n) for i, n in (raw.get('holes') or {}).items()}
     job.finished = {i: files for i, paths in finished.items()
                     if (files := [p for p in paths if _inside(p, req.output_dir)])}
     if req.playlist:

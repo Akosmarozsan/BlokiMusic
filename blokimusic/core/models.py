@@ -37,7 +37,7 @@ class DownloadRequest:
     audio_format: str = 'mp3'
     audio_bitrate: int = 320
     filename_template: str = '%(title)s'
-    playlist: bool = False
+    playlist: bool | None = False             # None = as the link itself is: the engine finds it out (US-70)
     playlist_items: list[int] | None = None   # 1-based list positions; None = the whole list
     embed_subtitles: bool = False
     subtitle_file: bool = False               # keep the subtitles as .srt next to the video
@@ -69,6 +69,7 @@ class PlaylistEntry:
     title: str
     uploader: str = ''
     duration: int | None = None
+    key: str = ''                   # what the site knows it by, wherever it stands in the list (US-71)
 
     @property
     def duration_text(self) -> str:
@@ -105,6 +106,7 @@ class MediaInfo:
     audio: AudioSource | None = None    # the best sound on offer
     sound_from: str = ''                # the link names the songs only, their sound is from this site
     missing: int = 0                    # songs of the list that its site does not show
+    list_key: str = ''                  # of a playlist: the same for every form of its link (US-71)
     tag_source: dict[str, Any] = field(default_factory=dict)   # what info.suggested_tags() works from
 
     @property
@@ -126,7 +128,17 @@ class Progress:
     playlist_failed: int = 0        # ...and how many of the finished ones were left out
     retry: int = 0                  # US-43: which automatic retry this is (0 = the first try)
     title: str = ''                 # of the item that is downloading
+    site: str = ''                  # 'YouTube', when only the engine has looked at the link (US-70)
     source: AudioSource | None = None   # ...and its sound
+
+
+@dataclass
+class ListSeen:
+    """US-71: a playlist as it was when it was downloaded. What could not be downloaded is in neither."""
+    key: str
+    title: str
+    have: list[str]                 # PlaylistEntry.key of the items that were downloaded
+    passed: list[str]               # ...and of those the user did not want
 
 
 @dataclass
@@ -134,3 +146,5 @@ class DownloadResult:
     files: list[str]
     title: str = ''
     failed: list[tuple[str, str]] = field(default_factory=list)   # playlist items left out: (title, why)
+    seen: ListSeen | None = None
+    incomplete: list[tuple[str, int]] = field(default_factory=list)   # US-58: (title, pieces its site did not give)

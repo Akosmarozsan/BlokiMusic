@@ -4,11 +4,11 @@ from __future__ import annotations
 import threading
 import time
 from collections import deque
-from collections.abc import Callable
+from collections.abc import Callable, Container
 from dataclasses import dataclass
 from typing import Any
 
-from .models import Progress, Status
+from .models import ListSeen, Progress, Status
 
 ProgressCb = Callable[[Progress], None]
 
@@ -26,6 +26,23 @@ class Item:
 
 def is_playlist(info: dict[str, Any] | None) -> bool:
     return bool(info) and info.get('_type') in ('playlist', 'multi_video')
+
+
+def list_key(info: dict[str, Any]) -> str:
+    return f'{info.get("extractor_key") or ""}:{info.get("id") or info.get("webpage_url") or ""}'
+
+
+def item_key(entry: dict[str, Any]) -> str:
+    """Its place in the list may change, this does not."""
+    return str(entry.get('id') or entry.get('url') or '')
+
+
+def what_was_seen(info: dict[str, Any], items: list[Item], finished: Container[int]) -> ListSeen:
+    """US-71: `items` were asked for, the ones at the `finished` positions are here."""
+    chosen = {item_key(i.entry) for i in items}
+    return ListSeen(list_key(info), str(info.get('title') or ''),
+                    [item_key(i.entry) for i in items if i.index in finished],
+                    [key for e in info.get('entries') or [] if e and (key := item_key(e)) not in chosen])
 
 
 def playlist_items(info: dict[str, Any], wanted: list[int] | None = None) -> list[Item]:

@@ -1,4 +1,5 @@
-"""Links on the clipboard: find the first one worth offering, and never offer the same one twice in a row.
+"""Links in a text (US-70), and on the clipboard: find the first one worth offering, and never offer the same
+one twice in a row.
 
 Nothing is downloaded and nothing leaves the computer: the text is only looked at."""
 from __future__ import annotations
@@ -11,6 +12,8 @@ from .spotify import LINKS
 
 _URL_RE = re.compile(r'https?://[^\s<>"\'`]+', re.I)
 _TRAILING = '.,;:!?)]}»”’\''
+# where a link was pasted right behind another one; a link can also hold one ('...?url=https://...')
+_GLUED = re.compile(r'(?<=[\w,;)\]-])(?=https?://)', re.I)
 MAX_SCAN = 4000   # a huge clipboard (a whole document) is only looked at this far
 # direct media files are fine too, even on a site yt-dlp has no extractor for
 MEDIA_EXT = ('.mp4', '.m4v', '.mkv', '.webm', '.mov', '.avi', '.mp3', '.m4a', '.aac', '.ogg', '.opus',
@@ -24,9 +27,16 @@ _lock = threading.Lock()
 def first_link(text: str | None) -> str | None:
     """The first http(s) link in the text, without the punctuation a sentence puts after it."""
     m = _URL_RE.search((text or '')[:MAX_SCAN])
-    if not m:
-        return None
-    url = m.group(0)
+    return _tidy(m.group(0)) if m else None
+
+
+def all_links(text: str | None) -> list[str]:
+    """Every different http(s) link in the text, in its order; what separates them does not matter."""
+    found = (_tidy(url) for url in _URL_RE.findall(_GLUED.sub(' ', text or '')))
+    return list(dict.fromkeys(filter(None, found)))
+
+
+def _tidy(url: str) -> str | None:
     while url and url[-1] in _TRAILING:
         # keep a closing bracket that belongs to the link, e.g. .../Foo_(band)
         if url[-1] == ')' and url.count('(') >= url.count(')'):

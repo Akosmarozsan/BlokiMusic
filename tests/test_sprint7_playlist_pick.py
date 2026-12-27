@@ -25,7 +25,7 @@ def test_playlist_entries_keep_list_positions():
            {'id': 'd', 'title': 'Negyedik', 'channel': 'Csatorna', 'duration': 3725}]
     es = playlist_entries(raw)
     assert [e.index for e in es] == [1, 3, 4]
-    assert es[0] == PlaylistEntry(1, 'Első', 'Előadó', 185)
+    assert es[0] == PlaylistEntry(1, 'Első', 'Előadó', 185, 'a')
     assert es[0].duration_text == '3:05' and es[2].duration_text == '1:02:05'
     assert es[1].title == 'c' and es[1].uploader == '' and es[1].duration is None
     assert es[2].uploader == 'Csatorna'
