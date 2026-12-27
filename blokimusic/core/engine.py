@@ -1,6 +1,7 @@
 """yt-dlp wrapper: fetch info, download one request with progress, pause and cancel support."""
 from __future__ import annotations
 
+import errno
 import os
 import re
 import shutil
@@ -12,20 +13,23 @@ import yt_dlp
 from yt_dlp.postprocessor.common import PostProcessor
 from yt_dlp.utils import DownloadCancelled, DownloadError
 
+from . import drive, pace
 from .conversion import failed_output, stoppable
-from .errors import BlokiMusicError, before_processing, cause_of, explain, is_transient, too_busy
+from .errors import (BlokiMusicError, asks_if_robot, before_processing, cause_of, explain, is_transient, raw_text,
+                     too_busy, whole_text)
 from .files import move_into_place
 from .formats import VideoPreview, preview
 from .fragments import SIZE, PiecesPP, arrived, pieces_per_item
-from .info import parse_info
+from .info import parse_info, picture_size
 from .job import DownloadPaused, Job, release
 from .log import log
-from . import audiopp, videopp  # noqa: F401  (registers our steps with yt-dlp before any download)
+from . import audiopp, finalpp, videopp  # noqa: F401  (registers our steps with yt-dlp before any download)
 from .models import DownloadRequest, DownloadResult, MediaInfo, Mode, Progress, Status
 from .options import build_ydl_opts
 from .playlist import Item, ListProgress, is_playlist, playlist_fields, playlist_items, run_items
 from .postprocess import finish_file
 from .quality import audio_source
+from .settings import default_download_dir
 from .sites import TidyPP, name_tracks
 from .spotify import Known, OwnFolderPP, open_ydl
 from .subtitles import SUB_EXTS
@@ -76,10 +80,11 @@ class _FinalFilePP(PostProcessor):
     download folder, under a free name ('Cím (2).mp4' when 'Cím.mp4' is taken).
     """
 
-    def __init__(self, downloader, req: DownloadRequest, on_file: FileCb, cancel: threading.Event):
+    def __init__(self, downloader, req: DownloadRequest, on_file: FileCb, cancel: threading.Event, job: Job,
+                 deliver: Callable[[], list[str]]):
         super().__init__(downloader)
-        self._req, self._on_file, self._cancel = req, on_file, cancel
-        self.staging = ''                       # set for each item by _Downloader
+        self._req, self._on_file, self._cancel, self._job, self._deliver = req, on_file, cancel, job, deliver
+        self.staging, self.position = '', 0     # set for each item by _Downloader
         self.collected: list[str] = []
 
     def run(self, info):
@@ -98,15 +103,15 @@ class _FinalFilePP(PostProcessor):
         except ValueError:                      # another drive on Windows: not ours to move
             rel = os.pardir
         if rel.startswith(os.pardir):
-            final, moved = path, subs + covers
+            files = [path, *subs, *covers]
         else:
-            final, moved = move_into_place(path, subs + covers,
-                                           os.path.join(os.path.abspath(self._req.output_dir), rel))
-        info['filepath'] = final
-        log.info('Elkészült: %s | %s', final, _chosen(info))
-        self.collected.append(final)
+            self._job.ready[self.position] = (path, subs + covers,
+                                              os.path.join(os.path.abspath(self._req.output_dir), rel))
+            files = self._deliver()
+        info['filepath'] = files[0]
+        log.info('Elkészült: %s | %s', files[0], _chosen(info))
         # the result lists the media and its subtitle files (the cover JPG stays out, as before)
-        self.collected.extend(p for p in moved[:len(subs)] if p not in self.collected)
+        self.collected += [p for p in files if not (covers and p == files[-1])]
         return [], info
 
 
@@ -178,6 +183,7 @@ class _Downloader:
         self._index = self._count = None
         self._about: dict[str, Any] = {}        # title and sound of the current item
         self._arrived = False                   # some media of the current item is here
+        self._counted: dict[str, int] = {}      # file -> its bytes that are counted already
         self.logger = _QuietLogger(self._step)
         opts = base | build_ydl_opts(req, '', self._hook, self._pp_hook, self.logger, careful=attempt > 0)
         if job.info:
@@ -187,7 +193,7 @@ class _Downloader:
         self.ydl.add_post_processor(OwnFolderPP(self.ydl), when='pre_process')
         self.ydl.add_post_processor(PiecesPP(self.ydl), when='before_dl')
         self.ydl.add_post_processor(_WaitPP(self.ydl, self._stop_if_asked), when='before_dl')
-        self._final = _FinalFilePP(self.ydl, req, on_file, cancel)
+        self._final = _FinalFilePP(self.ydl, req, on_file, cancel, job, self._deliver)
         self.ydl.add_post_processor(self._final, when='after_move')
 
     def __enter__(self) -> '_Downloader':
@@ -198,16 +204,18 @@ class _Downloader:
         self.ydl.__exit__(*exc)
 
     def run(self, folder: str, start: Callable[[yt_dlp.YoutubeDL], dict | None],
-            emit: ProgressCb, quick: bool = False, pieces: int = 0) -> tuple[dict | None, list[str]]:
+            emit: ProgressCb, quick: bool = False, pieces: int = 0,
+            position: int = 0) -> tuple[dict | None, list[str]]:
         """Downloads what `start(ydl)` starts, with its half-finished files in `folder`; `pieces`: over
-        this many connections, when not as the request says."""
+        this many connections, when not as the request says; `position`: of an item in its list."""
         self.ydl.params['extractor_args'] = QuickLookup.args(quick)
         self.ydl.params['fragment_retries'] = min(self._retries, QUICK_PIECE_RETRIES) if quick else self._retries
         if pieces:
             self.ydl.params['concurrent_fragment_downloads'] = pieces
-        self._final.staging = os.path.join(folder, 'kesz')
+        self._final.staging, self._final.position = os.path.join(folder, 'kesz'), position
         self._final.collected = files = []
         self._emit, self._arrived = emit, False
+        self._counted.clear()
         self.logger.errors.clear()
         self.ydl.params['paths'] = {'home': self._final.staging, 'temp': folder}
         try:
@@ -219,11 +227,17 @@ class _Downloader:
             raise
         return info, files
 
+    def finish_copying(self, position: int, emit: ProgressCb) -> list[str]:
+        """The file was ready and on its way to the download folder when a pause came."""
+        self._emit, self._final.position = emit, position
+        return self._deliver()
+
+    def _deliver(self) -> list[str]:
+        return deliver(self._job, self._final.position, self._stop_if_asked,
+                       lambda percent: self._send(Status.PROCESSING, percent, message=COPYING))
+
     def _stop_if_asked(self) -> None:
-        if self._cancel.is_set():
-            raise DownloadCancelled('cancelled')
-        if self._job.pause.is_set():
-            raise DownloadPaused
+        stop_if_asked(self._cancel, self._job)
 
     def _step(self) -> None:
         """Before each page or cover yt-dlp asks for: these can be many, and no progress hook runs there.
@@ -234,6 +248,7 @@ class _Downloader:
     def _hook(self, d: dict[str, Any]) -> None:
         self._stop_if_asked()
         self._arrived = True
+        self._count_bytes(d)
         info = d.get('info_dict') or {}
         # with only some items picked, playlist_index keeps the item's place in the whole list,
         # playlist_autonumber counts the picked ones (1/N), which is what the progress shows
@@ -255,6 +270,13 @@ class _Downloader:
         elif d['status'] == 'finished':
             self._send(Status.PROCESSING, 100.0)
 
+    def _count_bytes(self, d: dict[str, Any]) -> None:
+        """What is here at the first report of a file may be from before a pause."""
+        name, here = d.get('filename') or '', d.get('downloaded_bytes') or 0
+        new, self._counted[name] = here - self._counted.get(name, here), here
+        if new > 0:
+            self._job.arrived(new)
+
     def _pp_hook(self, d: dict[str, Any]) -> None:
         if self._cancel.is_set():       # a pause waits for a running conversion instead of losing it
             raise DownloadCancelled('cancelled')
@@ -265,6 +287,85 @@ class _Downloader:
     def _send(self, status: Status, percent: float, **kw) -> None:
         self._emit(Progress(status, percent, playlist_index=self._index, playlist_count=self._count,
                             retry=self._attempt, **self._about, **kw))
+
+
+COPYING = 'Másolás'
+
+
+class NotDelivered(DownloadCancelled):
+    """The finished file could not be copied into the download folder. As a DownloadCancelled it goes through
+    yt-dlp, which would hide an ordinary error of one item of a list."""
+
+    def __init__(self, message: str, files: list[str]):
+        super().__init__(message)
+        self.message, self.files = message, files
+
+    @property
+    def detail(self) -> str:
+        """The raw text behind it, for the log and for „Részletek”."""
+        return raw_text(self.__cause__) if self.__cause__ else ''
+
+
+def stop_if_asked(cancel: threading.Event, job: Job) -> None:
+    if cancel.is_set():
+        raise DownloadCancelled('cancelled')
+    if job.pause.is_set():
+        raise DownloadPaused
+
+
+def deliver(job: Job, position: int, check: Callable[[], None], on_percent: Callable[[float], None]) -> list[str]:
+    """Puts a finished file (job.ready) into the download folder; from a faster drive (US-63) it is copied
+    there, and a pause or a cancel does not wait for the end of that. Returns the file and what belongs to it."""
+    media, siblings, target = job.ready[position]
+    try:
+        final, moved = move_into_place(media, siblings, target, job.half(position) if job.elsewhere else '', check,
+                                       lambda done, size: on_percent(100.0 * done / max(1, size)))
+    except OSError as e:
+        del job.ready[position]
+        if not job.elsewhere:
+            raise
+        _remove(job.half(position))
+        raise NotDelivered(*rescue(media, siblings, target, e)) from e
+    del job.ready[position]
+    return [final, *moved]
+
+
+def rescue(media: str, siblings: list[str], target: str, why: OSError) -> tuple[str, list[str]]:
+    """Keeps a finished download on the drive where it is, when the one it was meant for is full or gone.
+    Returns what to tell and the files."""
+    folder = os.path.dirname(target)
+    if not os.path.isdir(folder):
+        reason = 'a meghajtó nem érhető el'
+    elif is_no_space(why):
+        reason = 'megtelt a meghajtó'
+    elif os.path.getsize(media) >= 4 << 30:
+        reason = 'ez a meghajtó valószínűleg nem tárol 4 GB-nál nagyobb fájlt'
+    else:
+        reason = why.strerror or str(why)
+    told = f'A kész fájlt nem sikerült ide átmásolni: {folder} ({reason}).'
+    try:
+        final, moved = move_into_place(media, siblings, os.path.join(default_download_dir(), os.path.basename(media)))
+    except OSError:
+        return told, []
+    return f'{told} Itt van: {final}', [final, *moved]
+
+
+def is_no_space(e: OSError) -> bool:
+    return e.errno == errno.ENOSPC or getattr(e, 'winerror', None) in (39, 112)
+
+
+def expected_size(info: dict[str, Any] | None, req: DownloadRequest) -> int:
+    """About how big the download will be; before that is known, a generous guess."""
+    sizes = [f.get('filesize') or f.get('filesize_approx') or 0 for f in (info or {}).get('formats') or []
+             if (f.get('vcodec') in (None, 'none') if req.mode is Mode.AUDIO
+                 else not req.max_height or picture_size(f) <= req.max_height)]
+    return max(sizes, default=0) or (512 << 20 if req.mode is Mode.AUDIO else 4 << 30)
+
+
+def name_length(info: dict[str, Any] | None) -> int:
+    """Of the title, for a list with the longest title in it."""
+    entries = [e for e in (info or {}).get('entries') or [] if e]
+    return len(str((info or {}).get('title') or 100 * 'x')) + max([len(str(e.get('title') or '')) for e in entries], default=0)
 
 
 def _remove(path: str) -> None:
@@ -287,6 +388,8 @@ class Engine:
         self._looking: dict[tuple, threading.Event] = {}        # complete lookups in the background
         self._quick = QuickLookup()
         self._songs = Known()
+        self.on_robot: Callable[[], None] = lambda: None        # the queue wants to know (US-64)
+        self._robot: float | None = None         # when YouTube last took the program for one
 
     def _base(self) -> dict[str, Any]:
         o: dict[str, Any] = {'quiet': True, 'no_warnings': True, 'noprogress': True,
@@ -294,6 +397,14 @@ class Engine:
         if self.ffmpeg_dir:
             o['ffmpeg_location'] = self.ffmpeg_dir
         return o
+
+    def _tell_trouble(self, job: Job, position: int, text: str) -> None:
+        """US-64: tells the queue when an error may come from too many downloads at once."""
+        robot = asks_if_robot(text)
+        if robot:
+            self._robot = time.monotonic()
+        if robot or too_busy(text):
+            job.trouble(position, robot)
 
     # ---- analysis ---------------------------------------------------------------
     def fetch_info(self, url: str, playlist: bool = True, cookies_browser: str | None = None) -> MediaInfo:
@@ -308,7 +419,10 @@ class Engine:
 
     def _look_completely(self, key: tuple) -> None:
         """While the user looks at the info card: the complete analysis of a YouTube video, in the background.
-        Its streams are faster and never refused, but it takes longer, and YouTube makes them wait."""
+        Its streams are faster and never refused, but it takes longer, and YouTube makes them wait. While
+        YouTube takes the program for a robot, nothing is asked that is not needed."""
+        if self._robot is not None and time.monotonic() - self._robot < pace.REMEMBER:
+            return
         with self._infos_lock:
             if key in self._looking:
                 return
@@ -349,6 +463,10 @@ class Engine:
                     name_tracks(ydl, info)
                 break
             except DownloadError as e:
+                if asks_if_robot(whole_text(e)):
+                    log.warning('A YouTube robotnak nézi a programot (elemzés közben)')
+                    self._robot = time.monotonic()
+                    self.on_robot()
                 if not (quick and lookup_failed(e)):
                     raise explain(e) from e
                 release(e)
@@ -441,18 +559,29 @@ class Engine:
             try:
                 result = self._download_once(req, emit, cancel, on_file or finish_file, attempt, job, quick)
                 break
+            except NotDelivered as e:
+                failure: BaseException = BlokiMusicError(e.message, e.detail)
+                log.error('Nem sikerült átmásolni: %s [%s]', e.message, e.detail)
+                release(e)
             except DownloadPaused as e:
                 release(e)
-                failure: BaseException = DownloadPaused()
+                failure = DownloadPaused()
             except DownloadCancelled as e:
                 release(e)
                 failure = DownloadCancelled('cancelled')
             except BlokiMusicError as e:
                 stale, transient = job.reused and before_processing(e), is_transient(e)
-                refused = quick and (transient or lookup_failed(e))
+                refused, text = quick and (transient or lookup_failed(e)), whole_text(e)
+                e.busy = too_busy(text)
                 release(e)
                 failure = e
                 log.error('Nem sikerült: %s [%s]', e, e.detail)
+                if self._make_room(job) and not cancel.is_set():
+                    log.info('Betelt a gyorsabb meghajtó, újra a letöltési mappában')
+                    continue
+                # the quick way is refused now and then however few are running, and an old link always
+                if not cancel.is_set() and (asks_if_robot(text) or not (refused or stale)):
+                    self._tell_trouble(job, 0, text)
                 if not cancel.is_set() and (stale or refused or (transient and attempt < AUTO_RETRIES)):
                     # once more, with a complete analysis, going on with what has arrived so far
                     job.info = self._complete_info(req, lambda: cancel.is_set() or job.pause.is_set()) if refused else None
@@ -486,13 +615,40 @@ class Engine:
 
     def _download_once(self, req: DownloadRequest, emit: ProgressCb, cancel: threading.Event,
                        on_file: FileCb, attempt: int, job: Job, quick: bool) -> DownloadResult:
-        folder = job.open_folder(req.output_dir)
         if job.info is None and req.playlist:
             job.info = self._analyse(req.url, True, req.cookies_browser, req.playlist_items)
             if cancel.is_set():
                 raise DownloadCancelled('cancelled')
-        if is_playlist(job.info):
-            return self._download_list(req, emit, cancel, on_file, attempt, job, folder)
+        size = expected_size(job.info, req)
+        try:
+            folder = job.open_folder(req.output_dir, lambda: drive.faster_place(req.output_dir, size, name_length(job.info)))
+        except OSError as e:
+            if 0 in job.ready:                   # the USB stick was pulled out during a pause
+                raise NotDelivered(*rescue(*job.ready.pop(0), e)) from e
+            raise BlokiMusicError(f'Nem tudok írni a letöltési mappába: {req.output_dir}') from e
+        with drive.promised(folder, size if job.elsewhere else 0):
+            if is_playlist(job.info):
+                return self._download_list(req, emit, cancel, on_file, attempt, job)
+            return self._download_one(req, emit, cancel, on_file, attempt, job, quick)
+
+    @staticmethod
+    def _make_room(job: Job, position: int = 0) -> bool:
+        """After an error: True when the faster drive has become full, and the item now starts again in the
+        download folder (US-63)."""
+        # when it was full for one item of a list, the others running into it at the same time find room again
+        if not job.on_faster_drive(position) or not (job.cramped or drive.is_full(job.folder)):
+            return False
+        job.start_over_here(position)
+        return True
+
+    def _download_one(self, req: DownloadRequest, emit: ProgressCb, cancel: threading.Event,
+                      on_file: FileCb, attempt: int, job: Job, quick: bool) -> DownloadResult:
+        if 0 in job.ready:                       # a pause came while it was copied from the faster drive
+            files = deliver(job, 0, lambda: stop_if_asked(cancel, job),
+                            lambda percent: emit(Progress(Status.PROCESSING, percent, message=COPYING)))
+            job.finish(0, files)
+            return DownloadResult(files, (job.info or {}).get('title', ''))
+        folder = job.workplace(0, not job.cramped)
 
         def start(ydl: yt_dlp.YoutubeDL) -> dict | None:
             if job.info is None:
@@ -514,11 +670,12 @@ class Engine:
         try:
             with _Downloader(self._base(), req, cancel, job, on_file, attempt, self._songs) as d:
                 errors = d.logger.errors
-                info, files = d.run(folder, start, show, quick)
+                info, files = d.run(folder, start, show, quick, 0 if attempt else self._pieces(req, job))
         except DownloadCancelled:
             raise
         except Exception as e:
-            kept = self._keep_original(folder, req.output_dir) if 'postprocessing' in str(e).lower() else None
+            kept = (self._keep_original(folder, req.output_dir, job.half(0))
+                    if 'postprocessing' in str(e).lower() else None)
             shown = cause_of(e, errors, failed_output())
             if kept:
                 # US-45: a failed conversion must not throw away a finished download
@@ -536,8 +693,13 @@ class Engine:
             self._quick.learn(quick, info, req.cookies_browser)
         return DownloadResult(files, (info or {}).get('title', ''))
 
+    @staticmethod
+    def _pieces(req: DownloadRequest, job: Job) -> int:
+        """Connections for this download: as the request says, or fewer when many run side by side."""
+        return max(1, min(int(req.concurrent_fragments), job.pieces or req.concurrent_fragments))
+
     def _download_list(self, req: DownloadRequest, emit: ProgressCb, cancel: threading.Event,
-                       on_file: FileCb, attempt: int, job: Job, folder: str) -> DownloadResult:
+                       on_file: FileCb, attempt: int, job: Job) -> DownloadResult:
         """US-51: the items of a playlist side by side, as many as job.slots allows (without it: one)."""
         info = job.info
         items = playlist_items(info, req.playlist_items)
@@ -554,8 +716,8 @@ class Engine:
         def worker(next_item: Callable[[], Item | None]) -> None:
             with _Downloader(self._base(), req, cancel, job, on_file, attempt, self._songs) as d:
                 while (item := next_item()) is not None:
-                    if self._download_item(d, item, playlist_fields(info, item, len(items)), req, job,
-                                           os.path.join(folder, f'{item.index:04d}'), progress, pieces):
+                    if self._download_item(d, item, playlist_fields(info, item, len(items)), req, job, progress,
+                                           pieces):
                         later.append(item)
 
         def stopped() -> bool:
@@ -582,9 +744,9 @@ class Engine:
         return DownloadResult(job.files, info.get('title') or '', [job.failed[i] for i in sorted(job.failed)])
 
     def _download_item(self, d: _Downloader, item: Item, fields: dict[str, Any], req: DownloadRequest,
-                       job: Job, folder: str, progress: ListProgress, pieces: int) -> bool:
+                       job: Job, progress: ListProgress, pieces: int) -> bool:
         """True: it did not work now, but may when the rest of the list is ready."""
-        os.makedirs(folder, exist_ok=True)
+        folder = job.workplace(item.index, not job.elsewhere or (not job.cramped and drive.has_room(job.folder)))
 
         def start(ydl: yt_dlp.YoutubeDL) -> dict | None:
             entry = ydl.sanitize_info(item.entry, True)
@@ -597,10 +759,20 @@ class Engine:
         retried = busy = False
         while True:
             job.quick[item.index] = quick
+            info = None
             try:
-                info, files = d.run(folder, start, lambda p: progress.item(item.order, p), quick,
-                                    1 if retried else pieces)
+                if item.index in job.ready:      # a pause came while it was copied from the faster drive
+                    files = d.finish_copying(item.index, lambda p: progress.item(item.order, p))
+                else:
+                    info, files = d.run(folder, start, lambda p: progress.item(item.order, p), quick,
+                                        1 if retried else pieces, item.index)
                 shown = cause_of(None, d.logger.errors, failed_output())
+            except NotDelivered as e:
+                files = e.files
+                job.failed[item.index] = (item.title, e.message)
+                log.error('Nem sikerült átmásolni: %s: %s [%s]', item.title, e.message, e.detail)
+                release(e)
+                break
             except DownloadCancelled as e:       # paused or cancelled: run_items stops the others
                 release(e)
                 progress.dropped(item.order)
@@ -612,16 +784,25 @@ class Engine:
                 self._quick.learn(quick, info, req.cookies_browser)
                 job.failed.pop(item.index, None)
                 break
+            if self._make_room(job, item.index):
+                log.info('Betelt a gyorsabb meghajtó, újra a letöltési mappában: %s', item.title)
+                folder = job.workplace(item.index)
+                continue
             error = shown.detail
             transient = is_transient(Exception(error))
-            if quick and (transient or lookup_failed(Exception(error))):
+            refused = quick and (transient or lookup_failed(Exception(error)))
+            if asks_if_robot(error) or not refused:
+                self._tell_trouble(job, item.index, error)
+            if refused:
                 quick = False                    # YouTube's quick way did not work: the complete one
-            elif transient and not retried:
+                continue
+            if transient and not retried:
                 retried = True
             else:
                 message = str(shown)
                 log.error('Nem sikerült: %s: %s [%s]', item.title, message, error)
-                kept = self._keep_original(folder, req.output_dir) if 'postprocessing' in error.lower() else None
+                kept = (self._keep_original(folder, req.output_dir, job.half(item.index))
+                        if 'postprocessing' in error.lower() else None)
                 if kept:
                     files = [kept]
                     message = 'Az átalakítás nem sikerült, az eredeti fájl megmaradt.'
@@ -631,11 +812,12 @@ class Engine:
         if files:
             job.finish(item.index, files)
         shutil.rmtree(folder, ignore_errors=True)
+        job.ready.pop(item.index, None)
         progress.finished(item.order, bool(files))
         return busy
 
     @staticmethod
-    def _keep_original(temp_dir: str, output_dir: str) -> str | None:
+    def _keep_original(temp_dir: str, output_dir: str, half: str = '') -> str | None:
         """After a failed conversion: moves the downloaded media (the largest finished file in the temp
         folder, merged files before single-format parts) into the download folder under a free name."""
         found = []
@@ -650,6 +832,6 @@ class Engine:
             return None
         best = max(found)[2]
         try:
-            return move_into_place(best, [], os.path.join(os.path.abspath(output_dir), os.path.basename(best)))[0]
+            return move_into_place(best, [], os.path.join(os.path.abspath(output_dir), os.path.basename(best)), half)[0]
         except OSError:
             return None

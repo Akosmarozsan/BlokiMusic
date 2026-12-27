@@ -7,7 +7,7 @@ from typing import Any, Callable
 from yt_dlp.postprocessor.metadataparser import MetadataParserPP
 
 from .models import DownloadRequest, Mode
-from .presets import (AUDIO_FORMATS, AUDIO_PP_KEY, FPS_PP_KEY, MOV_TAGS_PP_KEY, VIDEO_FORMATS,
+from .presets import (AUDIO_FORMATS, AUDIO_PP_KEY, FINAL_PP_KEY, FPS_PP_KEY, MOV_TAGS_PP_KEY, VIDEO_FORMATS,
                       VIDEO_PP_KEY)
 from .text import WIDE_COMMA
 
@@ -100,6 +100,9 @@ def postprocessors(req: DownloadRequest) -> list[dict[str, Any]]:
     if embed_subs:
         # already_have_subtitle=True keeps the subtitle files after embedding (when a file was asked for too)
         pps.append({'key': 'FFmpegEmbedSubtitle', 'already_have_subtitle': keep_subs})
+    if vf.key in ('mp4', 'mkv'):
+        pps.append({'key': FINAL_PP_KEY, 'cover': req.embed_thumbnail and vf.embeds_thumbnail})
+        return pps
     pps.append({'key': 'FFmpegMetadata', 'add_metadata': True, 'add_chapters': True, 'add_infojson': False})
     if req.embed_thumbnail and vf.embeds_thumbnail:
         if vf.key == 'mov':
@@ -154,6 +157,8 @@ def build_ydl_opts(
         opts['playlist_items'] = ','.join(str(i) for i in sorted(set(req.playlist_items)))
     if req.mode is Mode.VIDEO:
         opts['merge_output_format'] = VIDEO_FORMATS[req.video_format].merge
+        # US-65: yt-dlp would write an MP4 twice in every step
+        opts['postprocessor_args'] = {'ffmpeg': ['-movflags', '-faststart']}
     if req.cookies_browser:
         opts['cookiesfrombrowser'] = (req.cookies_browser.lower(),)
     if progress_hook:

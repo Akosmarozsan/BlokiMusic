@@ -12,14 +12,14 @@ from __future__ import annotations
 
 import json
 import os
-import shutil
 import threading
 import time
 from collections.abc import Callable
 from dataclasses import asdict, fields
 from typing import IO, Any
 
-from .job import FOLDER_PREFIX, RUNNING, Job
+from . import drive
+from .job import FOLDER_PREFIX, RUNNING, Job, delete, traces
 from .models import AudioSource, DownloadRequest, Mode, Status
 from .playlist import is_playlist
 from .presets import AUDIO_FORMATS, VIDEO_FORMATS
@@ -69,7 +69,8 @@ def _to_dict(task: Task) -> dict[str, Any]:
     return {'title': task.title, 'site': task.site, 'count': task.playlist_count, 'percent': task.percent,
             'source': asdict(task.source) if task.source else None, 'request': asdict(task.request),
             'folder': job.folder, 'finished': dict(job.finished),
-            'percents': dict(job.percents), 'quick': dict(job.quick), 'list': _small_list(job.info)}
+            'percents': dict(job.percents), 'quick': dict(job.quick), 'list': _small_list(job.info),
+            'ready': dict(job.ready), 'cramped': job.cramped}
 
 
 def _inside(path: Any, folder: str) -> bool:
@@ -122,12 +123,15 @@ def _to_task(raw: dict[str, Any], leftover: list[str]) -> Task:
     job.info = raw.get('list')
     finished = {int(i): paths for i, paths in (raw.get('finished') or {}).items()}
     folder = raw.get('folder')
-    if folder and _is_ours(folder) and _inside(folder, req.output_dir):
+    if folder and _is_ours(folder) and (_inside(folder, req.output_dir) or _inside(folder, drive.work_root())):
         if os.path.exists(os.path.join(folder, RUNNING)):
             finished |= _noted(folder)
-            leftover.append(folder)
+            leftover.extend(traces(folder, req.output_dir))
         elif os.path.isdir(folder):
-            job.folder = folder
+            job.folder, job.output_dir, job.cramped = folder, req.output_dir, bool(raw.get('cramped'))
+            job.ready = {int(i): (media, list(more), target) for i, (media, more, target) in (raw.get('ready') or {}).items()
+                         if os.path.isfile(media) and _inside(target, req.output_dir)
+                         and all(_inside(p, folder) or _inside(p, job.here()) for p in (media, *more))}
             job.percents = {int(i): float(p) for i, p in (raw.get('percents') or {}).items()}
             job.quick = {int(i): bool(q) for i, q in (raw.get('quick') or {}).items()}
     job.finished = {i: files for i, paths in finished.items()
@@ -154,7 +158,7 @@ class SavedQueue:
         self._hurry = threading.Event()
         self._writing = threading.RLock()
         self._written: set[int] = set()
-        self.leftover: list[str] = []            # temp folders to delete
+        self.leftover: list[str] = []            # temp folders and half copied files to delete
         self.take_over()
 
     @property
@@ -187,14 +191,15 @@ class SavedQueue:
             except (AttributeError, KeyError, TypeError, ValueError):
                 pass                             # damaged, or from a version that knew more
         self._sweep()
+        drive.sweep(t.job.folder for t in tasks if t.job.folder)
         return tasks
 
     def _sweep(self) -> bool:
-        """Deletes the leftover temp folders; True if there are fewer now."""
+        """Deletes the leftover temp folders and half copied files; True if there are fewer now."""
         before = self.leftover
-        for folder in before:
-            shutil.rmtree(folder, ignore_errors=True)
-        self.leftover = [f for f in before if os.path.isdir(f)]
+        for path in before:
+            delete(path)
+        self.leftover = [p for p in before if os.path.exists(p)]
         return len(self.leftover) < len(before)
 
     def save(self, tasks: list[Task]) -> bool:

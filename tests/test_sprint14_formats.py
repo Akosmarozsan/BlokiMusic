@@ -215,7 +215,7 @@ def test_steps_come_in_the_right_order():
     req = DownloadRequest(url='u', output_dir='/o', max_fps=30, to_h264=True)
     pps = build_ydl_opts(req, '/t')['postprocessors']
     keys = [p['key'] for p in pps]
-    assert keys.index('BlokiVideo') < keys.index('FFmpegMetadata') and 'BlokiFps' not in keys
+    assert keys.index('BlokiVideo') < keys.index('BlokiFinal') and 'BlokiFps' not in keys
     assert pps[keys.index('BlokiVideo')] == {'key': 'BlokiVideo', 'container': 'mp4', 'h264': True, 'max_fps': 30}
     keys = [p['key'] for p in build_ydl_opts(DownloadRequest(url='u', output_dir='/o', video_format='mkv', max_fps=30),
                                              '/t')['postprocessors']]

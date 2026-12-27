@@ -35,10 +35,11 @@ def test_video_postprocessors_per_container():
         assert final in keys
         assert next(p for p in o['postprocessors'] if p['key'] == final)[
             'container' if vf.final_pp == 'own' else 'preferedformat'] == key
-        assert ('EmbedThumbnail' in keys) == vf.embeds_thumbnail
+        last = next((p for p in o['postprocessors'] if p['key'] == 'BlokiFinal'), {})     # tags and cover at once (US-65)
+        assert ('EmbedThumbnail' in keys or last.get('cover', False)) == vf.embeds_thumbnail
         assert ('FFmpegEmbedSubtitle' in keys) == vf.embeds_subtitles
         assert o['merge_output_format'] == vf.merge
-        assert keys.index('FFmpegMetadata') > keys.index(final)
+        assert keys.index('BlokiFinal' if last else 'FFmpegMetadata') > keys.index(final)
 
 
 def test_audio_postprocessors_and_bitrate():

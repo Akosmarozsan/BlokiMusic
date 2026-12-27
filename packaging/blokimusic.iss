@@ -1,5 +1,5 @@
 ﻿; BlokiMusic Windows installer (Inno Setup 6.6+ / 7)
-; Build:  iscc /DAppVersion=2.7.0 packaging\blokimusic.iss   (after PyInstaller made dist\BlokiMusic)
+; Build:  iscc /DAppVersion=2.8.0 packaging\blokimusic.iss   (after PyInstaller made dist\BlokiMusic)
 ; Per-user install, no administrator rights, Hungarian wizard that follows the Windows dark/light mode.
 
 #ifndef AppVersion
@@ -75,3 +75,6 @@ Filename: "{app}\{#AppExe}"; Description: "BlokiMusic indítása"; Flags: nowait
 [UninstallDelete]
 ; the FFmpeg the setup wizard downloaded; settings and history stay
 Type: filesandordirs; Name: "{userappdata}\BlokiMusic\ffmpeg"
+; where downloads for a slow drive are made (US-63): nobody would find a half-finished one there
+Type: filesandordirs; Name: "{localappdata}\BlokiMusic\munka"
+Type: dirifempty; Name: "{localappdata}\BlokiMusic"

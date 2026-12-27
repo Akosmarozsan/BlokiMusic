@@ -40,7 +40,7 @@ def check(folder: str) -> None:
     if not os.path.abspath(yt_dlp.__file__).startswith(os.path.abspath(folder)):
         raise RuntimeError(f'nem az új motor indult el: {yt_dlp.__file__}')
     importlib.import_module('yt_dlp.extractor._extractors')     # every site, not only the lazy list
-    from . import conversion, engine, fragments
+    from . import conversion, engine, finalpp, fragments
     from .job import Job
     from .models import DownloadRequest, Mode
     from .system import engine_features
@@ -54,6 +54,8 @@ def check(folder: str) -> None:
         raise RuntimeError('a szünet utáni folytatás nem lenne biztonságos')
     if yt_dlp.postprocessor.ffmpeg.Popen is not conversion.StoppablePopen:
         raise RuntimeError('az átalakítás nem lenne megszakítható')
+    if not finalpp.fits():
+        raise RuntimeError('a videók címkéi és borítója nem készülne el')
 
     os.environ['no_proxy'] = os.environ['NO_PROXY'] = '127.0.0.1'
     httpd = http.server.ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(_Clip))

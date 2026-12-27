@@ -20,6 +20,7 @@ def self_test() -> int:
     from PySide6.QtWidgets import QApplication
 
     from . import __version__
+    from .core.drive import drive_kind, work_root
     from .core.settings import History, Settings, config_dir
     from .core.system import engine_features
     from .gui.icons import images_ok
@@ -41,6 +42,8 @@ def self_test() -> int:
             f'mutagen {mutagen.version_string} | Pillow {PIL.__version__} | icon+window {"OK" if ok else "HIBA"} | '
             f'settings {config_dir()} | output {settings.output_dir} | theme {settings.theme} | '
             f'history {len(history.items)} | '
+            # US-63: 0 SSD, 1 hard disk, 2 USB stick or network, None: it does not say
+            f'drive {drive_kind(tmp)} work {work_root()} | '
             f'engine impersonate {feats["impersonate"]} ejs {"OK" if feats["ejs"] else "HIBA"} '
             f'{"OK" if engine_ok else "HIBA"} | motor {"frissített" if engine.updated else "beépített"}'
             f'{" (" + engine.problem + ")" if engine.problem else ""} | js deno {feats["deno"] or "nincs"}')

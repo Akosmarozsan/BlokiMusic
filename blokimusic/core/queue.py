@@ -3,10 +3,15 @@ change. A download can be paused and continued (US-53), a waiting one can be mov
 
 Two limits (US-51, US-55): `max_parallel` rows run at once, and one playlist loads `list_parallel` of its
 items at once. The larger of the two is the number of places; every running row has one, a playlist
-borrows the free ones and gives them back when another row needs them."""
+borrows the free ones and gives them back when another row needs them.
+
+With `auto` (US-64) these are only where it begins: `pace.Pace` raises both while that makes the downloads
+faster, and lowers them when a site cannot take so many. A row that failed because of that goes back to the
+waiting ones."""
 from __future__ import annotations
 
 import itertools
+import sys
 import threading
 import time
 from dataclasses import dataclass, field
@@ -14,17 +19,24 @@ from typing import Callable
 
 from yt_dlp.utils import DownloadCancelled
 
-from .engine import Engine
+from .conversion import converting_enough
+from .engine import COPYING, Engine
 from .errors import BlokiMusicError, explain
 from .job import DownloadPaused, Job
 from .log import log
 from .models import AudioSource, DownloadRequest, Mode, Progress, Status
+from .pace import CONNECTIONS, Pace
 from .quality import audio_kbps
+from .youtube import sound_from_youtube
 
 _ids = itertools.count(1)
 
-MAX_PARALLEL = 8
+MAX_PARALLEL = 8        # what can be chosen; the pace may go further, up to pace.TOP
 UPDATE_EVERY = 0.1      # s: a running row is redrawn at most this often
+BEAT = 1.0              # s: how often it is looked at whether more may run
+ASKED = 1.0             # s: a playlist that wants more places asks several times in this time
+WAIT_AGAIN = 10.0       # s: before a row the site was too busy for starts again, the second time twice as long
+TIMES_AGAIN = 2
 
 
 @dataclass
@@ -47,6 +59,9 @@ class Task:
     playlist_failed: int = 0        # finished items that were left out (their reasons: `skipped`, at the end)
     skipped: list[tuple[str, str]] = field(default_factory=list)   # playlist items left out: (title, why)
     retry: int = 0                  # automatic retries so far (US-43)
+    again: int = 0                  # so many times it went back to the waiting ones (US-64)
+    not_before: float = field(default=0.0, repr=False)          # time.monotonic()
+    copying: bool = False           # it is ready, and on its way to the slow drive (US-63)
     source: AudioSource | None = None               # the sound on the site, once it is known (US-48)
     kbps: list[int] = field(default_factory=list)   # bitrates measured on the finished music files
     created: float = field(default_factory=time.time)
@@ -63,6 +78,11 @@ class Task:
         return self.status in (Status.DOWNLOADING, Status.PROCESSING)
 
     @property
+    def held_back(self) -> bool:
+        """The site was too busy for it: it waits for its next chance (US-64)."""
+        return self.status is Status.QUEUED and self.again > 0 and self.not_before > time.monotonic()
+
+    @property
     def pausing(self) -> bool:
         """Asked to pause, but still busy with the last bit (or with a conversion, which is finished)."""
         return self.running and self.job.pause.is_set()
@@ -74,8 +94,8 @@ UpdateCb = Callable[[Task], None]
 class _Places:
     """What one playlist may take from the queue's places (job.Slots)."""
 
-    def __init__(self, queue: 'DownloadQueue'):
-        self._queue, self.lent = queue, 0
+    def __init__(self, queue: 'DownloadQueue', task: Task):
+        self._queue, self.task, self.lent = queue, task, 0
 
     @property
     def most(self) -> int:
@@ -94,10 +114,12 @@ class _Places:
 class DownloadQueue:
     def __init__(self, engine: Engine | None = None, max_parallel: int = 3,
                  on_update: UpdateCb | None = None, list_parallel: int | None = None,
-                 on_change: Callable[[], None] | None = None):
+                 on_change: Callable[[], None] | None = None, auto: bool = False):
         """`list_parallel`: items of one playlist at once; None = as many as rows. `on_change`: something is
-        different that should not be lost when the program ends (US-35); progress alone is not."""
+        different that should not be lost when the program ends (US-35); progress alone is not. `auto`: more of
+        both when it helps (US-64)."""
         self.engine = engine or Engine()
+        self.engine.on_robot = self._taken_for_a_robot
         self._max = max(1, int(max_parallel))
         self._list = max(1, int(list_parallel or max_parallel))
         self._on_update = on_update or (lambda t: None)
@@ -107,6 +129,9 @@ class DownloadQueue:
         self._running = 0               # places in use: the running rows and what the playlists borrowed
         self._rows = 0                  # running rows
         self._idle = threading.Condition(self._lock)
+        self._pace = Pace(self._max, self._list) if auto else None
+        self._beating = False
+        self._refused = 0.0             # when a playlist last asked for a place and there was none
 
     # ---- public API -------------------------------------------------------------
     @property
@@ -116,17 +141,26 @@ class DownloadQueue:
 
     @property
     def max_parallel(self) -> int:
-        return self._max
+        """So many rows may run right now."""
+        return self._pace.rows if self._pace else self._max
+
+    @property
+    def auto(self) -> bool:
+        """May more run than what was set, while that is faster (US-64)?"""
+        return self._pace is not None
 
     @property
     def list_parallel(self) -> int:
-        return self._list
+        return self._pace.items if self._pace else self._list
 
-    def set_max_parallel(self, n: int, items: int | None = None) -> None:
+    def set_max_parallel(self, n: int, items: int | None = None, auto: bool = False) -> None:
         """`items`: the new limit for the items of one playlist; None = the same number."""
         with self._lock:
+            before = self._max, self._list, self._pace is not None
             self._max = max(1, min(MAX_PARALLEL, int(n)))
             self._list = max(1, min(MAX_PARALLEL, int(items or n)))
+            if before != (self._max, self._list, auto):
+                self._pace = Pace(self._max, self._list) if auto else None
         self._pump()
 
     def add(self, request: DownloadRequest, title: str = '', count: int | None = None, site: str = '',
@@ -230,6 +264,7 @@ class DownloadQueue:
                 return False
             task.status, task.error, task.files = Status.QUEUED, '', []
             task.percent, task.speed, task.eta, task.retry = 0.0, None, None, 0
+            task.again, task.not_before = 0, 0.0
             task.playlist_index = None
             task.playlist_done = task.playlist_active = task.playlist_failed = 0
             task.skipped, task.kbps = [], []
@@ -261,7 +296,10 @@ class DownloadQueue:
     # ---- free places for the items of a playlist (_Places) ----------------------------
     def _lend(self, p: _Places) -> bool:
         with self._lock:
-            if self._running >= self._places or p.lent + 1 >= self._list or self._next():
+            if self._next() or self._full(p.task):
+                return False
+            if self._running >= self._places or p.lent + 1 >= self.list_parallel:
+                self._refused = time.monotonic()
                 return False
             p.lent += 1
             self._running += 1
@@ -275,19 +313,83 @@ class DownloadQueue:
 
     def _needs(self, p: _Places) -> bool:
         with self._lock:
-            return self._running > self._places or p.lent + 1 > self._list or self._next() is not None
+            return (self._running > self._places or p.lent + 1 > self.list_parallel or self._next() is not None
+                    or self._from_youtube(p.task) > self._most_from_youtube)
 
     # ---- internals --------------------------------------------------------------
     @property
     def _places(self) -> int:
-        return max(self._max, self._list)
+        return max(self.max_parallel, self.list_parallel)
 
     def _next(self) -> Task | None:
         """The waiting task that may start as soon as there is a place."""
-        return self._waiting() if self._rows < self._max else None
+        return self._waiting() if self._rows < self.max_parallel else None
 
     def _waiting(self) -> Task | None:
-        return next((t for t in self._tasks if t.status is Status.QUEUED), None)
+        now = time.monotonic()
+        return next((t for t in self._tasks
+                     if t.status is Status.QUEUED and t.not_before <= now and not self._full(t)), None)
+
+    def _full(self, task: Task) -> bool:
+        """US-64: YouTube has a limit of its own, whatever the pace."""
+        return self._from_youtube(task) >= self._most_from_youtube
+
+    @property
+    def _most_from_youtube(self) -> int:
+        return self._pace.youtube if self._pace else sys.maxsize
+
+    def _from_youtube(self, task: Task) -> int:
+        """So many are loading from YouTube, if `task` is from there too."""
+        if not sound_from_youtube(task.request.url):
+            return 0
+        return sum(1 + (t.job.slots.lent if t.job.slots else 0) for t in self._tasks
+                   if t.running and sound_from_youtube(t.request.url))
+
+    # ---- the pace (US-64)
+    def _beat(self) -> None:
+        """Runs in its own thread while there is something to do, and looks every second what may start."""
+        held: list[Task] = []
+        while True:
+            time.sleep(BEAT)
+            with self._lock:
+                over = [t for t in held if t.status is Status.QUEUED and not t.held_back]
+                held = [t for t in self._tasks if t.held_back]
+                pace, now = self._pace, time.monotonic()
+                if not pace or not (self._rows or any(t.status is Status.QUEUED for t in self._tasks)):
+                    if pace:
+                        pace.idle()
+                    self._beating = False
+                    return
+                more = (self._waiting() is not None or now - self._refused < ASKED) and not converting_enough()
+                pace.tick(more)
+            self._pump()
+            for t in over:
+                self._on_update(t)               # it waits for its turn now, like the others
+
+    def _arrived(self, count: int) -> None:
+        if pace := self._pace:                   # the settings may bring another one while it is downloading
+            pace.arrived(count)
+
+    def _trouble(self, task: Task, position: int, robot: bool) -> None:
+        with self._lock:
+            if self._pace:
+                self._pace.trouble(self._running, (task.id, position), robot)
+
+    def _taken_for_a_robot(self) -> None:
+        """YouTube asked that for a link that is looked up, perhaps before any download."""
+        with self._lock:
+            if self._pace:
+                self._pace.trouble(self._running, robot=True)
+
+    def _comes_again(self, task: Task, e: BlokiMusicError) -> bool:
+        """The site could not take so many downloads: this one waits a little and starts again."""
+        with self._lock:
+            if not (self._pace and e.busy and self._running > 1 and task.again < TIMES_AGAIN):
+                return False
+            task.again += 1
+            task.job.percents.clear()
+            task.not_before = time.monotonic() + WAIT_AGAIN * task.again
+            return True
 
     def _find(self, task_id: int) -> Task | None:
         return next((t for t in self._tasks if t.id == task_id), None)
@@ -296,10 +398,14 @@ class DownloadQueue:
         with self._lock:
             while self._running < self._places and (task := self._next()):
                 task.status = Status.DOWNLOADING
+                task.job.slots = _Places(self, task)
                 self._running += 1
                 self._rows += 1
                 threading.Thread(target=self._run, args=(task,), daemon=True,
                                  name=f'blokimusic-{task.id}').start()
+            if self._pace and self._rows and not self._beating:
+                self._beating = True
+                threading.Thread(target=self._beat, daemon=True, name='blokimusic-pace').start()
 
     def _tell(self, task: Task) -> None:
         self._on_update(task)
@@ -309,11 +415,12 @@ class DownloadQueue:
         if task.cancel_event.is_set() or p.status in (Status.DONE, Status.CANCELLED, Status.PAUSED):
             return                              # _run sets the end of a task
         now = time.monotonic()
-        same = (task.status, task.retry, task.playlist_done, task.playlist_active) == (
-            p.status, p.retry, p.playlist_done, p.playlist_active)
+        copying = p.message == COPYING
+        same = (task.status, task.retry, task.playlist_done, task.playlist_active, task.copying) == (
+            p.status, p.retry, p.playlist_done, p.playlist_active, copying)
         task.status = p.status
         task.percent, task.speed, task.eta = p.percent, p.speed, p.eta
-        task.retry = p.retry
+        task.retry, task.copying = p.retry, copying
         if p.playlist_index:
             task.playlist_index, task.playlist_count = p.playlist_index, p.playlist_count
         task.playlist_done, task.playlist_active = p.playlist_done, p.playlist_active
@@ -335,7 +442,9 @@ class DownloadQueue:
 
     def _run(self, task: Task) -> None:
         self._tell(task)
-        task.job.slots = _Places(self)
+        task.job.arrived = self._arrived
+        task.job.trouble = lambda position, robot: self._trouble(task, position, robot)
+        task.job.pieces = max(1, CONNECTIONS // self.max_parallel) if self._pace else None
         status, percent = Status.ERROR, None
         try:
             res = self.engine.download(task.request, lambda p: self._progress(task, p), task.cancel_event,
@@ -349,18 +458,20 @@ class DownloadQueue:
         except DownloadCancelled:
             status = Status.CANCELLED
         except Exception as e:  # never let a worker thread die silently
-            if not isinstance(e, BlokiMusicError):
-                log.exception('Váratlan hiba letöltés közben')
-            shown = explain(e)
-            task.error, task.detail = str(shown), shown.detail
+            if isinstance(e, BlokiMusicError) and self._comes_again(task, e):
+                log.info('Túlterhelt az oldal, kicsit később újra: %s', task.request.url)
+                status, percent, task.retry = Status.QUEUED, 0.0, 0
+            else:
+                if not isinstance(e, BlokiMusicError):
+                    log.exception('Váratlan hiba letöltés közben')
+                shown = explain(e)
+                task.error, task.detail = str(shown), shown.detail
         with self._lock:
-            if status is Status.PAUSED:
-                if task.cancel_event.is_set():
-                    status = Status.CANCELLED   # cancelled while it was stopping
-                elif not task.job.pause.is_set():
-                    status = Status.QUEUED      # continued while it was stopping
+            if status in (Status.PAUSED, Status.QUEUED):    # cancelled, paused or continued while it was stopping
+                status = (Status.CANCELLED if task.cancel_event.is_set() else
+                          Status.PAUSED if task.job.pause.is_set() else Status.QUEUED)
             task.speed = task.eta = None
-            task.playlist_active = 0
+            task.playlist_active, task.copying = 0, False
             if percent is not None:
                 task.percent = percent
         if status is Status.CANCELLED:

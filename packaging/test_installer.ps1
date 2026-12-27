@@ -58,7 +58,18 @@ foreach ($f in 'deno.exe', 'LICENSE.md') {
 if ((Get-Content $out -Raw) -notmatch 'js deno \d') { Fail 'a program nem latja a denot' }
 
 Step '3. eltavolitas'
+# US-63: a munkamappa a felkesz letoltesekkel egyutt eltunik, a beallitasok maradnak
+$work = Join-Path $env:LOCALAPPDATA 'BlokiMusic\munka'
+New-Item -ItemType Directory -Force (Join-Path $work '.blokimusic-proba') | Out-Null
+Set-Content (Join-Path $work '.blokimusic-proba\film.mp4.part') 'felkesz'
+$kept = Join-Path $env:APPDATA 'BlokiMusic\eltavolitas-proba.txt'
+New-Item -ItemType Directory -Force (Split-Path $kept) | Out-Null
+Set-Content $kept 'marad'
 Uninstall $exe
+for ($i = 0; $i -lt 10 -and (Test-Path (Split-Path $work)); $i++) { Start-Sleep 1 }
+if (Test-Path (Split-Path $work)) { Fail "a munkamappa az eltavolitas utan is megmaradt: $work" }
+if (-not (Test-Path $kept)) { Fail 'az eltavolito a beallitasok mappajat is torolte' }
+Remove-Item $kept
 
 Step '4. telepites asztali ikon nelkul'
 $exe = Install ''

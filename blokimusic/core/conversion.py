@@ -9,6 +9,7 @@ reason (a full disk, for example) stands in the lines before it (US-46).
 """
 from __future__ import annotations
 
+import os
 import subprocess
 import threading
 from collections.abc import Iterator
@@ -20,6 +21,7 @@ from yt_dlp.utils import DownloadCancelled, Popen
 from .job import DownloadPaused
 
 CHECK_EVERY = 0.25      # s
+_running: set[int] = set()       # the FFmpegs at work
 LAST_LINES = 12         # of FFmpeg's output, after a failure
 _current = threading.local()
 
@@ -36,6 +38,11 @@ def stoppable(cancel: threading.Event, leave: threading.Event | None = None) -> 
         _current.cancel, _current.leave = before
 
 
+def converting_enough() -> bool:
+    """True when there is an FFmpeg at work for every processor: more downloads would only wait for it (US-64)."""
+    return len(_running) >= (os.cpu_count() or 1)
+
+
 def failed_output() -> str:
     """The end of what the last failed FFmpeg of this thread's download wrote ('' = none failed)."""
     return getattr(_current, 'failed', '')
@@ -43,7 +50,11 @@ def failed_output() -> str:
 
 class StoppablePopen(Popen):
     def communicate_or_kill(self, input=None, timeout=None):
-        out, err = self._wait_for_output(input, timeout)
+        _running.add(id(self))
+        try:
+            out, err = self._wait_for_output(input, timeout)
+        finally:
+            _running.discard(id(self))
         if self.returncode and err:
             text = err if isinstance(err, str) else err.decode('utf-8', 'replace')
             _current.failed = '\n'.join(text.strip().splitlines()[-LAST_LINES:])

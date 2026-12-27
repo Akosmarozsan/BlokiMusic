@@ -16,6 +16,8 @@ from .spotify import CHANGED, NOT_FOUND, NOT_SHOWN, NOTHING, OTHER_KIND
 class BlokiMusicError(Exception):
     """Error with a message that can be shown to the user as-is (Hungarian)."""
 
+    busy = False            # the site was too busy: it may work when fewer downloads are running (US-64)
+
     def __init__(self, message: str = '', detail: str = '') -> None:
         super().__init__(message)
         self.detail = detail            # the raw, usually English text behind it
@@ -174,21 +176,31 @@ _TRANSIENT = ('http error 403', 'http error 429', 'http error 500', 'http error 
               'not found, unable to continue', 'write to closed file')
 
 
-def is_transient(exc: BaseException) -> bool:
-    """True for download errors worth one more try (never for a failed conversion)."""
+def whole_text(exc: BaseException) -> str:
+    """The words of an error and of those that led to it."""
     chain, e = [], exc
     while e is not None and len(chain) < 5:
         chain.append(str(e).lower())
         e = e.__cause__ or e.__context__
-    text = ' | '.join(chain)
+    return ' | '.join(chain)
+
+
+def is_transient(exc: BaseException) -> bool:
+    """True for download errors worth one more try (never for a failed conversion)."""
+    text = whole_text(exc)
     return 'postprocessing' not in text and any(t in text for t in _TRANSIENT)
+
+
+def asks_if_robot(text: str) -> bool:
+    """True when the site takes the program for a robot: more questions would only make that longer."""
+    return 'not a bot' in text.lower()
 
 
 def too_busy(text: str) -> bool:
     """True for an error that may be gone when nothing else is loading any more."""
     text = text.lower()
-    return is_transient(Exception(text)) and not any(
-        no in text for no in ('http error 404', 'http error 410', 'not a bot'))
+    return is_transient(Exception(text)) and not asks_if_robot(text) and not any(
+        no in text for no in ('http error 404', 'http error 410'))
 
 
 def before_processing(exc: BaseException) -> bool:

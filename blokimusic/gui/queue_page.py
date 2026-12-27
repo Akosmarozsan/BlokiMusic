@@ -54,6 +54,10 @@ def state_text(task: Task, place: int = 0) -> str:
         return 'Szüneteltetés…'
     if task.retry and not task.finished and task.status is not Status.PAUSED:
         return 'Újrapróbálás…'
+    if task.copying:
+        return 'Másolás a mappába'
+    if task.held_back:
+        return 'Várakozik, mert az oldal most túlterhelt'
     if task.status is Status.QUEUED and place:
         return f'Várakozik, {place}. a sorban'
     if task.status is Status.DONE and task.skipped:

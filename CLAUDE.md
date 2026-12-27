@@ -51,6 +51,14 @@ blokimusic/
                 és azonnal felírja a lista kész elemeit;
                 amit Windowson még nem lehet törölni, mert a leállított program FFmpegje írja, azt később törli: `leftover`;
                 kilépéskor nincs kérdés, indításkor a `ResumeBar` ajánlja fel a folytatást)
+    drive.py (US-63: ha a letöltési mappa lassabb meghajtón van, a munka a %LOCALAPPDATA%\BlokiMusic\munka mappában folyik; a
+                meghajtó fajtája számít, nem mérés)  files.py (carry: meghajtónként egyszerre egy, folytatható másolás; a kész, de még
+                át nem másolt fájl a `Job.ready`-ben van, szünet és kilépés után onnan megy tovább)
+    pace.py (US-64: hány letöltés fusson; csak akkor marad több, ha attól összesen gyorsabb, két bajba jutott letöltés után felez;
+                YouTube-ról (a Spotify-linkeknél is onnan jön a hang) legfeljebb 8, robotellenőrzés után (elemzéskor is: `Engine.on_robot`) 10 percig csak 1, a többi
+                oldal nem lassul. A sor `auto` kapcsolója, a Beállításokban a „Több is futhat egyszerre…” jelölő)
+    finalpp.py (US-65: címkék, fejezetek és borító egyszerre a videóba; a tartalomjegyzéknek előre hagy helyet, hiba esetén a
+                yt-dlp régi lépései jönnek)
     videopp.py (saját yt-dlp lépések: MP4/MOV a megígért kodekkel, kevesebb képkocka, MOV-címkeblokk)
     formats.py (letöltés előtt megmondja, milyen méret, fps és kodek lesz a fájlban)
     errors.py (minden hibaszöveg egy helyen: angol nyers szöveg -> magyar mondat; a nyers a `detail`-ben marad)
