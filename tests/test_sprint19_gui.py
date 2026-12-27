@@ -519,7 +519,9 @@ def test_the_page_fits_in_the_smallest_window(win, font):
     assert page.table.isColumnHidden(3) and not page.table.horizontalScrollBar().isVisible()
     assert page.table.columnWidth(0) >= 200
     cell = page.table.cellWidget(0, 4)
-    for b in cell.findChildren(QPushButton):
+    new, folder = cell.findChildren(QPushButton)
+    assert folder.x() - new.geometry().right() > 8                         # not squeezed together
+    for b in (new, folder):
         assert b.sizeHint().width() <= b.width(), b.text()
         assert cell.rect().contains(QRect(b.mapTo(cell, b.rect().topLeft()), b.size())), b.text()
     win.resize(1280, 800)

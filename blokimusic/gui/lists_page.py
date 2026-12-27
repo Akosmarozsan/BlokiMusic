@@ -77,7 +77,7 @@ class ListsPage(QWidget):
     def _buttons(self, k: KnownList) -> QWidget:
         w = QWidget()
         lay = QHBoxLayout(w)
-        lay.setContentsMargins(6, 0, 10, 0)
+        lay.setContentsMargins(0, 0, 10, 0)
         lay.setSpacing(8)
         kind = 'dalok' if k.request.mode is Mode.AUDIO else 'videók'
         new = QPushButton(f'Új {kind}')
