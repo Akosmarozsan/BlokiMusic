@@ -11,6 +11,9 @@ function Winget {
     if ($LASTEXITCODE -ne 0) { throw "TESZT HIBA: winget $($args[0]): $LASTEXITCODE" }
 }
 
+# the machine's own winget may be too old to know the format of the files, and then it warns about every one
+Install-Module Microsoft.WinGet.Client -Scope CurrentUser -Force
+Repair-WinGetPackageManager -Latest -Force
 Write-Host "winget $(winget.exe --version)"
 Winget validate --manifest $Manifest
 Winget settings --enable LocalManifestFiles
