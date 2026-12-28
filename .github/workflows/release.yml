@@ -23,6 +23,8 @@ jobs:
     runs-on: windows-latest
     # Aláírásnál a két SignPath-jóváhagyásra is vár (kérésenként legfeljebb 60 perc).
     timeout-minutes: 160
+    outputs:
+      released: ${{ steps.release.outputs.released }}
     steps:
       - uses: actions/checkout@v4
 
@@ -215,6 +217,7 @@ jobs:
           Copy-Item dist\signed\BlokiMusic-Setup.exe dist\installer\BlokiMusic-Setup.exe -Force
 
       - name: GitHub-kiadás
+        id: release
         if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
         shell: pwsh
         env:
@@ -227,3 +230,15 @@ jobs:
             exit 0
           }
           gh release create $tag dist\installer\BlokiMusic-Setup.exe --target $env:GITHUB_SHA --title "BlokiMusic ${{ steps.ver.outputs.version }}" --notes-file packaging\release-notes.md
+          if ($LASTEXITCODE) { throw "gh release create: $LASTEXITCODE" }
+          "released=true" >> $env:GITHUB_OUTPUT
+
+  # US-34: az új kiadás a wingetbe is bekerül (winget.yml: próba, aztán beküldés)
+  winget:
+    needs: windows
+    if: needs.windows.outputs.released == 'true'
+    uses: ./.github/workflows/winget.yml
+    with:
+      submit: true
+    secrets:
+      WINGET_TOKEN: ${{ secrets.WINGET_TOKEN }}
