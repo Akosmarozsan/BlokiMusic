@@ -5,6 +5,7 @@ import re
 from typing import Any
 
 from .models import MediaInfo, PlaylistEntry
+from .playlist import is_playlist, item_key, list_key
 from .quality import audio_source
 from .sites import person
 from .spotify import MARK
@@ -58,12 +59,13 @@ def playlist_entries(entries: list[dict[str, Any]] | None) -> list[PlaylistEntry
             title=str(e.get('title') or e.get('track') or ('' if name.isdigit() else name) or f'{i}. elem'),
             uploader=re.sub(r'\s*-\s*Topic$', '', _joined(e, 'artists', 'artist') or person(e)),
             duration=int(dur) if isinstance(dur, (int, float)) and dur > 0 else None,
+            key=item_key(e),
         ))
     return out
 
 
 def parse_info(info: dict[str, Any], url: str) -> MediaInfo:
-    is_pl = info.get('_type') in ('playlist', 'multi_video')
+    is_pl = is_playlist(info)
     raw_entries = list(info.get('entries') or []) if is_pl else []
     entries = [e for e in raw_entries if e]
     fmts = info.get('formats') or []
@@ -96,6 +98,7 @@ def parse_info(info: dict[str, Any], url: str) -> MediaInfo:
         audio=(audio_source({'formats': fmts}) or audio_source(info)) if not is_pl else None,
         sound_from='YouTube' if spotify else '',
         missing=(spotify or {}).get('missing') or 0,
+        list_key=list_key(info) if is_pl else '',
         tag_source={k: info[k] for k in _TAG_KEYS if info.get(k)},
     )
 

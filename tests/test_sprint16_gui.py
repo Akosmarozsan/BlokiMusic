@@ -36,8 +36,9 @@ def start(app, tmp_path, monkeypatch):
         raise AssertionError(args[2])
     monkeypatch.setattr(mw.QMessageBox, 'question', question)
     path, windows = str(tmp_path / 's.json'), []
+    # auto_parallel=False: one at a time on a slow machine too, not two after some seconds (US-64)
     Settings(output_dir=str(tmp_path / 'ki'), setup_done=True, taskbar_tip_shown=True, max_parallel=1,
-             clipboard_links=False, check_updates=False).save(path)
+             auto_parallel=False, clipboard_links=False, check_updates=False).save(path)
 
     def go(engine=None) -> MainWindow:
         w = MainWindow(path, str(tmp_path / 'h.json'), engine=engine or WaitingEngine())

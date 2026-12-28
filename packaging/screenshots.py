@@ -5,7 +5,7 @@
 Builds the actual MainWindow and setup wizard off-screen with sample data (no network, no
 download) and writes:
 
-  docs/screenshots/  letoltes-video.png, letoltes-zene.png, sor.png, beallito-varazslo.png (dark theme)
+  docs/screenshots/  letoltes-video.png, letoltes-zene.png, sor.png, listak.png, beallito-varazslo.png (dark theme)
                      tema-vilagos.png, tema-oled.png, beallitasok.png (the three themes, Settings > Téma)
   docs/assets/       app.webp (1280 wide), app-800.webp  (the download page's picture)
 """
@@ -27,7 +27,7 @@ from PySide6.QtWidgets import QApplication  # noqa: E402
 from blokimusic.core import ffmpeg_setup as fs  # noqa: E402
 from blokimusic.core.checks import Check, Level  # noqa: E402
 from blokimusic.core.info import parse_info  # noqa: E402
-from blokimusic.core.models import AudioSource, DownloadRequest, MediaInfo, Mode, Status  # noqa: E402
+from blokimusic.core.models import AudioSource, DownloadRequest, ListSeen, MediaInfo, Mode, Status  # noqa: E402
 from blokimusic.core.queue import Task  # noqa: E402
 from blokimusic.core.settings import Settings  # noqa: E402
 from blokimusic.core.subtitles import SubtitleLang  # noqa: E402
@@ -170,6 +170,14 @@ def main() -> int:
         win.queue_page.update_task(t)
     win.go(1)
     grab(app, win, 'sor.png', 1280, 680)
+
+    # --- downloaded playlists
+    for title, site, mode, count in (('Csendes esték', 'SoundCloud', Mode.AUDIO, 24), ('Főzőiskola, 3. évad', 'YouTube', Mode.VIDEO, 9),
+                                     ('Vezetéshez', 'Spotify', Mode.AUDIO, 71), ('Reggeli futás', 'YouTube', Mode.AUDIO, 38)):
+        win.lists.remember(ListSeen(title, title, [str(n) for n in range(count)], []),
+                           DownloadRequest(url='https://pelda.hu/lista', output_dir=OUT_DIR, mode=mode), site, OUT_DIR)
+    win.go(4)
+    grab(app, win, 'listak.png', 1280, 520)
     win.hide()
 
     # --- first start wizard

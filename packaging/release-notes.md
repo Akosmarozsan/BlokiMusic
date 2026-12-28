@@ -2,7 +2,14 @@
 
 Ha a Windows azt írja, hogy „A Windows megvédte a számítógépet”, kattints a „További információ”, majd a „Futtatás mindenképp” gombra. A program még nem rendelkezik fizetős digitális aláírással.
 
-Újdonságok a 2.8.1 verzióban:
+Újdonságok a 2.9.0 verzióban:
+- **Több link egyszerre:** ha több linket illesztesz be (például egy üzenetből vagy jegyzetből), a program azonnal kilistázza őket, és a „Letöltés (10)” gomb mindet a sorba teszi, ugyanazokkal a beállításokkal. Amelyik nem kell, abból kiveheted a pipát. Ha a vágólapon több link van, azokat is egyszerre ajánlja fel.
+- **Csak az új dalok egy listából:** a program megjegyzi, mi van már meg egy lejátszási listából. Ha újra beilleszted a linkjét, csak az újak vannak kipipálva, a többi mellett ott áll, hogy „már megvan”.
+- **Új „Listák” oldal:** itt látszik minden letöltött lejátszási lista. Az „Új dalok” gomb megnézi a listát, és csak azt tölti le, ami azóta került bele, ugyanabba a mappába. A „Mindegyik megnézése” az összes listát végignézi. Amit a 2.9.0 előtt töltöttél le, azt a program még nem ismeri: a listát egyszer újra le kell tölteni, elég belőle egyetlen dal.
+- **Hiányos videó nem „kész”:** ha egy videó néhány darabját az oldal nem adja ki, a sorban sárgával „Kész, de hiányos” áll, és rámutatva látszik, mennyi hiányzik.
+- **Javítás:** ha letöltés közben pár másodpercre megszakadt az internet, egyes videókból észrevétlenül kimaradhatott egy részlet. Most a program ilyenkor vár, és újra kéri a hiányzó darabot. Az is javítva, hogy egy visszautasított darab után a folytatott fájl megsérülhetett.
+
+A 2.8.1 verzió újdonságai:
 - **Új logó:** a BlokiMusic logója mostantól egy acélkék pixelekből rajzolt kockafej. Ez látszik a programban, a tálcán, a Start menüben, az asztali parancsikonon, a telepítőben és a letöltőoldalon is. Minden más változatlan.
 
 A 2.8.0 verzió újdonságai:

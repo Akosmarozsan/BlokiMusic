@@ -1,20 +1,21 @@
 """The four pages of the main window, laid out after the approved designs."""
 from __future__ import annotations
 
-import datetime as dt
+from dataclasses import replace
 
 from PySide6.QtCore import QSize, Qt, QThreadPool, QUrl, Signal
 from PySide6.QtGui import QDesktopServices, QGuiApplication, QImage, QPixmap
-from PySide6.QtWidgets import (QAbstractItemView, QButtonGroup, QCheckBox, QComboBox, QFileDialog, QFrame,
-                               QGridLayout, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMenu,
+from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QComboBox, QFileDialog, QFrame,
+                               QGridLayout, QHBoxLayout, QLabel, QLineEdit, QMenu,
                                QPushButton, QScrollArea, QSizePolicy, QSpinBox,
-                               QTableWidget, QVBoxLayout, QWidget)
+                               QVBoxLayout, QWidget)
 
 from ..core.engine import Engine
 from ..core.formats import video_note
 from ..core.info import suggested_tags
-from ..core.links import ClipboardOffer
-from ..core.models import AudioSource, DownloadRequest, MediaInfo, Mode
+from ..core.links import ClipboardOffer, all_links, short_link
+from ..core.lists import KnownLists
+from ..core.models import AudioSource, DownloadRequest, MediaInfo, Mode, PlaylistEntry
 from ..core.pace import TOP, YOUTUBE
 from ..core.presets import AUDIO_BITRATES, AUDIO_FORMATS, VIDEO_FORMATS, nearest_quality, qualities_for
 from ..core.quality import quality_note
@@ -31,7 +32,8 @@ from .queue_page import QueuePage  # noqa: F401  (the main window takes it from 
 from .tag_fields import TagFields
 from .theme import THEMES
 from .track_picker import TrackPicker
-from .widgets import Elided, Panels, SegmentButton, field, guard_from_wheel, label, open_folder, restyle
+from .widgets import (Panels, SegmentButton, StatusLabel, empty_note, field, fill_row, guard_from_wheel, label, open_folder,
+                      plain_table, restyle, when_text)
 from .workers import Job, analyze
 
 # subtitle choice on the video panel: (button text, key); key -> (embed into the video, separate file)
@@ -49,20 +51,6 @@ def subtitle_summary(langs: list[SubtitleLang], shown: int = 4) -> str:
     names = ', '.join(lang.label for lang in langs[:shown])
     more = f' +{len(langs) - shown}' if len(langs) > shown else ''
     return f'Felirat: {names}{more}'
-
-
-class StatusLabel(QLabel):
-    """The short status line under the link field; takes no room while it is empty."""
-
-    def __init__(self):
-        super().__init__('')
-        self.setObjectName('muted')
-        self.setWordWrap(True)
-        self.hide()
-
-    def setText(self, text: str) -> None:
-        super().setText(text)
-        self.setVisible(bool(text))
 
 
 def card() -> tuple[QFrame, QVBoxLayout]:
@@ -110,10 +98,12 @@ def source_note(info: MediaInfo) -> str:
 class DownloadPage(QWidget):
     download_requested = Signal(object, str)   # DownloadRequest, title
 
-    def __init__(self, settings: Settings, engine: Engine, pool: QThreadPool):
+    def __init__(self, settings: Settings, engine: Engine, pool: QThreadPool, lists: KnownLists):
         super().__init__()
-        self.settings, self.engine, self.pool = settings, engine, pool
+        self.settings, self.engine, self.pool, self.lists = settings, engine, pool, lists
         self.info: MediaInfo | None = None
+        self.links: list[str] = []          # US-70: what the field holds, when it is more than one link
+        self._offered: list[int] = []       # US-71: the items of the list that the program ticked
         self._analyzed_url = ''             # the link `info` belongs to
         self._asked_url = ''                # the link of the newest analysis
         self._link = ''
@@ -127,13 +117,14 @@ class DownloadPage(QWidget):
         root.setSpacing(20)
         root.addWidget(label('Letöltés', 'h1'))
         root.addWidget(label('Illessz be egy linket YouTube-ról, Spotifyról, SoundCloudról vagy bármely más '
-                             'támogatott oldalról – egyedi videót vagy teljes lejátszási listát.', 'muted', True))
+                             'támogatott oldalról: videót, zenét, teljes lejátszási listát, vagy egyszerre több linket is.', 'muted', True))
 
         # --- URL row
         row = QHBoxLayout()
         row.setSpacing(10)
         self.url = QLineEdit()
         self.url.setObjectName('urlEdit')
+        self.url.setMaxLength(1_000_000)    # Qt would cut a long list of links in two
         self.url.setPlaceholderText('https://…')
         self.url.setAccessibleName('Link')
         self.url.returnPressed.connect(self.analyze)
@@ -199,6 +190,9 @@ class DownloadPage(QWidget):
         self.source_btn.setCursor(Qt.PointingHandCursor)
         self.source_btn.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(self.info.url)))
         self.source_btn.hide()
+        self.new_lbl = label('', 'h3', True)     # US-71: what is new in a list that was downloaded earlier
+        self.new_lbl.hide()
+        meta.addWidget(self.new_lbl)
         meta.addWidget(self.source_lbl)
         meta.addWidget(self.source_btn, 0, Qt.AlignLeft)
         meta.addStretch(1)
@@ -423,6 +417,8 @@ class DownloadPage(QWidget):
     def _mode_changed(self, *_):
         self.panels.setCurrentIndex(1 if self.mode() is Mode.AUDIO else 0)
         self._update_note()
+        if self.info is not None and self.info.is_playlist:
+            self._show_items(self.track_picker.selected_indices())      # music and video are remembered apart
 
     def _vformat_changed(self, *_):
         vf = VIDEO_FORMATS[self.vformat.currentData()]
@@ -467,7 +463,9 @@ class DownloadPage(QWidget):
         self.lang_chips, self.more_btn, self._extra_actions = [], None, []
         langs = info.subtitles if info is not None and not info.is_playlist else []
         self._sub_langs = langs
-        if info is None:
+        if self.links:
+            hint = 'Több linknél a magyar és az angol felirat, ha van.'
+        elif info is None:
             hint = 'A nyelvet az elemzés után választhatod; addig a magyar és az angol, ha van.'
         elif info.is_playlist:
             hint = 'Lejátszási listánál a magyar és az angol felirat, ha van.'
@@ -537,6 +535,9 @@ class DownloadPage(QWidget):
     def _info_applies(self) -> bool:
         return self.info is not None and self.url.text().strip() in (self._analyzed_url, self.info.url)
 
+    def known_site(self) -> str:
+        return site_name(self.info.site) if self._info_applies() else ''
+
     def known_sound(self) -> AudioSource | None:
         return self.info.audio if self._info_applies() else None
 
@@ -568,8 +569,7 @@ class DownloadPage(QWidget):
 
     def _use_clipboard_link(self, url: str):
         self.clip_bar.hide()
-        self.url.setText(url)
-        self.analyze()
+        self._put(url)
 
     def _hide_clip_bar_if_used(self, text: str):
         if self.clip_bar.isVisible() and text.strip() == self.clip_bar.url:
@@ -596,8 +596,14 @@ class DownloadPage(QWidget):
     def paste(self):
         text = QGuiApplication.clipboard().text().strip()
         if text:
-            self.url.setText(text)
-            self.analyze()
+            links = all_links(text)
+            self._put(' '.join(links) if len(links) > 1 else text)
+
+    def _put(self, text: str):
+        self.url.setText(text)
+        if self.links:
+            self.url.setCursorPosition(0)
+        self.analyze()
 
     def browse(self):
         d = QFileDialog.getExistingDirectory(self, 'Mentési mappa', self.dest_lbl.text())
@@ -610,6 +616,8 @@ class DownloadPage(QWidget):
         if not url:
             self._tell('Adj meg egy linket.')
             return
+        if self.links:
+            return                           # each is looked at when its download starts
         self._tell('Elemzés…')
         self.analyze_btn.setEnabled(False)
         self._asked_url = url
@@ -656,6 +664,7 @@ class DownloadPage(QWidget):
         """Fill the info card, quality list, playlist choice and the tag fields."""
         self.info = info
         self._cover = thumb
+        self._single_link_card(True)
         self.site_chip.setText(site_name(info.site))
         if info.is_playlist:
             self.best_chip.setText(f'Lejátszási lista · {info.entry_count} elem')
@@ -670,7 +679,7 @@ class DownloadPage(QWidget):
         self.source_lbl.setText(source_note(info))
         self.source_lbl.setVisible(bool(self.source_lbl.text()))
         self.source_btn.setVisible(bool(info.sound_from) and not info.is_playlist)
-        self.track_picker.set_entries(info.entries if info.is_playlist else [])
+        self._show_items()
         self.playlist_chk.setChecked(info.is_playlist)
         self.playlist_chk.setText(f'Teljes lejátszási lista ({info.entry_count} elem)' if info.is_playlist
                                   else 'Teljes lejátszási lista')
@@ -691,12 +700,63 @@ class DownloadPage(QWidget):
     def _link_changed(self, text: str):
         """What the music panel shows belongs to one link, and so does what was typed there."""
         old, self._link = self._link, text.strip()
-        self.spotify_bar.setVisible(is_spotify(text))
-        if is_spotify(text):
+        links = all_links(text)
+        self._show_links(links if len(links) > 1 else [])
+        spotify = [is_spotify(u) for u in self.links or [text]]
+        self.spotify_bar.setVisible(any(spotify))
+        if all(spotify):
             self.audio_btn.setChecked(True)         # there is no picture to choose
         if old and old != self._link:
             self.tags.forget()
         self._show_music()
+
+    # ---- several links at once (US-70)
+    def _show_links(self, links: list[str]) -> None:
+        """The card lists them at once: nothing is asked from their sites until their downloads start."""
+        if links == self.links:
+            return
+        self.links = links
+        self.info = self._cover = None
+        self._asked_url = ''                        # an analysis on its way is of no use any more
+        self._tell('')
+        self._single_link_card(not links)
+        self.info_card.setVisible(bool(links))
+        self.title_lbl.setText(f'{len(links)} link')
+        self.sub_lbl.setText('Mindegyik külön kerül a sorba, az itt választott beállításokkal. A címük a letöltés '
+                             'elején jelenik meg. Ha valamelyik egy lejátszási lista, az egész lista letöltődik.')
+        self.track_picker.set_entries([PlaylistEntry(i, short_link(u, 90)) for i, u in enumerate(links, 1)])
+        self._update_picker()
+        self._fill_qualities([])
+        self._set_sub_langs(None)
+
+    def _single_link_card(self, on: bool) -> None:
+        """What the card and the page show of one link only; set_info() fills these in."""
+        for w in (self.thumb, self.site_chip, self.best_chip, self.playlist_chk):
+            w.setVisible(on)
+        for w in (self.subs_chip, self.source_lbl, self.source_btn, self.new_lbl):
+            w.hide()
+        self.analyze_btn.setEnabled(on)
+        self.analyze_btn.setToolTip('' if on else 'Több linket nem kell elemezni, a „Letöltés” mindet a sorba teszi.')
+
+    # ---- the new songs of a list (US-71)
+    def _show_items(self, ticked: list[int] | None = None) -> None:
+        """Fills the list of items. In a list that was downloaded earlier only the new ones are ticked; `ticked`: the
+        ones that are ticked now, they stay so when the user has changed them."""
+        info, mode = self.info, self.mode()
+        if not info.is_playlist:
+            self.track_picker.set_entries([])
+            return
+        new, have = self.lists.new(info, mode), self.lists.have(info, mode)
+        if ticked is not None and new is None and self.new_lbl.isHidden():
+            return                                  # downloaded in neither way, so there is nothing to change
+        offered = [e.index for e in info.entries] if new is None else new
+        changed = ticked is not None and ticked != self._offered
+        self._offered = offered
+        self.track_picker.set_entries(info.entries, ticked if changed else offered if new is not None else None, have, new or [])
+        name = 'dal' if mode is Mode.AUDIO else 'videó'
+        first = f'{len(new)} új {name} a legutóbbi letöltés óta' if new else f'Nincs új {name} a listában'
+        self.new_lbl.setText('' if new is None else f'{first}, {len(have)} már megvan.')
+        self.new_lbl.setVisible(new is not None)
 
     def _show_music(self):
         self._fill_tags()
@@ -705,7 +765,7 @@ class DownloadPage(QWidget):
 
     def _fill_tags(self, *_):
         """US-48: the fields hold the tags the file will get."""
-        whole = self.playlist_chk.isChecked()
+        whole = self.playlist_chk.isChecked() or bool(self.links)
         info = self.info if self._info_applies() else None
         if info is not None and info.is_playlist == whole:
             known = suggested_tags(info, self.split_chk.isChecked())
@@ -749,12 +809,14 @@ class DownloadPage(QWidget):
                 and self.url.text().strip() in (self._analyzed_url, self.info.url))
 
     def _update_picker(self, *_):
-        self.track_picker.setVisible(self.info is not None and self.info.is_playlist
-                                     and self.playlist_chk.isChecked() and self.track_picker.total() > 0)
+        self.track_picker.setVisible(bool(self.links) or (self.info is not None and self.info.is_playlist
+                                     and self.playlist_chk.isChecked() and self.track_picker.total() > 0))
         self._update_dl_btn()
 
     def _update_dl_btn(self, *_):
-        none_picked = self._picker_active() and not self.track_picker.selected_indices()
+        picked = self.track_picker.selected_indices()
+        none_picked = (bool(self.links) or self._picker_active()) and not picked
+        self.dl_btn.setText(f'Letöltés ({len(picked)})' if self.links and picked else 'Letöltés')
         self.dl_btn.setEnabled(not none_picked)
         self.dl_btn.setToolTip('Jelölj ki legalább egy elemet a listából.' if none_picked else '')
 
@@ -766,7 +828,7 @@ class DownloadPage(QWidget):
             video_format=self.vformat.currentData(), max_height=self.quality.currentData(),
             max_fps=self.fps.currentData(), audio_format=self.aformat.currentData(),
             audio_bitrate=self.bitrate.currentData(), filename_template=s.filename_template,
-            playlist=self.playlist_chk.isChecked(),
+            playlist=None if self.links else self.playlist_chk.isChecked(),
             embed_thumbnail=(self.acover_chk if mode is Mode.AUDIO else self.vthumb_chk).isChecked(),
             square_cover=self.square_chk.isChecked(), save_cover_jpg=self.savejpg_chk.isChecked(),
             split_artist_title=self.split_chk.isChecked(),
@@ -795,6 +857,12 @@ class DownloadPage(QWidget):
             self._tell('Adj meg egy linket.')
             return
         self.remember_choices(req)
+        if self.links:
+            chosen = [self.links[i - 1] for i in self.track_picker.selected_indices()]
+            for url in chosen:
+                self.download_requested.emit(replace(req, url=url), url)
+            self._tell(f'{len(chosen)} link hozzáadva a sorhoz.')
+            return
         same = self.info is not None and req.url in (self._analyzed_url, self.info.url)
         title = self.info.title if same else req.url
         if req.playlist_items:
@@ -844,24 +912,9 @@ class HistoryPage(QWidget):
         self.undo_bar = UndoBar()
         self.undo_bar.undone.connect(self._undo)
         root.addWidget(self.undo_bar)
-        self.table = QTableWidget(0, len(self.COLS))
-        self.table.setHorizontalHeaderLabels(self.COLS)
-        self.table.verticalHeader().hide()
-        self.table.setShowGrid(False)
-        self.table.setEditTriggers(QAbstractItemView.NoEditTriggers)
-        self.table.setSelectionMode(QAbstractItemView.NoSelection)
-        self.table.setFocusPolicy(Qt.NoFocus)
-        hh = self.table.horizontalHeader()
-        hh.setSectionResizeMode(0, QHeaderView.Stretch)
-        for i, w in ((1, 120), (2, 140), (3, 90), (4, 150), (5, 110)):
-            hh.setSectionResizeMode(i, QHeaderView.Fixed)
-            self.table.setColumnWidth(i, w)
-        hh.setDefaultAlignment(Qt.AlignLeft | Qt.AlignVCenter)
+        self.table = plain_table(self.COLS, {1: 120, 2: 140, 3: 90, 4: 150, 5: 110})
         root.addWidget(self.table, 1)
-        self.empty = label('', 'muted', True)
-        self.empty.setTextFormat(Qt.PlainText)
-        self.empty.setAlignment(Qt.AlignCenter)
-        QVBoxLayout(self.table.viewport()).addWidget(self.empty)
+        self.empty = empty_note(self.table)
         self.refresh()
 
     def refresh(self, *_):
@@ -869,16 +922,8 @@ class HistoryPage(QWidget):
         self.table.setRowCount(0)
         self.table.setRowCount(len(items))   # all at once: adding them one by one is slow in a long list
         for r, it in enumerate(items):
-            self.table.setRowHeight(r, 50)
-            when = dt.datetime.fromtimestamp(it.get('time', 0)).strftime('%Y.%m.%d. %H:%M')
-            for c, text in enumerate((it.get('title', ''), it.get('site', ''), it.get('format', ''),
-                                      human_size(it.get('size', 0)), when)):
-                lb = Elided('h3' if c == 0 else '')
-                lb.setContentsMargins(10 if c == 0 else 8, 0, 4, 0)
-                lb.setText(text)
-                lb.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
-                lb.setToolTip(text)
-                self.table.setCellWidget(r, c, lb)
+            fill_row(self.table, r, (it.get('title', ''), it.get('site', ''), it.get('format', ''),
+                                     human_size(it.get('size', 0)), when_text(it.get('time', 0))))
             bw = QWidget()
             bl = QHBoxLayout(bw)
             bl.setContentsMargins(6, 0, 6, 0)

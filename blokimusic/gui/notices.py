@@ -8,7 +8,7 @@ from PySide6.QtCore import QPointF, QRectF, QSize, Qt, QUrl, Signal
 from PySide6.QtGui import QColor, QDesktopServices, QPainter, QPainterPath, QPen, QPixmap
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton, QWidget
 
-from ..core.links import short_link
+from ..core.links import all_links, short_link
 from ..core.updates import Release
 
 
@@ -218,7 +218,8 @@ class SpotifyBar(QFrame):
 
 
 class ClipboardBar(QFrame):
-    """'Link a vágólapon: youtube.com/…' with one button that pastes and analyses it, and a close cross."""
+    """'Link a vágólapon: youtube.com/…' with one button that pastes and analyses it, and a close cross. For several
+    links (US-70), with a space between them in `url`: 'A vágólapon: 10 link'."""
     accepted = Signal(str)
 
     def __init__(self, parent=None):
@@ -261,6 +262,10 @@ class ClipboardBar(QFrame):
 
     def _fill(self) -> None:
         text = getattr(self, '_text', '#E6ECF2')
-        link = short_link(self.url).replace('&', '&amp;').replace('<', '&lt;').replace('>', '&gt;')
-        self.text.setText(f'Link a vágólapon: <span style="color:{text}; font-weight:600">{link}</span>')
-        self.text.setToolTip(self.url)
+        links = all_links(self.url)
+        many = len(links) > 1
+        shown = f'{len(links)} link' if many else escape(short_link(self.url))
+        self.text.setText(f'{"A vágólapon" if many else "Link a vágólapon"}: '
+                          f'<span style="color:{text}; font-weight:600">{shown}</span>')
+        self.text.setToolTip('\n'.join(links[:20]))
+        self.use_btn.setText('Beillesztés' if many else 'Beillesztés és elemzés')

@@ -13,6 +13,9 @@ import threading
 
 import pytest
 
+if os.name == 'nt':       # without a screen Qt does not find the fonts of Windows: every letter would be a wide empty box
+    os.environ.setdefault('QT_QPA_FONTDIR', os.path.join(os.environ['WINDIR'], 'Fonts'))
+
 FF = shutil.which('ffmpeg')
 pytestmark_ffmpeg = pytest.mark.skipif(not FF, reason='ffmpeg missing')
 

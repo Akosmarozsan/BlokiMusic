@@ -14,11 +14,14 @@ from ..core.engine import Engine
 from ..core.models import Status
 from ..core.queue import DownloadQueue, Task
 from ..core.saved_queue import SavedQueue
+from ..core.lists import KnownList, KnownLists
+from ..core.playlist import list_key
 from ..core.settings import History, Settings
 from ..core import links, motor
 from ..core.system import find_ffmpeg, has_ffprobe, ytdlp_version
 from ..core.updates import check_due, check_for_update, fetch_latest
-from .pages import DownloadPage, HistoryPage, QueuePage, SettingsPage, site_name
+from .pages import DownloadPage, HistoryPage, QueuePage, SettingsPage
+from .lists_page import ListsPage
 from .queue_page import format_texts
 from .icons import ICON_SIZE, app_icon, nav_icon
 from .notices import ResumeBar, UpdateBar
@@ -28,6 +31,11 @@ from .tip_dialog import TaskbarTipDialog
 from .workers import Job, ProgressBridge, QueueBridge
 
 
+PAGES = ('download', 'queue', 'history', 'settings', 'lists')     # by their number: go(2) is the history
+NAV = (('Letöltés', 'download'), ('Sor', 'queue'), ('Listák', 'lists'), ('Előzmények', 'history'),
+       ('Beállítások', 'settings'))                                 # from top to bottom
+
+
 class MainWindow(QMainWindow):
     def __init__(self, settings_path: str | None = None, history_path: str | None = None,
                  engine: Engine | None = None):
@@ -35,6 +43,7 @@ class MainWindow(QMainWindow):
         self.settings_path = settings_path
         self.settings = Settings.load(settings_path)
         self.history = History(history_path)
+        self.lists = KnownLists(os.path.join(os.path.dirname(history_path), 'lists.json') if history_path else None)
         self.engine = engine or Engine()
         self.pool = QThreadPool.globalInstance()
         self.bridge = QueueBridge()
@@ -77,11 +86,12 @@ class MainWindow(QMainWindow):
         self.resume_bar.dismissed.connect(lambda: self._offer([]))
         right.addWidget(self.resume_bar)
         self.stack = QStackedWidget()
-        self.download_page = DownloadPage(self.settings, self.engine, self.pool)
+        self.download_page = DownloadPage(self.settings, self.engine, self.pool, self.lists)
         self.queue_page = QueuePage()
         self.history_page = HistoryPage(self.history)
         self.settings_page = SettingsPage(self.settings)
-        for p in (self.download_page, self.queue_page, self.history_page, self.settings_page):
+        self.lists_page = ListsPage(self.lists, self.settings, self.engine, self.pool, self._list_in_queue)
+        for p in (self.download_page, self.queue_page, self.history_page, self.settings_page, self.lists_page):
             self.stack.addWidget(p)
         right.addWidget(self.stack, 1)
         h.addLayout(right, 1)
@@ -96,6 +106,8 @@ class MainWindow(QMainWindow):
         self.queue_page.resume_all_requested.connect(self.queue.resume_all)
         self.queue_page.move_requested.connect(self._move_task)
         self.queue_page.clear_requested.connect(self._clear_finished)
+        self.lists_page.found.connect(self.queue.add)
+        self.lists_page.queue_wanted.connect(lambda: self.go(1))
         self.settings_page.saved.connect(self._settings_saved)
         self.settings_page.theme_changed.connect(self.set_theme)
         self.settings_page.update_requested.connect(self._update_engine)
@@ -136,10 +148,9 @@ class MainWindow(QMainWindow):
         brand_row.addStretch(1)
         v.addLayout(brand_row)
         self.nav_group = QButtonGroup(self)
-        self.nav_buttons: list[QPushButton] = []
+        buttons: dict[str, QPushButton] = {}
         c = palette(self.settings.theme)
-        self.NAV_TEXT = ('Letöltés', 'Sor', 'Előzmények', 'Beállítások')
-        for i, (text, key) in enumerate(zip(self.NAV_TEXT, ('download', 'queue', 'history', 'settings'))):
+        for text, key in NAV:
             b = QPushButton(text)
             b.setObjectName('nav')
             b.setIcon(nav_icon(key, c['nav'], c['accent_line']))
@@ -147,10 +158,12 @@ class MainWindow(QMainWindow):
             b.setProperty('iconKey', key)
             b.setCheckable(True)
             b.setCursor(Qt.PointingHandCursor)
-            b.clicked.connect(lambda _=False, idx=i: self.go(idx))
-            self.nav_group.addButton(b, i)
-            self.nav_buttons.append(b)
+            self.nav_group.addButton(b)
             v.addWidget(b)
+            buttons[key] = b
+        self.nav_buttons = [buttons[key] for key in PAGES]
+        for i, b in enumerate(self.nav_buttons):
+            b.clicked.connect(lambda _=False, idx=i: self.go(idx))
         v.addStretch(1)
         self.engine_info = QLabel('')
         self.engine_info.setObjectName('engineInfo')
@@ -211,6 +224,8 @@ class MainWindow(QMainWindow):
         if index == 2:
             self.history.reload()                # another window may have written it
             self.history_page.refresh()
+        if index == 4:
+            self.lists_page.refresh()
         if index == 0 and self.isActiveWindow():
             self.download_page.check_clipboard()
 
@@ -294,9 +309,8 @@ class MainWindow(QMainWindow):
             f'{motor.state().label} · FFmpeg ' + ('megtalálva' if self.engine.ffmpeg_dir else 'nem található'))
 
     def _enqueue(self, req, title: str) -> Task:
-        info = self.download_page.info
-        task = self.queue.add(req, title, self.download_page.chosen_count(req), site_name(info.site) if info else '',
-                              self.download_page.known_sound())
+        page = self.download_page
+        task = self.queue.add(req, title, page.chosen_count(req), page.known_site(), page.known_sound())
         self.go(1)
         return task
 
@@ -340,6 +354,15 @@ class MainWindow(QMainWindow):
             self.history.add(task.title, task.request.url, task.site, format_texts(task)[0], task.files)
             if self.stack.currentIndex() == 2:
                 self.history_page.item_added()
+            if task.seen:
+                self.lists.remember(task.seen, task.request, task.site, os.path.dirname(task.files[0]))
+                if self.stack.currentIndex() == 4:
+                    self.lists_page.refresh()
+
+    def _list_in_queue(self, known: KnownList) -> bool:
+        return any(not t.finished and t.request.mode is known.request.mode
+                   and (t.request.url == known.request.url or (t.job.info and list_key(t.job.info) == known.key))
+                   for t in self.queue.tasks)
 
     def _move_task(self, task_id: int, before_id: int | None) -> None:
         if self.queue.move(task_id, before_id):

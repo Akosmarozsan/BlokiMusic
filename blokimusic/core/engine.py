@@ -26,11 +26,11 @@ from .log import log
 from . import audiopp, finalpp, videopp  # noqa: F401  (registers our steps with yt-dlp before any download)
 from .models import DownloadRequest, DownloadResult, MediaInfo, Mode, Progress, Status
 from .options import build_ydl_opts
-from .playlist import Item, ListProgress, is_playlist, playlist_fields, playlist_items, run_items
+from .playlist import Item, ListProgress, is_playlist, playlist_fields, playlist_items, run_items, what_was_seen
 from .postprocess import finish_file
 from .quality import audio_source
 from .settings import default_download_dir
-from .sites import TidyPP, name_tracks
+from .sites import TidyPP, name_tracks, site_name
 from .spotify import Known, OwnFolderPP, open_ydl
 from .subtitles import SUB_EXTS
 from .system import find_deno, find_ffmpeg, js_runtimes
@@ -49,15 +49,19 @@ LATER_WAIT = 5.0        # s: before the songs a site was too busy for get anothe
 
 
 class _QuietLogger:
-    """`on_step` is called whenever yt-dlp says what it does next (it hands even its normal messages here)."""
+    """`on_step` is called whenever yt-dlp says what it does next (it hands even its normal messages here),
+    `on_hole` when it goes on without a piece of the file."""
 
-    def __init__(self, on_step: Callable[[], None] = lambda: None) -> None:
+    def __init__(self, on_step: Callable[[], None] = lambda: None, on_hole: Callable[[], None] = lambda: None) -> None:
         self.errors: list[str] = []
-        self._on_step = on_step
+        self._on_step, self._on_hole = on_step, on_hole
 
     def debug(self, msg: str) -> None:
         if 'error' in msg.lower():              # 'Got error: ... Retrying (1/10)...'
             log.info('%s', msg)
+        if 'Skipping fragment' in msg:
+            log.warning('%s', msg)
+            self._on_hole()
         self._on_step()
 
     def info(self, msg: str) -> None:
@@ -184,8 +188,9 @@ class _Downloader:
         self._about: dict[str, Any] = {}        # title and sound of the current item
         self._arrived = False                   # some media of the current item is here
         self._counted: dict[str, int] = {}      # file -> its bytes that are counted already
-        self.logger = _QuietLogger(self._step)
+        self.logger = _QuietLogger(self._step, self._hole)
         opts = base | build_ydl_opts(req, '', self._hook, self._pp_hook, self.logger, careful=attempt > 0)
+        opts['retry_sleep_functions'] = {'http': self._wait_for_network}
         if job.info:
             opts.pop('playlist_items', None)     # the items are picked already
         self.ydl = open_ydl(opts, songs)
@@ -205,9 +210,11 @@ class _Downloader:
 
     def run(self, folder: str, start: Callable[[yt_dlp.YoutubeDL], dict | None],
             emit: ProgressCb, quick: bool = False, pieces: int = 0,
-            position: int = 0) -> tuple[dict | None, list[str]]:
+            position: int = 0, last: bool = False) -> tuple[dict | None, list[str]]:
         """Downloads what `start(ydl)` starts, with its half-finished files in `folder`; `pieces`: over
-        this many connections, when not as the request says; `position`: of an item in its list."""
+        this many connections, when not as the request says; `position`: of an item in its list; `last`: there
+        is no other try, so a piece the site does not give may be missing from the file (US-58)."""
+        self.ydl.params['skip_unavailable_fragments'] = last
         self.ydl.params['extractor_args'] = QuickLookup.args(quick)
         self.ydl.params['fragment_retries'] = min(self._retries, QUICK_PIECE_RETRIES) if quick else self._retries
         if pieces:
@@ -238,6 +245,22 @@ class _Downloader:
 
     def _stop_if_asked(self) -> None:
         stop_if_asked(self._cancel, self._job)
+
+    def _wait_for_network(self, n: int) -> None:
+        """US-58: yt-dlp asks again at once, and so gives up in no time when the network is gone for some seconds.
+        With 10 tries this waits for nearly a minute. `n`: how many times it was asked again already."""
+        until = time.monotonic() + min(8.0, 0.5 * 2 ** n)
+        while time.monotonic() < until:
+            self._stop_if_asked()
+            time.sleep(0.05)
+
+    def _hole(self) -> None:
+        """A piece is left out. That is for a site that does not have it: without a connection all the rest
+        would be left out too."""
+        lost = next((e for e in self.logger.errors if 'Giving up' in e and 'HTTP Error' not in e), None)
+        if lost:
+            raise DownloadError(lost)
+        self._job.holes[self._final.position] = self._job.holes.get(self._final.position, 0) + 1
 
     def _step(self) -> None:
         """Before each page or cover yt-dlp asks for: these can be many, and no progress hook runs there.
@@ -499,12 +522,12 @@ class Engine:
         """A single video is the same whether or not a list was asked for."""
         return [(req.url.strip(), pl, req.cookies_browser or '') for pl in ((True,) if req.playlist else (False, True))]
 
-    def _kept_info(self, req: DownloadRequest, quick: bool = True) -> dict[str, Any] | None:
+    def _kept_info(self, req: DownloadRequest, quick: bool = True, ttl: float = 0) -> dict[str, Any] | None:
         """The analysis made for the info card; `quick`: the quick one will do."""
         def find(which: bool) -> dict[str, Any] | None:
             with self._infos_lock:
                 kept = [self._infos.get((*key, which)) for key in self._info_keys(req)]
-            return next((info for at, info in filter(None, kept) if time.monotonic() - at < self.INFO_TTL
+            return next((info for at, info in filter(None, kept) if time.monotonic() - at < (ttl or self.INFO_TTL)
                          and (req.playlist or not is_playlist(info))), None)
 
         complete, fast = find(False), find(True) if quick else None
@@ -513,7 +536,7 @@ class Engine:
     def picked_list(self, req: DownloadRequest) -> dict[str, Any] | None:
         """The list the user picked items from. Kept with the download, the numbers of the items stay right
         however long it waits, also when the list changes on the site."""
-        info = self._kept_info(req) if req.playlist and req.playlist_items else None
+        info = self._kept_info(req, ttl=24 * 3600) if req.playlist and req.playlist_items else None
         return info if is_playlist(info) and _reusable(info) else None
 
     def _complete_info(self, req: DownloadRequest, stopped: Callable[[], bool]) -> dict[str, Any] | None:
@@ -587,6 +610,7 @@ class Engine:
                     job.info = self._complete_info(req, lambda: cancel.is_set() or job.pause.is_set()) if refused else None
                     job.reused, quick = job.info is not None, False
                     job.percents.pop(0, None)    # it may be another stream
+                    job.holes.pop(0, None)
                     if job.info:
                         self._quick.learn(False, job.info, req.cookies_browser)
                     job.make_continuable()
@@ -615,8 +639,11 @@ class Engine:
 
     def _download_once(self, req: DownloadRequest, emit: ProgressCb, cancel: threading.Event,
                        on_file: FileCb, attempt: int, job: Job, quick: bool) -> DownloadResult:
-        if job.info is None and req.playlist:
-            job.info = self._analyse(req.url, True, req.cookies_browser, req.playlist_items)
+        if job.info is None and req.playlist is not False:
+            job.info = self._analyse(req.url, bool(req.playlist), req.cookies_browser, req.playlist_items)
+            if req.playlist is None:
+                self._take_as_it_is(req, job.info, emit)
+                quick = job.quick[0] = bool(job.info.get(QUICK_MARK))
             if cancel.is_set():
                 raise DownloadCancelled('cancelled')
         size = expected_size(job.info, req)
@@ -630,6 +657,17 @@ class Engine:
             if is_playlist(job.info):
                 return self._download_list(req, emit, cancel, on_file, attempt, job)
             return self._download_one(req, emit, cancel, on_file, attempt, job, quick)
+
+    @staticmethod
+    def _take_as_it_is(req: DownloadRequest, info: dict[str, Any], emit: ProgressCb) -> None:
+        """US-70: nobody has seen yet what this link is. A playlist's own link means the whole list, a video's
+        only that video, also when it was opened from a list; what has no picture is music."""
+        about = parse_info(info, req.url)
+        req.playlist = about.is_playlist
+        if not about.has_video:
+            req.mode = Mode.AUDIO
+        emit(Progress(Status.DOWNLOADING, playlist_count=about.entry_count if about.is_playlist else None,
+                      title=about.title, site=site_name(about.site), source=about.audio))
 
     @staticmethod
     def _make_room(job: Job, position: int = 0) -> bool:
@@ -647,7 +685,7 @@ class Engine:
             files = deliver(job, 0, lambda: stop_if_asked(cancel, job),
                             lambda percent: emit(Progress(Status.PROCESSING, percent, message=COPYING)))
             job.finish(0, files)
-            return DownloadResult(files, (job.info or {}).get('title', ''))
+            return self._finished(job, files, job.info)
         folder = job.workplace(0, not job.cramped)
 
         def start(ydl: yt_dlp.YoutubeDL) -> dict | None:
@@ -670,7 +708,8 @@ class Engine:
         try:
             with _Downloader(self._base(), req, cancel, job, on_file, attempt, self._songs) as d:
                 errors = d.logger.errors
-                info, files = d.run(folder, start, show, quick, 0 if attempt else self._pieces(req, job))
+                info, files = d.run(folder, start, show, quick, 0 if attempt else self._pieces(req, job),
+                                    last=attempt > 0)
         except DownloadCancelled:
             raise
         except Exception as e:
@@ -691,7 +730,12 @@ class Engine:
             raise shown from Exception(shown.detail)
         if job.info is None:                     # it was looked up here, not taken from the info card
             self._quick.learn(quick, info, req.cookies_browser)
-        return DownloadResult(files, (info or {}).get('title', ''))
+        return self._finished(job, files, info)
+
+    @staticmethod
+    def _finished(job: Job, files: list[str], info: dict[str, Any] | None) -> DownloadResult:
+        title = (info or {}).get('title') or ''
+        return DownloadResult(files, title, incomplete=[(title, job.holes[0])] if job.holes.get(0) else [])
 
     @staticmethod
     def _pieces(req: DownloadRequest, job: Job) -> int:
@@ -717,7 +761,7 @@ class Engine:
             with _Downloader(self._base(), req, cancel, job, on_file, attempt, self._songs) as d:
                 while (item := next_item()) is not None:
                     if self._download_item(d, item, playlist_fields(info, item, len(items)), req, job, progress,
-                                           pieces):
+                                           pieces, attempt > 0):
                         later.append(item)
 
         def stopped() -> bool:
@@ -741,10 +785,12 @@ class Engine:
             raise DownloadPaused
         if not job.files:
             raise BlokiMusicError(job.failed[min(job.failed)][1])
-        return DownloadResult(job.files, info.get('title') or '', [job.failed[i] for i in sorted(job.failed)])
+        return DownloadResult(job.files, info.get('title') or '', [job.failed[i] for i in sorted(job.failed)],
+                              what_was_seen(info, items, job.finished),
+                              [(i.title, job.holes[i.index]) for i in items if i.index in job.finished and job.holes.get(i.index)])
 
     def _download_item(self, d: _Downloader, item: Item, fields: dict[str, Any], req: DownloadRequest,
-                       job: Job, progress: ListProgress, pieces: int) -> bool:
+                       job: Job, progress: ListProgress, pieces: int, retried: bool) -> bool:
         """True: it did not work now, but may when the rest of the list is ready."""
         folder = job.workplace(item.index, not job.elsewhere or (not job.cramped and drive.has_room(job.folder)))
 
@@ -756,7 +802,7 @@ class Engine:
 
         progress.item(item.order, Progress(Status.DOWNLOADING))
         quick = job.quick.get(item.index, self._quick.wanted(str(item.entry.get('url') or ''), req.cookies_browser))
-        retried = busy = False
+        busy = False
         while True:
             job.quick[item.index] = quick
             info = None
@@ -765,7 +811,7 @@ class Engine:
                     files = d.finish_copying(item.index, lambda p: progress.item(item.order, p))
                 else:
                     info, files = d.run(folder, start, lambda p: progress.item(item.order, p), quick,
-                                        1 if retried else pieces, item.index)
+                                        1 if retried else pieces, item.index, retried)
                 shown = cause_of(None, d.logger.errors, failed_output())
             except NotDelivered as e:
                 files = e.files
@@ -792,7 +838,7 @@ class Engine:
             transient = is_transient(Exception(error))
             refused = quick and (transient or lookup_failed(Exception(error)))
             if asks_if_robot(error) or not refused:
-                self._tell_trouble(job, item.index, error)
+                self._tell_trouble(job, item.index, ' | '.join([error, *d.logger.errors]))
             if refused:
                 quick = False                    # YouTube's quick way did not work: the complete one
                 continue

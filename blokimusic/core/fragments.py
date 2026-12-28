@@ -4,6 +4,8 @@ Safe continue (US-53): yt-dlp saves next to the .part file how many pieces are a
 several pieces coming at once its progress hook overwrites that number from the download threads, so for
 a moment it can be higher than the truth; a pause in that moment would leave out pieces when continuing.
 The name of the piece being written holds the right number, so that is what we save.
+A refused piece did harm in the same way (US-58): its download thread closed the file while another piece was
+being written into it, and that one was then missing after continuing. Now only the writing thread closes it.
 An HLS stream is also read differently when it goes on: its first piece (EXT-X-MAP) comes again and sets
 the count back, so after a second pause the pieces were there twice; and the pieces already here were not
 counted when working out the key (AES-128 without IV) and the place (EXT-X-BYTERANGE) of the others. So
@@ -28,6 +30,7 @@ import glob
 import json
 import os
 import re
+import threading
 from typing import Any
 
 from yt_dlp.downloader.fragment import FragmentFD
@@ -54,6 +57,31 @@ def _write_true_index(self, ctx):
 if _write_ytdl_file is not None and _write_ytdl_file.__name__ != '_write_true_index':
     FragmentFD._write_ytdl_file = _write_true_index
 
+
+class _PiecesFile:
+    """The file the pieces are written into; only the thread that writes it can close it."""
+
+    def __init__(self, stream):
+        self._stream, self._writer = stream, threading.get_ident()
+
+    def close(self) -> None:
+        if threading.get_ident() == self._writer:
+            self._stream.close()
+
+    def __getattr__(self, name):
+        return getattr(self._stream, name)
+
+
+_load_pieces = FragmentFD.download_and_append_fragments
+
+
+def _load_pieces_safely(self, ctx, *args, **kwargs):
+    ctx['dest_stream'] = _PiecesFile(ctx['dest_stream'])
+    return _load_pieces(self, ctx, *args, **kwargs)
+
+
+if _load_pieces.__name__ != '_load_pieces_safely':
+    FragmentFD.download_and_append_fragments = _load_pieces_safely
 
 _start_hls, _load_hls = HlsFD._prepare_and_start_frag_download, HlsFD.download_and_append_fragments
 
@@ -183,7 +211,7 @@ class PiecesPP(PostProcessor):
                 path = self._path(info, f)
                 if not cut_into_pieces(f, connections, path) and f.get('protocol') in ('http', 'https'):
                     _in_one_go(path, f.get('filesize'))
-        # yt-dlp leaves out a piece it cannot get. That is right for a stream with a missing bit, but
-        # YouTube refuses all the pieces after the first one or two (US-57): the file must be whole, or fail
-        params['skip_unavailable_fragments'] = not youtube
+            # _Downloader.run() may allow holes (US-58), but YouTube refuses all the pieces after the first one or
+            # two (US-57): its file must be whole, or fail
+            params['skip_unavailable_fragments'] = False
         return [], info
