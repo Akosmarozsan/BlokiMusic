@@ -8,7 +8,9 @@ never edited; everything below is cut from it. Needs Pillow and Playwright (Chro
 Chromium; the tests use the same). Writes:
 
   blokimusic/assets/  icon.svg (the tile), icon-1024.png, icon.png (256), icon-<n>.png, icon.ico
-  packaging/          setup-icon.ico, wizard-large-<w>x<h>.png and wizard-small-<n>.png (one per DPI step)
+  packaging/          setup-icon.ico, wizard-large-<w>x<h>.png and wizard-small-<n>.png (one per DPI step),
+                      github-card.png (1280x640, the repo's link card; it has to be uploaded by hand on
+                      GitHub: Settings, General, Social preview)
   docs/assets/        icon.png (256), icon-72.png, icon-36.png, favicon.png (64), favicon-32.png,
                       favicon-16.png, apple-touch-icon.png (180), og.png (1200x630)
 
@@ -241,6 +243,31 @@ p {{ position: absolute; left: 588px; top: 374px; width: 600px; margin: 0; font-
 <p>Ingyenes videó- és zeneletöltő Windowsra</p>
 </body></html>'''
 
+# The GitHub repo's link card: the lockup, and the real program on the brand colour. The sidebar of the
+# screenshot (232 of its 1280 px) is cropped off, because the logo is already on the card.
+GITHUB_HTML = '''<!doctype html><html><head><meta charset="utf-8"><style>
+{fonts}
+html, body {{ margin: 0; }}
+body {{ width: 1280px; height: 640px; background: {bg}; position: relative; overflow: hidden;
+       font-family: 'Atkinson Hyperlegible', sans-serif; }}
+.tile {{ position: absolute; left: 72px; top: 64px; width: 224px; height: 224px; }}
+.word {{ position: absolute; left: 72px; top: 336px; width: 440px; }}
+.bar {{ position: absolute; left: 74px; top: 430px; width: 72px; height: 7px; border-radius: 4px; background: {brand}; }}
+p {{ position: absolute; left: 72px; top: 460px; width: 500px; margin: 0; font-size: 39px; line-height: 1.28;
+     color: {muted}; }}
+.side {{ position: absolute; left: 584px; top: 0; width: 696px; height: 640px; background: {brand}; }}
+.app {{ position: absolute; left: 648px; top: 72px; width: 700px; height: 600px; border-radius: 14px;
+       overflow: hidden; box-shadow: 0 24px 60px #0B141C80; }}
+.app img {{ position: absolute; left: -214px; top: 0; width: 1180px; }}
+</style></head><body>
+<div class="side"></div>
+<div class="app"><img src="{shot}" alt=""></div>
+<img class="tile" src="{tile}" alt="">
+<img class="word" src="{word}" alt="BlokiMusic">
+<div class="bar"></div>
+<p>Videó és zene letöltése<br>egyetlen linkből</p>
+</body></html>'''
+
 # Installer side picture (Welcome and Finished pages): the banner's lockup, scaled to the area.
 WIZARD_HTML = '''<!doctype html><html><head><meta charset="utf-8"><style>
 html, body {{ margin: 0; }}
@@ -337,6 +364,14 @@ def render_all() -> None:
                             tile=_uri(_png_bytes(tile(420)), 'image/png'),
                             word=_uri(wordmark_svg(logo).encode(), 'image/svg+xml'))
         html_png(og, 1200, 630).save(os.path.join(docs, 'og.png'))
+
+        # the GitHub repo
+        with open(os.path.join(ROOT, 'docs', 'screenshots', 'letoltes-video.png'), 'rb') as f:
+            shot = _uri(f.read(), 'image/png')
+        card = GITHUB_HTML.format(fonts=_fonts(), bg=logo.background, brand=logo.bar_fill, muted=TEXT_MUTED,
+                                  tile=_uri(_png_bytes(tile(224)), 'image/png'), shot=shot,
+                                  word=_uri(wordmark_svg(logo).encode(), 'image/svg+xml'))
+        html_png(card, 1280, 640).save(os.path.join(pack, 'github-card.png'))
         browser.close()
 
 

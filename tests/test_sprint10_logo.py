@@ -192,6 +192,20 @@ def test_social_card_is_the_owners_lockup():
     assert any(close(c, rgb(LOGO.word_fill), 8) for _, c in word)         # the white wordmark
 
 
+def test_github_card_is_the_owners_lockup_and_fits_githubs_limits():
+    file = path('packaging', 'github-card.png')                           # uploaded by hand: Settings, Social preview
+    assert os.path.getsize(file) < 1_000_000                              # GitHub refuses 1 MB and more
+    card = Image.open(file).convert('RGB')
+    assert card.size == (1280, 640)                                       # the size GitHub recommends
+    tile = card.crop((72, 64, 296, 288))                                  # the tile, 224 px
+    bad = [(i, j) for j in range(6, 42, 5) for i in range(6, 42, 5)
+           if not close(tile.getpixel(cell_centre(i, j, 224)), rgb(LOGO.cells[j][i]), 40)]
+    assert not bad, bad
+    word = card.crop((72, 336, 512, 400)).getcolors(440 * 64)
+    assert any(close(c, rgb(LOGO.word_fill), 8) for _, c in word)         # the white wordmark
+    assert close(card.getpixel((110, 433)), rgb(LOGO.bar_fill), 6)        # the bar under it
+
+
 @pytest.mark.parametrize('dpr, want', [(1, 'icon-36.png'), (2, 'icon-72.png')])
 def test_header_logo_is_crisp_on_every_screen(browser, site, dpr, want):  # noqa: F811
     ctx = browser.new_context(device_scale_factor=dpr, viewport={'width': 1280, 'height': 800})
