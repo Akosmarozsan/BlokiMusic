@@ -486,11 +486,18 @@ def test_a_program_that_was_killed_leaves_nothing_behind(site, drives, slow_copy
     path = tmp_path / 'queue.json'
     saved, q = _queue(path, Engine())
     task = q.add(_req(site, drives))
-    half = drives.slow / 'Zene'
-    assert _until(lambda: any(n.endswith('.part') for n in _names(half)) and path.exists()
-                  and task.job.folder and os.path.basename(task.job.folder) in path.read_text())
+    half, text = drives.slow / 'Zene', ''
+
+    def copying() -> bool:
+        nonlocal text
+        try:
+            text = path.read_text(encoding='utf-8')
+        except (FileNotFoundError, PermissionError):     # not saved yet, or Windows is just replacing the file
+            return False
+        return any(n.endswith('.part') for n in _names(half)) and os.path.basename(task.job.folder or '?') in text
+    assert _until(copying)
     # what a power cut would leave: the queue as it was saved, the folders as they are
-    text, folder = path.read_text(encoding='utf-8'), task.job.folder
+    folder = task.job.folder
     assert RUNNING in _names(folder) and len(traces(folder, str(half))) == 2
     q.pause(task.id)
     assert q.wait(20)
