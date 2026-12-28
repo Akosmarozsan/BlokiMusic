@@ -43,7 +43,7 @@ $p = Start-Process $exe -ArgumentList '--self-test' -Wait -PassThru
 if ($p.ExitCode -ne 0) { throw "TESZT HIBA: self-test: $($p.ExitCode)" }
 
 # found by the ProductCode of the files, not by its name
-Winget uninstall --manifest $Manifest --silent
+Winget uninstall --manifest $Manifest --silent --accept-source-agreements
 for ($i = 0; $i -lt 60 -and ((Test-Path $exe) -or (Test-Path $RegKey)); $i++) { Start-Sleep 1 }
 if ((Test-Path $exe) -or (Test-Path $RegKey)) { throw 'TESZT HIBA: az eltavolitas utan is megmaradt' }
 Write-Host 'A WINGET-PROBA SIKERES'
