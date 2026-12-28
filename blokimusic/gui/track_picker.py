@@ -1,13 +1,20 @@
 """Checkable list of a playlist's items, so the user can pick which ones to download."""
 from __future__ import annotations
 
-from PySide6.QtCore import QEvent, QObject, Qt, QTimer, Signal
+from PySide6.QtCore import QEvent, QObject, QSize, Qt, QTimer, Signal
 from PySide6.QtWidgets import (QAbstractItemView, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem,
-                               QPushButton, QVBoxLayout, QWidget)
+                               QPushButton, QStyledItemDelegate, QVBoxLayout, QWidget)
 
 from ..core.models import PlaylistEntry
 
 INDEX_ROLE = Qt.UserRole + 1
+
+
+class _Row(QStyledItemDelegate):
+    """A row is as wide as the list: a long one is shortened, there is nothing to scroll sideways to."""
+
+    def sizeHint(self, option, index) -> QSize:
+        return QSize(0, super().sizeHint(option, index).height())
 
 
 class TrackPicker(QWidget):
@@ -56,6 +63,8 @@ class TrackPicker(QWidget):
         self.list.setAccessibleName('Lejátszási lista elemei')
         self.list.setSelectionMode(QAbstractItemView.NoSelection)
         self.list.setUniformItemSizes(True)
+        self.list.setItemDelegate(_Row(self.list))
+        self.list.setTextElideMode(Qt.ElideMiddle)      # the end of a long row says „már megvan”
         self.list.setMinimumHeight(180)
         self.list.setMaximumHeight(280)
         self.list.itemChanged.connect(self._changed)

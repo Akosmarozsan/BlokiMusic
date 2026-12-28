@@ -17,7 +17,7 @@ from range_server import RangeServer, write_feed  # noqa: E402
 from test_sprint8_blokimusic import contrast  # noqa: E402
 from blokimusic.core.info import parse_info  # noqa: E402
 from blokimusic.core.links import ClipboardOffer  # noqa: E402
-from blokimusic.core.models import DownloadRequest, ListSeen, Mode, Status  # noqa: E402
+from blokimusic.core.models import DownloadRequest, ListSeen, Mode, PlaylistEntry, Status  # noqa: E402
 from blokimusic.core.queue import Task  # noqa: E402
 from blokimusic.core.settings import Settings  # noqa: E402
 from blokimusic.gui import main_window  # noqa: E402
@@ -308,6 +308,19 @@ def test_the_first_new_song_is_in_sight(win):
     p = _analysed(win, _list(*ids))
     box = p.track_picker.list
     assert box.viewport().rect().intersects(box.visualItemRect(box.item(298)))
+
+
+def test_a_long_title_does_not_hide_what_is_here_already(win):
+    """Found on the owner's PC: the end of a long row was cut off, and „már megvan” with it."""
+    picker = _analysed(win, _list('a')).track_picker
+    song = PlaylistEntry(1, 'Nagyon hosszú című koncertfelvétel, teljes előadás ráadással ' * 4, 'Előadó', 166, 'a')
+
+    def look(have):
+        picker.set_entries([song], ticked=[], have=have)
+        settle()
+        return picker.list.viewport().grab().toImage()
+    assert look([]) == look([])
+    assert look([]) != look([1])
 
 
 def test_the_next_list_starts_at_its_top(win):
