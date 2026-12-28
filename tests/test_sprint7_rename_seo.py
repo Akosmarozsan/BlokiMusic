@@ -1,4 +1,5 @@
 """US-27, US-28: the MediaGrab -> BlokiMusic rename keeps user data, and the download page carries its SEO basics."""
+import hashlib
 import json
 import os
 import re
@@ -90,10 +91,12 @@ def test_title_and_description_carry_keywords():
 def test_canonical_and_social_tags_are_absolute():
     assert f'<link rel="canonical" href="{URL}">' in PAGE
     assert meta('property', 'og:url') == URL
+    # Chat apps keep their copy of the picture by its address: a new picture needs a new address, or the old one stays
+    with open(os.path.join(ROOT, 'docs', 'assets', 'og.png'), 'rb') as f:
+        version = hashlib.sha256(f.read()).hexdigest()[:8]
     for key, attr in (('og:image', 'property'), ('twitter:image', 'name')):
-        assert meta(attr, key) == URL + 'assets/og.png'
+        assert meta(attr, key) == f'{URL}assets/og.png?v={version}'
     assert meta('name', 'twitter:card') == 'summary_large_image'
-    assert os.path.exists(os.path.join(ROOT, 'docs', 'assets', 'og.png'))
 
 
 def test_structured_data_matches_the_program():
