@@ -1,0 +1,19 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.28.0.schema.json
+
+PackageIdentifier: BlokiMusic.BlokiMusic
+PackageVersion: {VERSION}
+InstallerType: inno
+Scope: user
+InstallModes:
+- interactive
+- silent
+- silentWithProgress
+UpgradeBehavior: install
+ProductCode: '{7B3C2E51-9A4D-4E8B-B6F1-3D2C9E7A5F10}_is1'
+ReleaseDate: {DATE}
+Installers:
+- Architecture: x64
+  InstallerUrl: https://github.com/Akosmarozsan/BlokiMusic/releases/download/v{VERSION}/BlokiMusic-Setup.exe
+  InstallerSha256: {SHA256}
+ManifestType: installer
+ManifestVersion: 1.28.0

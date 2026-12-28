@@ -1,0 +1,76 @@
+name: winget-csomag
+
+# US-34: „winget install BlokiMusic”. A legutóbb megjelent kiadáshoz elkészíti a csomagleírást
+# (packaging/winget), a winget ellenőrzi, telepíti és eltávolítja vele a programot.
+# - Kiadás után a release.yml hívja meg, és ha a próba sikeres, be is küldi az új verziót a winget közös
+#   csomagtárába (github.com/microsoft/winget-pkgs), ahol a Microsoft ellenőrzi.
+# - Pull requestnél csak próbál, sosem küld be semmit.
+# A beküldéshez a WINGET_TOKEN titok kell (README, „Kiadás és Windows-telepítő”); nélküle kimarad.
+on:
+  pull_request:
+    paths: ['packaging/winget/**', 'packaging/*winget*', '.github/workflows/winget.yml']
+  workflow_dispatch:
+    inputs:
+      submit:
+        description: Beküldés a winget közös csomagtárába
+        type: boolean
+        default: false
+  workflow_call:
+    inputs:
+      submit:
+        type: boolean
+        default: false
+    secrets:
+      WINGET_TOKEN:
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  winget:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Csomagleírás a legutóbbi kiadáshoz
+        id: files
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $r = gh release view --json tagName,publishedAt | ConvertFrom-Json
+          $v = $r.tagName.TrimStart('v')
+          gh release download $r.tagName --pattern BlokiMusic-Setup.exe --dir dist
+          python packaging\winget_manifest.py $v dist\BlokiMusic-Setup.exe $r.publishedAt.ToString('yyyy-MM-dd') dist\winget
+          if ($LASTEXITCODE) { throw 'A csomagleírás nem készült el' }
+          "version=$v" >> $env:GITHUB_OUTPUT
+
+      - name: Próba wingettel
+        shell: pwsh
+        run: packaging\test_winget.ps1 -Manifest dist\winget -Version ${{ steps.files.outputs.version }}
+
+      - name: Csomagleírás feltöltése
+        uses: actions/upload-artifact@v4
+        with:
+          name: winget-csomag
+          path: dist/winget
+
+      # A Microsoft beküldő eszköze, rögzített verzióval és SHA-256-tal, mert megkapja a kulcsot.
+      - name: Beküldés a winget közös csomagtárába
+        if: inputs.submit
+        shell: pwsh
+        env:
+          WINGET_CREATE_GITHUB_TOKEN: ${{ secrets.WINGET_TOKEN }}
+        run: |
+          if (-not $env:WINGET_CREATE_GITHUB_TOKEN) {
+            Write-Host '::notice::Nincs WINGET_TOKEN, ezért az új verziót nem küldtem be a wingethez.'
+            exit 0
+          }
+          $tool = "$env:RUNNER_TEMP\wingetcreate.exe"
+          Invoke-WebRequest https://github.com/microsoft/winget-create/releases/download/v1.28.1.0/wingetcreate.exe -OutFile $tool
+          $got = (Get-FileHash $tool -Algorithm SHA256).Hash
+          if ($got -ne '63D980BA79E97042395BD6EB5992C2DB9E01E9E7A8A22958A95C288F27310413') { throw "wingetcreate: hibás SHA-256: $got" }
+          & $tool submit --no-open dist\winget
+          if ($LASTEXITCODE) { throw "wingetcreate: $LASTEXITCODE" }

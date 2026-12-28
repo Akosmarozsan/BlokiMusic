@@ -152,9 +152,12 @@ Egy `v*` címke (pl. `v2.0.0`) vagy egy main-ágra érkező push után a GitHub 
 3. megépíti a `BlokiMusic-Setup.exe`-t (Inno Setup);
 4. **teszteli a telepítőt**: csendes telepítés, eltávolítási bejegyzés, asztali és Start menü parancsikon a helyes céllal, a deno és licence a programmappában, a telepített program önellenőrzése, eltávolítás (a félkész letöltések munkamappájával együtt), majd ugyanez asztali ikon nélkül;
 5. **teszteli a frissítést** a program korábbi nevén kiadott 1.2.1-es verziójáról (`packaging/test_upgrade.ps1`): a régi parancsikonok és programmappa eltűnnek, az újak BlokiMusic néven jönnek létre, a beállítások, az előzmények és a letöltött FFmpeg az első indításkor egyszer átkerülnek, eltávolítás után a beállítások megmaradnak;
-6. csak ha minden sikeres, létrehozza a GitHub-kiadást a telepítővel.
+6. csak ha minden sikeres, létrehozza a GitHub-kiadást a telepítővel;
+7. az új kiadáshoz elkészíti a [winget](https://learn.microsoft.com/windows/package-manager/)-csomag leírását (`packaging/winget`), a Windows saját csomagkezelőjével telepíti, elindítja és eltávolítja a programot, majd beküldi az új verziót a winget [közös csomagtárába](https://github.com/microsoft/winget-pkgs) (`.github/workflows/winget.yml`). Ott a Microsoft ellenőrzi, és csak a jóváhagyása után telepíthető.
 
 Ha a SignPath-aláírás be van kapcsolva ([CODE_SIGNING.md](CODE_SIGNING.md)), a program és a telepítő is aláírva kerül a kiadásba: a 2. lépés után a `BlokiMusic.exe`, a 4. után a telepítő megy aláírásra, mindkettőt a karbantartó hagyja jóvá a SignPath felületén.
+
+A wingetbe küldéshez a repó **Settings → Secrets and variables → Actions** oldalán egy `WINGET_TOKEN` titok kell: „Tokens (classic)” típusú GitHub-kulcs, egyedül a `public_repo` joggal. Nélküle a próba lefut, a beküldés kimarad. Kiadás nélkül is indítható: **Actions → winget-csomag → Run workflow**.
 
 Helyben: `packaging\build_windows.bat` (a telepítőhöz Inno Setup 6.6+ kell).
 
