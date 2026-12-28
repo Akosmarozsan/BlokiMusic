@@ -52,10 +52,11 @@ jobs:
         run: packaging\test_winget.ps1 -Manifest dist\winget -Version ${{ steps.files.outputs.version }}
 
       - name: Csomagleírás feltöltése
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: winget-csomag
-          path: dist/winget
+          path: dist/winget*
 
       # A Microsoft beküldő eszköze, rögzített verzióval és SHA-256-tal, mert megkapja a kulcsot.
       - name: Beküldés a winget közös csomagtárába

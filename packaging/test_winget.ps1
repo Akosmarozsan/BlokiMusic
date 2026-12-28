@@ -18,7 +18,22 @@ Write-Host "winget $(winget.exe --version)"
 Winget validate --manifest $Manifest
 Winget settings --enable LocalManifestFiles
 # without --silent: what a user gets who only types the command
-Winget install --manifest $Manifest --accept-package-agreements --accept-source-agreements
+$install = Start-Process winget.exe -ArgumentList 'install', '--manifest', $Manifest, '--accept-package-agreements',
+    '--accept-source-agreements', '--disable-interactivity' -NoNewWindow -PassThru
+if (-not $install.WaitForExit(180000)) {
+    # something waits for a click: say what is on the screen
+    Get-Process | Where-Object { $_.MainWindowTitle -or $_.Name -match 'BlokiMusic|winget|smartscreen|consent' } |
+        Format-Table Id, Name, StartTime, MainWindowTitle -AutoSize | Out-Host
+    Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+    $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+    $bmp = [System.Drawing.Bitmap]::new($b.Width, $b.Height)
+    [System.Drawing.Graphics]::FromImage($bmp).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+    $bmp.Save("$PWD\dist\winget-kepernyo.png")
+    Get-ChildItem "$env:LOCALAPPDATA\Packages\Microsoft.DesktopAppInstaller_8wekyb3d8bbwe\LocalState\DiagOutputDir" |
+        ForEach-Object { Write-Host "--- $($_.Name)"; Get-Content $_ -Tail 40 }
+    throw 'TESZT HIBA: a telepites 3 perc alatt sem ert veget'
+}
+if ($install.ExitCode -ne 0) { throw "TESZT HIBA: winget install: $($install.ExitCode)" }
 
 if (-not (Test-Path $RegKey)) { throw 'TESZT HIBA: nincs eltavolitasi bejegyzes' }
 $app = Get-ItemProperty $RegKey
