@@ -81,7 +81,13 @@ Step '1. alairas es telepites tiszta gepre'
 if (Test-Path (Split-Path $Settings)) { Fail 'a gepen mar van BlokiMusic-beallitas' }
 $Signed = Join-Path $env:RUNNER_TEMP 'proba.msix'
 Copy-Item $Package $Signed
-$cert = New-SelfSignedCertificate -Type Custom -Subject 'CN=BlokiMusic-proba' -KeyUsage DigitalSignature `
+# the certificate must carry the name of the publisher in the package
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+$zip = [IO.Compression.ZipFile]::OpenRead($Signed)
+$reader = New-Object IO.StreamReader $zip.GetEntry('AppxManifest.xml').Open()
+$publisher = ([xml]$reader.ReadToEnd()).Package.Identity.Publisher
+$zip.Dispose()
+$cert = New-SelfSignedCertificate -Type Custom -Subject $publisher -KeyUsage DigitalSignature `
     -CertStoreLocation Cert:\CurrentUser\My -TextExtension '2.5.29.37={text}1.3.6.1.5.5.7.3.3', '2.5.29.19={text}'
 $signtool = Get-ChildItem 'C:\Program Files (x86)\Windows Kits\10\bin\10.*\x64\signtool.exe' | Select-Object -Last 1
 & $signtool.FullName sign /fd SHA256 /sha1 $cert.Thumbprint $Signed
