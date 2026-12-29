@@ -13,7 +13,7 @@ function Fail($text) { throw "TESZT HIBA: $text" }
 
 function Install {
     Add-AppxPackage $Signed
-    $script:App = Get-AppxPackage BlokiMusic.BlokiMusic
+    $script:App = Get-AppxPackage $Identity.Name
     if (-not $App) { Fail 'a csomag nem telepult' }
     $script:Exe = Join-Path $App.InstallLocation 'BlokiMusic.exe'
     $script:Private = Join-Path $env:LOCALAPPDATA "Packages\$($App.PackageFamilyName)"
@@ -23,7 +23,7 @@ function Install {
 function Uninstall {
     Remove-AppxPackage $App.PackageFullName
     for ($i = 0; $i -lt 60 -and ((Test-Path $Exe) -or (Test-Path $Private)); $i++) { Start-Sleep 1 }
-    if (Get-AppxPackage BlokiMusic.BlokiMusic) { Fail 'a csomag az eltavolitas utan is megmaradt' }
+    if (Get-AppxPackage $Identity.Name) { Fail 'a csomag az eltavolitas utan is megmaradt' }
     if (Test-Path $Exe) { Fail "az exe az eltavolitas utan is megmaradt: $Exe" }
     if (Test-Path $Private) { Fail "a csomag sajat mappaja az eltavolitas utan is megmaradt: $Private" }
 }
@@ -81,13 +81,13 @@ Step '1. alairas es telepites tiszta gepre'
 if (Test-Path (Split-Path $Settings)) { Fail 'a gepen mar van BlokiMusic-beallitas' }
 $Signed = Join-Path $env:RUNNER_TEMP 'proba.msix'
 Copy-Item $Package $Signed
-# the certificate must carry the name of the publisher in the package
+# the name and the publisher in the package; the certificate must carry the same publisher
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $zip = [IO.Compression.ZipFile]::OpenRead($Signed)
 $reader = New-Object IO.StreamReader $zip.GetEntry('AppxManifest.xml').Open()
-$publisher = ([xml]$reader.ReadToEnd()).Package.Identity.Publisher
+$Identity = ([xml]$reader.ReadToEnd()).Package.Identity
 $zip.Dispose()
-$cert = New-SelfSignedCertificate -Type Custom -Subject $publisher -KeyUsage DigitalSignature `
+$cert = New-SelfSignedCertificate -Type Custom -Subject $Identity.Publisher -KeyUsage DigitalSignature `
     -CertStoreLocation Cert:\CurrentUser\My -TextExtension '2.5.29.37={text}1.3.6.1.5.5.7.3.3', '2.5.29.19={text}'
 $signtool = Get-ChildItem 'C:\Program Files (x86)\Windows Kits\10\bin\10.*\x64\signtool.exe' | Select-Object -Last 1
 & $signtool.FullName sign /fd SHA256 /sha1 $cert.Thumbprint $Signed
