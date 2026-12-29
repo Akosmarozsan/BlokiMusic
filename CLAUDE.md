@@ -84,10 +84,14 @@ packaging/         blokimusic.iss (Inno Setup), build_windows.bat, test_installe
                    brand_assets.py (ikonok, telepítőképek, og.png és github-card.png a mesterfájlból), screenshots.py,
                    winget/ + winget_manifest.py (US-34: a winget-csomag leírása; az azonosító `BlokiMusic.BlokiMusic`, nem változhat),
                    test_winget.ps1 (telepítés és eltávolítás wingettel, a winget.yml futtatja a megjelent kiadással),
+                   store/ + store_package.py (US-36: Microsoft Store-csomag, MSIX; a név és a kiadó próbaérték, a valódit a
+                   Partner Center adja; az Application Id nem változhat), test_store.ps1 + test_store.py (próba a telepített
+                   csomagban), test_store_cert.ps1 (a Microsoft ellenőrzője),
                    version_info.py (az exe terméknév- és verzióadatai, PyInstaller --version-file)
 docs/              letöltőoldal (index.html, saját betűk, .nojekyll, robots.txt, sitemap.xml)
 tests/             test_sprint<N>_<téma>.py – sprintenként
-.github/workflows/ tests.yml (minden push/PR, Linux), release.yml (main, Windows-build + kiadás), winget.yml (új kiadás után: próba, beküldés)
+.github/workflows/ tests.yml (minden push/PR, Linux), release.yml (main, Windows-build + kiadás), winget.yml (új kiadás után: próba, beküldés),
+                   store.yml (Store-csomag építése és próbája; semmit nem küld be)
 .signpath/         SignPath-aláírás konfigurációja
 ```
 
@@ -113,6 +117,7 @@ Verzió: `blokimusic/__init__.py` (`__version__`). Kiadáshoz emeld a verziót, 
 - **Telepítő:** felhasználónkénti (`PrivilegesRequired=lowest`), az `AppId` GUID-ja **nem változhat** (a régi MediaGrab-telepítések frissítése ezen múlik).
 - **SignPath:** az aláírás a CI-ben kész; magától bekapcsol, ha a repóban beállítják a `SIGNPATH_ORGANIZATION_ID` változót és a `SIGNPATH_API_TOKEN` titkot. Kiadásonként két kérés megy (előbb `BlokiMusic.exe`, aztán a telepítő), mindkettőt a tulajdonos hagyja jóvá. A SignPath Foundation feltétele, hogy mindkét exe terméknéve `BlokiMusic`, termékverziója a kiadás verziója legyen (`packaging/version_info.py`, `blokimusic.iss`; az `.signpath/artifact-configuration.xml` ellenőrzi). Harmadik féltől származó DLL-t nem írunk alá. A jelentkezés még a régi néven és a régi repóval ment be, a SignPath-projekt repócíme a BlokiMusic-repó legyen. Az alapértelmezett projekt-slug `mediagrab` (felülírható: `SIGNPATH_PROJECT_SLUG`).
 - **winget:** minden verziót a Microsoft ellenőriz és hagy jóvá a `microsoft/winget-pkgs`-ben, ezért a kiadás után később érhető el, és el is utasíthatják. A beküldés a `WINGET_TOKEN` titokkal megy a tulajdonos nevében; nélküle kimarad.
+- **Microsoft Store:** a szabályzat a letöltőket név szerint se nem tiltja, se nem engedi; az elfogadás nem ígérhető, és később is levehetik. SmartScreen csak a Store-ból telepítve nincs, a weboldal telepítőjénél ettől nem tűnik el. A csomagban (`system.store_app()`) a `%APPDATA%` és a `%LOCALAPPDATA%` saját, külön mappa: amit onnan más program nyit meg, annak a valódi útvonalat add (`os.path.realpath`).
 - **Weboldal:** Google Fonts nincs (saját betűk, OFL), egyetlen animáció, a sötét mód a rendszert követi + kapcsoló.
 - **Jogi:** csak olyan tartalom letöltése, amihez a felhasználónak joga van; ez a README-ben és az oldalon is szerepel. Ne adj hozzá DRM-megkerülést.
 - A felhőkörnyezet hálózata tiltja a YouTube-ot, Vimeót, archive.org-ot, github.io-t: valódi oldalas próbát Windowson a felhasználó végez.

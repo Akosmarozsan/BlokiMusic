@@ -11,6 +11,7 @@ Chromium; the tests use the same). Writes:
   packaging/          setup-icon.ico, wizard-large-<w>x<h>.png and wizard-small-<n>.png (one per DPI step),
                       github-card.png (1280x640, the repo's link card; it has to be uploaded by hand on
                       GitHub: Settings, General, Social preview)
+  packaging/store/    the icons only the Microsoft Store's package needs
   docs/assets/        icon.png (256), icon-72.png, icon-36.png, favicon.png (64), favicon-32.png,
                       favicon-16.png, apple-touch-icon.png (180), og.png (1200x630)
 
@@ -50,6 +51,8 @@ APP_PNGS = [16, 20, 24, 32, 40, 48, 64, 128]                  # icon-<n>.png for
 # the closest file, so the wizard pictures are never stretched.
 WIZARD_LARGE = [(202, 386), (269, 515), (336, 643), (403, 772), (430, 824), (498, 953), (551, 1055)]
 WIZARD_SMALL = [58, 77, 97, 116, 124, 143, 159]
+# Microsoft Store package: name -> its size and the logo's in it, at 100 % DPI (the tile has room around the logo)
+STORE = {'StoreLogo': (50, 50), 'Square44x44Logo': (44, 44), 'Square150x150Logo': (150, 100)}
 
 
 @dataclass
@@ -349,6 +352,13 @@ def render_all() -> None:
                 tile_src=_uri(_png_bytes(tile(t)), 'image/png'), word_src=word_uri,
                 word_w=word_w, word_x=(w - word_w) // 2, word_y=round(96 * k) + t + round(26 * k))
             html_png(html, w, h).save(os.path.join(pack, f'wizard-large-{w}x{h}.png'))
+
+        # the Microsoft Store
+        for name, (size, inner) in STORE.items():
+            for k in (1, 2, 4):
+                im = Image.new('RGBA', (size * k, size * k))
+                im.alpha_composite(tile(inner * k), ((size - inner) * k // 2,) * 2)
+                im.save(os.path.join(pack, 'store', f'{name}.scale-{k}00.png'))
 
         # the download page
         icons[256].save(os.path.join(docs, 'icon.png'))

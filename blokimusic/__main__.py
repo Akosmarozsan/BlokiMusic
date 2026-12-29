@@ -22,7 +22,7 @@ def self_test() -> int:
     from . import __version__
     from .core.drive import drive_kind, work_root
     from .core.settings import History, Settings, config_dir
-    from .core.system import engine_features
+    from .core.system import engine_features, store_app
     from .gui.icons import images_ok
     from .gui.main_window import MainWindow
 
@@ -43,7 +43,7 @@ def self_test() -> int:
             f'settings {config_dir()} | output {settings.output_dir} | theme {settings.theme} | '
             f'history {len(history.items)} | '
             # US-63: 0 SSD, 1 hard disk, 2 USB stick or network, None: it does not say
-            f'drive {drive_kind(tmp)} work {work_root()} | '
+            f'drive {drive_kind(tmp)} work {work_root()} | store {"igen" if store_app() else "nem"} | '
             f'engine impersonate {feats["impersonate"]} ejs {"OK" if feats["ejs"] else "HIBA"} '
             f'{"OK" if engine_ok else "HIBA"} | motor {"frissített" if engine.updated else "beépített"}'
             f'{" (" + engine.problem + ")" if engine.problem else ""} | js deno {feats["deno"] or "nincs"}')
@@ -71,8 +71,9 @@ def finish(code: int) -> int:
 
 
 def set_windows_app_id() -> None:
-    """Own taskbar identity, so the pinned icon groups with the running window."""
-    if os.name == 'nt':
+    """Own taskbar identity, so the pinned icon groups with the running window. The Store's package has one."""
+    from .core.system import store_app
+    if os.name == 'nt' and not store_app():
         try:
             import ctypes
             ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID('BlokiMusic.BlokiMusic')

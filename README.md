@@ -161,6 +161,12 @@ A wingetbe küldéshez a repó **Settings → Secrets and variables → Actions*
 
 Helyben: `packaging\build_windows.bat` (a telepítőhöz Inno Setup 6.6+ kell).
 
+### Microsoft Store-csomag
+
+A program még nincs a Microsoft Store-ban, de a csomagja (MSIX) már készíthető: **Actions → Microsoft Store-csomag → Run workflow** (`.github/workflows/store.yml`). A `packaging/store_package.py` a kész programból és a `packaging/store` leírásából állítja össze. Egy Windows-gép telepíti, a Start menüből elindítja, letölt vele, majd eltávolítja; egy másikon a Microsoft saját ellenőrzője (Windows App Certification Kit) nézi át. A csomagot a Store írja alá, beküldeni kézzel, a Partner Centerben kell.
+
+A Store-ból telepített program nem keres új verziót a GitHubon, mert azt a Store frissíti. A beállításait a Windows külön mappában tartja, és a program eltávolításakor törli. Ha a gépen már ott vannak a telepítős változat beállításai, azokat használja tovább, és eltávolításkor azok megmaradnak.
+
 ## Fejlesztés és tesztek
 
 ```bash

@@ -1,0 +1,93 @@
+name: Microsoft Store-csomag
+
+# US-36: MSIX-csomag a Microsoft Store-ba. Megépíti a programot, becsomagolja (packaging/store_package.py), aztán
+# egyszerre két gépen próbálja ki: az egyik telepíti, elindítja, letölt vele és eltávolítja, a másikon a Microsoft
+# saját ellenőrzője nézi át. Beküldeni nem küld be semmit: az a tulajdonos fiókjában, kézzel történik.
+on:
+  pull_request:
+    paths: ['packaging/store/**', 'packaging/*store*', 'packaging/run_blokimusic.py', 'packaging/hooks/**', '.github/workflows/store.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: store-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  package:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Függőségek
+        run: python -m pip install -r requirements.txt pyinstaller
+
+      # ugyanaz, mint a release.yml-ben
+      - name: Program építése (PyInstaller)
+        run: |
+          python packaging\version_info.py build\version_info.txt
+          pyinstaller --noconfirm --windowed --name BlokiMusic --paths . `
+            --icon blokimusic\assets\icon.ico --add-data "blokimusic\assets;blokimusic\assets" `
+            --version-file build\version_info.txt `
+            --collect-submodules yt_dlp --collect-data yt_dlp --additional-hooks-dir packaging\hooks `
+            packaging\run_blokimusic.py
+          if ($LASTEXITCODE) { throw "pyinstaller: $LASTEXITCODE" }
+          python packaging\get_deno.py dist\BlokiMusic\deno
+
+      - name: Csomag készítése
+        run: python packaging\store_package.py dist\BlokiMusic dist\BlokiMusic.msix
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BlokiMusic-msix
+          path: dist/BlokiMusic.msix
+          compression-level: 0
+          retention-days: 14
+
+  trial:
+    needs: package
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r requirements.txt pytest
+      - uses: actions/download-artifact@v4
+        with:
+          name: BlokiMusic-msix
+      # a Windows PowerShellben vannak a csomagkezelő parancsok
+      - name: Telepítés, indítás, letöltés, eltávolítás
+        shell: powershell
+        run: packaging\test_store.ps1 -Package BlokiMusic.msix -Screens screens
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: store-kepernyokepek
+          path: screens
+          if-no-files-found: ignore
+
+  certification:
+    needs: package
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: BlokiMusic-msix
+      - name: A Microsoft ellenőrzője (Windows App Certification Kit)
+        shell: powershell
+        run: packaging\test_store_cert.ps1 -Package BlokiMusic.msix -Report jelentes.xml
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: store-ellenorzes
+          path: jelentes.xml
+          if-no-files-found: ignore

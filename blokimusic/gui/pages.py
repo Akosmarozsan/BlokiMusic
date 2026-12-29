@@ -24,6 +24,7 @@ from ..core.settings import SUBTITLE_LANGS, History, Settings, human_size
 from ..core.sites import site_name
 from ..core.spotify import is_spotify
 from ..core.subtitles import SubtitleLang, default_choice
+from ..core.system import store_app
 from ..core.tagger import prepare_cover
 from .error_dialog import LOG_TIP, ErrorDialog, open_log
 from .flow_layout import FlowLayout
@@ -1028,6 +1029,8 @@ class SettingsPage(QWidget):
         self.clipboard_chk = QCheckBox('A vágólapon lévő link felajánlása, amikor az ablakra váltasz')
         self.clipboard_chk.setChecked(settings.clipboard_links)
         ln.addWidget(self.updates_chk)
+        if store_app():
+            self.updates_chk.hide()             # the Store updates it (US-36)
         ln.addWidget(self.clipboard_chk)
         privacy = label('A vágólap tartalmát csak a BlokiMusic nézi meg, semmi nem megy belőle tovább.', 'muted', True)
         privacy.setContentsMargins(28, 0, 0, 0)

@@ -1,6 +1,7 @@
 """Environment checks: where FFmpeg and deno are, what the engine can do (updating it: core/motor.py)."""
 from __future__ import annotations
 
+import ctypes
 import os
 import shutil
 import sys
@@ -10,6 +11,17 @@ def app_dir() -> str:
     if getattr(sys, 'frozen', False):
         return os.path.dirname(sys.executable)
     return os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+
+def store_app() -> bool:
+    """Was the program installed from the Microsoft Store (US-36)? Then Windows gives it its identity on the
+    taskbar, and the Store keeps it up to date."""
+    if os.name != 'nt':
+        return False
+    name = ctypes.create_unicode_buffer(128)        # PACKAGE_FULL_NAME_MAX_LENGTH + 1
+    size = ctypes.c_uint32(len(name))
+    # fails outside a package; another app's package (a terminal that started this program) does not count
+    return not ctypes.windll.kernel32.GetCurrentPackageFullName(ctypes.byref(size), name) and 'BlokiMusic' in name.value
 
 
 def find_ffmpeg() -> str | None:

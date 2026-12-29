@@ -18,7 +18,7 @@ from ..core.lists import KnownList, KnownLists
 from ..core.playlist import list_key
 from ..core.settings import History, Settings
 from ..core import links, motor
-from ..core.system import find_ffmpeg, has_ffprobe, ytdlp_version
+from ..core.system import find_ffmpeg, has_ffprobe, store_app, ytdlp_version
 from ..core.updates import check_due, check_for_update, fetch_latest
 from .pages import DownloadPage, HistoryPage, QueuePage, SettingsPage
 from .lists_page import ListsPage
@@ -246,7 +246,7 @@ class MainWindow(QMainWindow):
     # ---- update check (US-29)
     def start_update_check(self) -> None:
         """Called once after start: asks GitHub at most once a day, off the GUI thread; silent on errors."""
-        if not self.settings.check_updates:
+        if not self.settings.check_updates or store_app():
             return
         if not check_due(self.settings.last_update_check, time.time()):
             self._update_fetched(None)      # no request today: what was learnt earlier is enough

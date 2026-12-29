@@ -16,7 +16,8 @@ WIDTH = 580      # px
 
 def open_log() -> None:
     """The log in the text editor of the computer; its folder while there is no log yet."""
-    path = log_path()
+    # in the Store's package %APPDATA% is a private folder: another program only finds the file by its real path
+    path = os.path.realpath(log_path())
     QDesktopServices.openUrl(QUrl.fromLocalFile(path if os.path.isfile(path) else os.path.dirname(path)))
 
 
