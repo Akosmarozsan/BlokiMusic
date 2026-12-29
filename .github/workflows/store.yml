@@ -42,11 +42,11 @@ jobs:
       - name: Csomag készítése
         run: python packaging\store_package.py dist\BlokiMusic dist\BlokiMusic.msix
 
-      - uses: actions/upload-artifact@v4
+      # ZIP nélkül, hogy a letöltött fájlt egyből fel lehessen tölteni a Partner Centerbe
+      - uses: actions/upload-artifact@v7
         with:
-          name: BlokiMusic-msix
           path: dist/BlokiMusic.msix
-          compression-level: 0
+          archive: false
           retention-days: 14
 
   trial:
@@ -59,9 +59,10 @@ jobs:
         with:
           python-version: '3.12'
       - run: python -m pip install -r requirements.txt pytest
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
-          name: BlokiMusic-msix
+          name: BlokiMusic.msix
+          skip-decompress: true
       # a Windows PowerShellben vannak a csomagkezelő parancsok
       - name: Telepítés, indítás, letöltés, eltávolítás
         shell: powershell
@@ -79,9 +80,10 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
-          name: BlokiMusic-msix
+          name: BlokiMusic.msix
+          skip-decompress: true
       - name: A Microsoft ellenőrzője (Windows App Certification Kit)
         shell: powershell
         run: packaging\test_store_cert.ps1 -Package BlokiMusic.msix -Report jelentes.xml
