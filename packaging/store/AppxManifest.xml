@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- US-36: the Microsoft Store package. packaging/store_package.py fills it in. -->
+<Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+         xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+         xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+         IgnorableNamespaces="uap rescap">
+  <!-- the Store wants 0 as the fourth number -->
+  <Identity Name="{NAME}" Publisher="{PUBLISHER}" Version="{VERSION}.0" ProcessorArchitecture="x64"/>
+  <Properties>
+    <DisplayName>BlokiMusic</DisplayName>
+    <PublisherDisplayName>{PUBLISHER_NAME}</PublisherDisplayName>
+    <Logo>store\StoreLogo.png</Logo>
+  </Properties>
+  <Resources>
+    <Resource Language="hu-HU"/>
+  </Resources>
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.17763.0" MaxVersionTested="10.0.26100.0"/>
+  </Dependencies>
+  <Capabilities>
+    <rescap:Capability Name="runFullTrust"/>
+  </Capabilities>
+  <Applications>
+    <!-- the Id must not change once the program is in the Store -->
+    <Application Id="BlokiMusic" Executable="BlokiMusic.exe" EntryPoint="Windows.FullTrustApplication">
+      <uap:VisualElements DisplayName="BlokiMusic" Description="Videó- és zeneletöltő" BackgroundColor="transparent"
+                          Square150x150Logo="store\Square150x150Logo.png" Square44x44Logo="store\Square44x44Logo.png"/>
+    </Application>
+  </Applications>
+</Package>
