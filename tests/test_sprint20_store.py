@@ -10,8 +10,10 @@ from types import SimpleNamespace
 import pytest
 from PIL import Image
 
-import blokimusic
-from blokimusic.core import system
+os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
+
+import blokimusic  # noqa: E402
+from blokimusic.core import system  # noqa: E402
 
 yaml = pytest.importorskip('yaml')
 
