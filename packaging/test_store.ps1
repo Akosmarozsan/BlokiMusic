@@ -87,7 +87,7 @@ $signtool = Get-ChildItem 'C:\Program Files (x86)\Windows Kits\10\bin\10.*\x64\s
 & $signtool.FullName sign /fd SHA256 /sha1 $cert.Thumbprint $Signed
 if ($LASTEXITCODE) { Fail "signtool: $LASTEXITCODE" }
 $cer = Join-Path $env:RUNNER_TEMP 'proba.cer'
-Export-Certificate $cert -FilePath $cer | Out-Null
+Export-Certificate -Cert $cert -FilePath $cer | Out-Null
 Import-Certificate $cer -CertStoreLocation Cert:\LocalMachine\TrustedPeople | Out-Null
 Install
 
