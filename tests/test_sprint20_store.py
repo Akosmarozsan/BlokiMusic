@@ -161,3 +161,19 @@ def test_log_is_opened_by_its_real_path(tmp_path, monkeypatch):
     monkeypatch.setattr(error_dialog.QDesktopServices, 'openUrl', lambda url: opened.append(url.toLocalFile()))
     error_dialog.open_log()
     assert [os.path.normpath(p) for p in opened] == [os.path.realpath(real / 'naplo.txt')]
+
+
+@pytest.mark.parametrize('store_version', [True, False])
+def test_settings_offer_the_update_check_only_outside_the_store(tmp_path, monkeypatch, store_version):
+    pytest.importorskip('PySide6')
+    from PySide6.QtWidgets import QApplication
+    from blokimusic.gui import main_window, pages
+    app = QApplication.instance() or QApplication([])
+    monkeypatch.setattr(pages, 'store_app', lambda: store_version)
+    win = main_window.MainWindow(str(tmp_path / 's.json'), str(tmp_path / 'h.json'))
+    page = win.settings_page
+    assert page.updates_chk.isHidden() is store_version
+    assert not page.clipboard_chk.isHidden()
+    page.save_btn.click()
+    assert win.settings.check_updates is True               # kept for the version of the installer
+    app.processEvents()
