@@ -106,8 +106,8 @@ def serve(folder: Path) -> str:
 class Meter:
     """Watches the program and everything it started."""
 
-    def __init__(self, root: psutil.Process, free_before: int):
-        self.root, self.free_before = root, free_before
+    def __init__(self, root: psutil.Process, free_before: int, short: bool):
+        self.root, self.free_before, self.short = root, free_before, short
         self.rows: list[dict] = []
         self.peaks: dict[int, tuple[str, int, int]] = {}
         self._stop = threading.Event()
@@ -124,19 +124,20 @@ class Meter:
                 continue
             for p in them:
                 try:
-                    m, name = p.memory_full_info(), p.name().lower()
+                    m, name = (p.memory_info() if self.short else p.memory_full_info()), p.name().lower()
                 except psutil.Error:
                     continue
-                row['own'] += m.uss
+                own = getattr(m, 'uss', m.rss)
+                row['own'] += own
                 row['all'] += m.rss
-                row['promised'] += getattr(m, 'private', m.uss)
+                row['promised'] += getattr(m, 'private', own)
                 if name.startswith('ffmpeg'):
                     row['ffmpeg'] += 1
-                    row['ffmpeg_own'] += m.uss
+                    row['ffmpeg_own'] += own
                 if p == self.root:
-                    row['main_own'] = m.uss
+                    row['main_own'] = own
                 # Windows remembers the highest value itself, also what happened between two looks
-                self.peaks[p.pid] = (name, getattr(m, 'peak_wset', m.rss), getattr(m, 'peak_pagefile', m.uss))
+                self.peaks[p.pid] = (name, getattr(m, 'peak_wset', m.rss), getattr(m, 'peak_pagefile', own))
             self.rows.append(row)
 
     def stop(self) -> None:
@@ -243,7 +244,7 @@ def probe(ffprobe: str, path: Path) -> str:
     return ' '.join(out.stdout.split()) or out.stderr.strip()
 
 
-def measure(name: str, what: str, requests: list[DownloadRequest], folder: Path, idle: float, limit: float) -> dict:
+def measure(name: str, what: str, requests: list[DownloadRequest], folder: Path, idle: float, limit: float, short: bool) -> dict:
     say(f'== {name}')
     shutil.rmtree(folder, ignore_errors=True)
     folder.mkdir(parents=True)
@@ -258,7 +259,7 @@ def measure(name: str, what: str, requests: list[DownloadRequest], folder: Path,
     time.sleep(3)
     free = psutil.virtual_memory().available
     root = start(what)
-    meter = Meter(root, free)
+    meter = Meter(root, free, short)
     began = time.monotonic()
     time.sleep(idle)
     result = {'name': name, 'free_before': free, 'idle': meter.summary(began + idle / 2)}
@@ -276,7 +277,7 @@ def measure(name: str, what: str, requests: list[DownloadRequest], folder: Path,
         result |= {'work': meter.summary(went), 'took': round(time.monotonic() - went, 1)}
         ffprobe = shutil.which('ffprobe') or ffmpeg_setup.exe(system.find_ffmpeg(), 'ffprobe')
         files = [p for p in folder.rglob('*') if p.is_file() and p.suffix in ('.mp4', '.mp3')]
-        result |= {'wanted': len(requests), 'files': len(files), 'first': probe(ffprobe, files[0]) if files else ''}
+        result |= {'wanted': len(requests), 'files': len(files), 'first': ' | '.join(sorted({probe(ffprobe, f) for f in files}))}
     time.sleep(1)
     meter.stop()
     result['peaks'] = sorted(meter.peaks.values(), key=lambda p: -p[1])[:6]
@@ -299,8 +300,32 @@ def measure(name: str, what: str, requests: list[DownloadRequest], folder: Path,
     return result
 
 
+def threads(out: Path, ffmpeg: str, media: Path) -> None:
+    """One conversion as FFmpeg would do it on a processor with more cores: by itself it takes 1.5 threads per
+    core for H.264 and one per core (16 at most) for reading. The command is the one of core/videopp.py."""
+    from blokimusic.core.videopp import _h264
+    for name in ('4k-vp9.webm', '4k-av1.webm'):
+        for cores in (0, 2, 4, 6, 8, 12, 16, 24):
+            read, write = (['-threads', str(min(cores + 1, 16))], ['-threads:v', str(cores * 3 // 2), '-filter_threads', str(cores)]) if cores else ([], [])
+            target = out / 'szal.mp4'
+            p = psutil.Popen([ffmpeg, '-hide_banner', '-loglevel', 'error', '-y', *read, '-i', str(media / name), *_h264(0), *write,
+                              '-c:a', 'aac', str(target)])
+            began, most, promised = time.monotonic(), 0, 0
+            while p.poll() is None:
+                try:
+                    m = p.memory_info()
+                    most, promised = max(most, getattr(m, 'peak_wset', m.rss)), max(promised, getattr(m, 'peak_pagefile', m.vms))
+                except psutil.Error:
+                    break
+                time.sleep(0.05)
+            say(f'  SZÁL {name} {cores or "magától"} mag: csúcs {most / MB:.0f} MB, lefoglalt {promised / MB:.0f} MB, '
+                f'{time.monotonic() - began:.0f} s, kód {p.wait()}')
+            target.unlink(missing_ok=True)
+
+
 def main(out: Path, what: str) -> None:
     out.mkdir(parents=True, exist_ok=True)
+    psutil.Process().nice(psutil.HIGH_PRIORITY_CLASS if WINDOWS else 0)       # it must see everything in time
     if not system.find_ffmpeg() or WINDOWS:
         ffmpeg_setup.install_ffmpeg()                       # the same one the setup wizard installs
     ffmpeg = ffmpeg_setup.exe(system.find_ffmpeg(), 'ffmpeg')
@@ -348,7 +373,13 @@ def main(out: Path, what: str) -> None:
         ('8 db 4K60 VP9 átalakítása egy sorban', copies('4k-vp9.webm', 8, True), 1, None),
         ('1 db 8K30 AV1 átalakítása H.264-re', copies('8k-av1.webm', 1, True), 1, None),
     ]
-    if WINDOWS:
+    if os.environ.get('MEMORIA_2'):
+        threads(out, ffmpeg, media)
+        hard = [('3 db 4K60 VP9 átalakítása egyszerre', copies('4k-vp9.webm', 3, True)),
+                ('8 db 4K60 VP9 átalakítása egy sorban', copies('4k-vp9.webm', 8, True)),
+                ('1 db 8K30 AV1 átalakítása', copies('8k-av1.webm', 1, True))]
+        plan = [(f'{gb or 16} GB-os gépen: {name}', requests, 1, gb) for gb in (None, 8, 6, 4) for name, requests in hard]
+    elif WINDOWS:
         plan += [(f'{gb} GB-os gépen: {name}', requests, 1, gb) for gb in (4, 8) for name, requests in (
             ('10 zene MP3-ba', songs(10)),
             ('1 db 4K60 VP9 átalakítása', copies('4k-vp9.webm', 1, True)),
@@ -359,7 +390,7 @@ def main(out: Path, what: str) -> None:
         try:
             for i in range(1 if QUICK else times):
                 results.append(measure(name + (f' ({i + 1}.)' if times > 1 else ''), what, requests, target,
-                                       idle=6 if QUICK else 60 if not requests else 20, limit=1200))
+                                       idle=6 if QUICK else 60 if not requests else 20, limit=1800, short=bool(gigabytes)))
                 (out / 'memoria.json').write_text(json.dumps({'machine': machine, 'results': results}, ensure_ascii=False), encoding='utf-8')
         finally:
             if less:

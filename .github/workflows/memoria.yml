@@ -47,6 +47,7 @@ jobs:
           New-Item -ItemType Directory -Force (Join-Path $env:APPDATA 'BlokiMusic') | Out-Null
           Get-PSDrive -PSProvider FileSystem | Format-Table Name, Used, Free
           $env:PYTHONUTF8 = '1'
+          $env:MEMORIA_2 = '1'
           python packaging\measure_memory.py eredmeny "shell:AppsFolder\$family!BlokiMusic"
           if ($LASTEXITCODE) { throw "mérés: $LASTEXITCODE" }
       - if: failure()
