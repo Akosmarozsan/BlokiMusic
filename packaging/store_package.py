@@ -18,8 +18,10 @@ ROOT = Path(__file__).resolve().parent.parent
 SOURCE = ROOT / 'packaging' / 'store'
 SDK = Path(r'C:\Program Files (x86)\Windows Kits\10\bin')
 
-# Values of the trial. The real ones come from Partner Center (Product identity) once the name is reserved there.
-IDENTITY = {'{NAME}': 'BlokiMusic.BlokiMusic', '{PUBLISHER}': 'CN=BlokiMusic-proba', '{PUBLISHER_NAME}': 'BlokiMusic'}
+# From Partner Center (Product identity, Store ID 9NGZ87559ZJJ). The first two never change; the third has to be the
+# publisher name of the account, letter for letter, or the Store refuses the package.
+IDENTITY = {'{NAME}': 'Marozsnkos.BlokiMusic', '{PUBLISHER}': 'CN=7148B8D8-96BE-495F-AFC1-DCAC275810AC',
+            '{PUBLISHER_NAME}': 'MazsiAkos'}
 
 TASKBAR = (16, 20, 24, 32, 40, 48, 64, 256)     # px; Windows picks the closest
 

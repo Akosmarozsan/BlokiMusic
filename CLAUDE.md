@@ -84,8 +84,8 @@ packaging/         blokimusic.iss (Inno Setup), build_windows.bat, test_installe
                    brand_assets.py (ikonok, telepítőképek, og.png és github-card.png a mesterfájlból), screenshots.py,
                    winget/ + winget_manifest.py (US-34: a winget-csomag leírása; az azonosító `BlokiMusic.BlokiMusic`, nem változhat),
                    test_winget.ps1 (telepítés és eltávolítás wingettel, a winget.yml futtatja a megjelent kiadással),
-                   store/ + store_package.py (US-36: Microsoft Store-csomag, MSIX; a név és a kiadó próbaérték, a valódit a
-                   Partner Center adja; az Application Id nem változhat), test_store.ps1 + test_store.py (próba a telepített
+                   store/ + store_package.py (US-36: Microsoft Store-csomag, MSIX; a név és a kiadó a Partner Centerből
+                   való, egyezniük kell; az Application Id nem változhat), test_store.ps1 + test_store.py (próba a telepített
                    csomagban), test_store_cert.ps1 (a Microsoft ellenőrzője),
                    version_info.py (az exe terméknév- és verzióadatai, PyInstaller --version-file)
 docs/              letöltőoldal (index.html, saját betűk, .nojekyll, robots.txt, sitemap.xml)
