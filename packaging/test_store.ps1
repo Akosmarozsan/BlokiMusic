@@ -70,10 +70,6 @@ function StartMenu([string]$picture) {
     $image = [Drawing.Bitmap]::new($size.Width, $size.Height)
     [Drawing.Graphics]::FromImage($image).CopyFromScreen(0, 0, 0, 0, $size)
     $image.Save((Join-Path $Screens "$picture.png"))
-    # IDEIGLENES: a kep a naploban, mert a feltoltott fajl a fejlesztokornyezetbol nem erheto el
-    $jpg = [IO.MemoryStream]::new()
-    $image.Save($jpg, [Drawing.Imaging.ImageFormat]::Jpeg)
-    Write-Host "KEP $picture $([Convert]::ToBase64String($jpg.ToArray()))"
     Write-Host "   ablak: $($p.MainWindowTitle)"
     $p.Refresh()
     if ($p.HasExited) { Fail 'a program magatol kilepett' }
