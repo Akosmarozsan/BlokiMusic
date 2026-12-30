@@ -41,7 +41,7 @@ def self_test() -> int:
     line = (f'BlokiMusic {__version__} | yt-dlp {yt_dlp.version.__version__} | PySide6 {qt_version} | '
             f'mutagen {mutagen.version_string} | Pillow {PIL.__version__} | icon+window {"OK" if ok else "HIBA"} | '
             f'settings {config_dir()} | output {settings.output_dir} | theme {settings.theme} | '
-            f'history {len(history.items)} | '
+            f'language {settings.language} | history {len(history.items)} | '
             # US-63: 0 SSD, 1 hard disk, 2 USB stick or network, None: it does not say
             f'drive {drive_kind(tmp)} work {work_root()} | store {"igen" if store_app() else "nem"} | '
             f'engine impersonate {feats["impersonate"]} ejs {"OK" if feats["ejs"] else "HIBA"} '
@@ -87,8 +87,10 @@ def main() -> int:
     if '--motor-proba' in sys.argv:         # a new engine tried out by the running program (US-42)
         from .core import trial
         return trial.run(*sys.argv[sys.argv.index('--motor-proba') + 1:][:2])
-    from .core import log, motor
+    from .core import lang, log, motor
+    from .core.settings import Settings
     log.start()
+    lang.use(Settings.load().language)      # US-59: before the first text, a new choice counts from the next start
     motor.activate()                        # before anything imports yt_dlp
     log.log_versions()
     from PySide6.QtCore import QTimer

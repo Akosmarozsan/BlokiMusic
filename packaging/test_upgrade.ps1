@@ -119,7 +119,8 @@ foreach ($key in @('theme', 'max_parallel', 'video_format', 'max_height', 'audio
 $h = @(Read-Json (Join-Path $NewCfg 'history.json'))
 if ($h.Count -ne 1 -or $h[0].title -ne 'Regi letoltes') { Fail "elveszett elozmeny: $($h.Count) elem" }
 if (-not (Test-Path (Join-Path $NewCfg 'ffmpeg\marker.json'))) { Fail 'az FFmpeg-mappa nem koltozott at' }
-foreach ($want in @('theme light', 'history 1', "settings $NewCfg", 'Downloads\BlokiMusic')) {
+# language hu: aki eddig hasznalta, annak magyar marad, barmilyen nyelvu a Windows (US-59)
+foreach ($want in @('theme light', 'language hu', 'history 1', "settings $NewCfg", 'Downloads\BlokiMusic')) {
     if (-not $line.Contains($want)) { Fail "az onellenorzes nem ezt latja: '$want'" }
 }
 Write-Host '   beallitasok, elozmenyek, FFmpeg atkoltozve; a letoltesi mappa az uj nev szerinti'

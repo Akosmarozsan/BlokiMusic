@@ -23,6 +23,7 @@ from yt_dlp.postprocessor.common import PostProcessor
 from yt_dlp.utils import ExtractorError, float_or_none, int_or_none, smuggle_url, str_or_none, traverse_obj, unsmuggle_url
 
 from .. import __version__
+from .lang import tr
 from .matching import Song
 from .songsearch import SongSearchIE, find
 
@@ -211,7 +212,7 @@ class SpotifyListIE(_SpotifyBase):
         count = int_or_none(about.get('music:song_count') or self._search_regex(
             r'· (\d+) songs?\b', about.get('og:description', ''), 'number of songs', default=None))
         missing = max(0, (count or 0) - len(e.get('trackList') or []))
-        return self.playlist_result(entries, list_id, f'{title} – legnépszerűbb dalok' if kind == 'artist' else title,
+        return self.playlist_result(entries, list_id, tr('{artist} – legnépszerűbb dalok', artist=title) if kind == 'artist' else title,
                                     webpage_url=f'{SITE}/{kind}/{list_id}', playlist_count=len(entries),
                                     uploader=', '.join(_people(e.get('subtitle'))) if kind != 'artist' else None,
                                     **covers, **{MARK: {'kind': kind, 'missing': missing}})

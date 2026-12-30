@@ -37,6 +37,7 @@ from typing import Callable, TypeVar
 
 from .ffmpeg_setup import (
     ConnectionLost, ProgressCb, SetupError, SetupProgress, Step, download, fetch_text, sha256_file)
+from .lang import tr
 from .log import log
 from .settings import _atomic_write, config_dir
 
@@ -84,12 +85,12 @@ class State:
     """The engine this program runs with."""
     version: str
     updated: bool = False       # downloaded by the user (False: the one the program came with)
-    problem: str = ''           # why the downloaded one is not used; told once, in Hungarian
+    problem: str = ''           # why the downloaded one is not used; told once
     builtin: str = ''
 
     @property
     def label(self) -> str:
-        return f'yt-dlp {self.version} ({"frissített" if self.updated else "beépített"})'
+        return f'yt-dlp {self.version} ({tr("frissített") if self.updated else tr("beépített")})'
 
 
 _state: State | None = None
@@ -199,8 +200,8 @@ def activate() -> State:
         sys.meta_path.remove(finder)
         _forget(before)
         _drop()
-        _state = State(built_in, False, f'A frissített letöltőmotor ({mine.version}) nem indult el, ezért a '
-                       f'program a beépítettel ({built_in}) működik tovább.', built_in)
+        _state = State(built_in, False, tr('A frissített letöltőmotor ({new}) nem indult el, ezért a program a beépítettel '
+                                           '({old}) működik tovább.', new=mine.version, old=built_in), built_in)
     return _state
 
 
@@ -220,8 +221,8 @@ _ODD_ANSWER = 'A PyPI válasza hiányos vagy szokatlan, ezért a motor nem friss
 
 def _offline(e: SetupError) -> SetupError:
     if isinstance(e.__cause__, OSError) and not isinstance(e.__cause__, urllib.error.HTTPError):
-        return SetupError('Nincs internetkapcsolat, vagy a PyPI (a letöltőmotor hivatalos forrása) nem érhető el. '
-                          'Próbáld újra később.')
+        return SetupError(tr('Nincs internetkapcsolat, vagy a PyPI (a letöltőmotor hivatalos forrása) nem érhető el. '
+                             'Próbáld újra később.'))
     return e
 
 
@@ -244,7 +245,7 @@ def _page(project: str, version: str = '') -> dict:
         raise _offline(e) from e
     except (ValueError, KeyError, TypeError):
         pass
-    raise SetupError(_ODD_ANSWER)
+    raise SetupError(tr(_ODD_ANSWER))
 
 
 def _wheel(package: str, page: dict) -> Wheel:
@@ -257,7 +258,7 @@ def _wheel(package: str, page: dict) -> Wheel:
         if (usual and w.url.startswith(FILES) and re.fullmatch('[0-9a-f]{64}', w.sha256)
                 and 0 < w.size <= MAX_WHEEL and version_key(w.version)):
             return w
-    raise SetupError(_ODD_ANSWER)
+    raise SetupError(tr(_ODD_ANSWER))
 
 
 def runs_here(requires: str | None, python: tuple[int, ...] = sys.version_info[:2]) -> bool:
@@ -278,8 +279,8 @@ def latest() -> tuple[Wheel, Wheel | None]:
     page = _page('yt-dlp')
     engine = _wheel('yt_dlp', page)
     if not runs_here(page['info'].get('requires_python')):
-        raise SetupError(f'A legújabb letöltőmotorhoz ({engine.version}) már új BlokiMusic kell. '
-                         'Frissítsd a programot a letöltőoldalról.')
+        raise SetupError(tr('A legújabb letöltőmotorhoz ({version}) már új BlokiMusic kell. '
+                            'Frissítsd a programot a letöltőoldalról.', version=engine.version))
     for need in page['info'].get('requires_dist') or []:
         m = re.match(r'yt-dlp-ejs\s*==\s*([\d.]+)', str(need))
         if m:
@@ -296,11 +297,14 @@ class Progress(SetupProgress):
     @property
     def text(self) -> str:
         if not self.version:
-            return 'Frissítés: a legújabb motor keresése…'
-        what = {Step.DOWNLOAD: 'letöltése…', Step.VERIFY: 'ellenőrzése…', Step.EXTRACT: 'kicsomagolása…',
-                Step.TEST: 'kipróbálása…', Step.DONE: 'kész.'}[self.step]
+            return tr('Frissítés: a legújabb motor keresése…')
+        text = {Step.DOWNLOAD: 'Frissítés: yt-dlp {version} letöltése…',
+                Step.VERIFY: 'Frissítés: yt-dlp {version} ellenőrzése…',
+                Step.EXTRACT: 'Frissítés: yt-dlp {version} kicsomagolása…',
+                Step.TEST: 'Frissítés: yt-dlp {version} kipróbálása…',
+                Step.DONE: 'Frissítés: yt-dlp {version} kész.'}[self.step]
         percent = f' {self.percent:.0f}%' if self.step is Step.DOWNLOAD and self.total else ''
-        return f'Frissítés: yt-dlp {self.version} {what}{percent}'
+        return tr(text, version=self.version) + percent
 
 
 @dataclass(frozen=True)
@@ -311,7 +315,7 @@ class Result:
 
 def _unpack(archive: str, package: str, target: str) -> None:
     """Writes the wheel's `package` folder (nothing else) into `target`."""
-    suspicious = SetupError('Gyanús fájlnév van a motor csomagjában, ezért nem használom.')
+    suspicious = SetupError(tr('Gyanús fájlnév van a motor csomagjában, ezért nem használom.'))
     left = MAX_UNPACKED
     try:
         with zipfile.ZipFile(archive) as z:
@@ -328,15 +332,15 @@ def _unpack(archive: str, package: str, target: str) -> None:
                     continue
                 left -= info.file_size
                 if left < 0:
-                    raise SetupError('A motor csomagja szokatlanul nagy, ezért nem használom.')
+                    raise SetupError(tr('A motor csomagja szokatlanul nagy, ezért nem használom.'))
                 dest = os.path.join(target, *parts)
                 os.makedirs(os.path.dirname(dest), exist_ok=True)
                 with z.open(info) as src, open(dest, 'wb') as out:
                     shutil.copyfileobj(src, out)
     except (zipfile.BadZipFile, EOFError) as e:
-        raise SetupError('A letöltött motor sérült. Próbáld újra.') from e
+        raise SetupError(tr('A letöltött motor sérült. Próbáld újra.')) from e
     if not os.path.isfile(os.path.join(target, package, '__init__.py')):
-        raise SetupError(_ODD_ANSWER)
+        raise SetupError(tr(_ODD_ANSWER))
 
 
 def _get(wheel: Wheel, work: str, target: str, emit: ProgressCb, cancel: threading.Event) -> None:
@@ -347,7 +351,7 @@ def _get(wheel: Wheel, work: str, target: str, emit: ProgressCb, cancel: threadi
         raise _offline(e) from e
     emit(SetupProgress(Step.VERIFY))
     if os.path.getsize(archive) != wheel.size or sha256_file(archive) != wheel.sha256:
-        raise SetupError('A letöltött motor ellenőrzőösszege nem egyezik; nem használom.')
+        raise SetupError(tr('A letöltött motor ellenőrzőösszege nem egyezik; nem használom.'))
     emit(SetupProgress(Step.EXTRACT))
     _unpack(archive, wheel.package, target)
 
@@ -390,8 +394,8 @@ def try_out(folder: str) -> None:
         os.remove(answer)
     if not ok:
         log.error('Az új motor próbája nem sikerült: %s', why)
-        raise SetupError('Az új letöltőmotor ezzel a BlokiMusickal nem működik, ezért a mostani megmarad. '
-                         'Nézd meg, van-e új BlokiMusic.')
+        raise SetupError(tr('Az új letöltőmotor ezzel a BlokiMusickal nem működik, ezért a mostani megmarad. '
+                            'Nézd meg, van-e új BlokiMusic.'))
 
 
 def _move(src: str, dest: str) -> None:
@@ -427,7 +431,7 @@ def update(on_progress: Callable[[Progress], None] | None = None, cancel: thread
             _get(wheel, work, new, emit, cancel)
             got += wheel.size
         if cancel.is_set():
-            raise SetupError('A frissítést megszakítottad.')
+            raise SetupError(tr('A frissítést megszakítottad.'))
         report(Progress(Step.TEST, version=engine.version))
         try_out(new)
         # the installed program writes no .pyc files, and without them every start would compile the engine
@@ -438,7 +442,7 @@ def update(on_progress: Callable[[Progress], None] | None = None, cancel: thread
         _move(new, final)
         _atomic_write(os.path.join(root(), NOTE), {'version': engine.version})
     except OSError as e:
-        raise SetupError('A motort nem sikerült a helyére tenni. Nézd meg, van-e szabad hely a lemezen.') from e
+        raise SetupError(tr('A motort nem sikerült a helyére tenni. Nézd meg, van-e szabad hely a lemezen.')) from e
     finally:
         shutil.rmtree(work, ignore_errors=True)
     _clean_up(engine.version, running)

@@ -90,4 +90,4 @@ def ytdlp_version() -> str:
         from yt_dlp.version import __version__
         return __version__
     except Exception:  # pragma: no cover
-        return 'ismeretlen'
+        return ''

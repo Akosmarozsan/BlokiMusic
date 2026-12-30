@@ -6,6 +6,7 @@ from typing import Any, Callable
 
 from yt_dlp.postprocessor.metadataparser import MetadataParserPP
 
+from .lang import subtitle_preference
 from .models import DownloadRequest, Mode
 from .presets import (AUDIO_FORMATS, AUDIO_PP_KEY, FINAL_PP_KEY, FPS_PP_KEY, MOV_TAGS_PP_KEY, VIDEO_FORMATS,
                       VIDEO_PP_KEY)
@@ -35,7 +36,9 @@ def subtitle_format(req: DownloadRequest) -> str:
 
 
 def subtitle_langs(req: DownloadRequest) -> list[str]:
-    return list(dict.fromkeys(req.subtitle_langs)) if req.subtitle_langs else list(SUB_LANGS)
+    if req.subtitle_langs:
+        return list(dict.fromkeys(req.subtitle_langs))
+    return [code for code in SUB_LANGS if code[:2] in subtitle_preference()]
 
 
 def format_selector(req: DownloadRequest) -> str:

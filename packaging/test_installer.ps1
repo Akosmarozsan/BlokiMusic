@@ -57,6 +57,10 @@ foreach ($f in 'deno.exe', 'LICENSE.md') {
 }
 if ((Get-Content $out -Raw) -notmatch 'js deno \d') { Fail 'a program nem latja a denot' }
 
+# US-59: az elso inditas a Windows nyelvet koveti: magyar Windowson magyar, minden mason angol
+$language = if ((Get-UICulture).TwoLetterISOLanguageName -eq 'hu') { 'hu' } else { 'en' }
+if (-not (Get-Content $out -Raw).Contains("language $language ")) { Fail "nem a Windows nyelven indul (vart: $language)" }
+
 Step '3. eltavolitas'
 # US-63: a munkamappa a felkesz letoltesekkel egyutt eltunik, a beallitasok maradnak
 $work = Join-Path $env:LOCALAPPDATA 'BlokiMusic\munka'

@@ -13,6 +13,7 @@ import time
 from dataclasses import asdict, dataclass, fields, replace
 
 from .errors import BlokiMusicError
+from .lang import tr
 from .models import DownloadRequest, ListSeen, MediaInfo, Mode
 from .presets import AUDIO_FORMATS, VIDEO_FORMATS
 from .settings import Settings, _atomic_write, _patiently, config_dir
@@ -90,7 +91,7 @@ class KnownLists:
         info = fetch(known.request.url, cookies_browser=s.cookies_browser or None)
         new = self.new(info, known.request.mode)
         if new is None:
-            raise BlokiMusicError('Ezen a linken már nem ugyanaz a lista van.')
+            raise BlokiMusicError(tr('Ezen a linken már nem ugyanaz a lista van.'))
         return info, request_for(known.request, new, s) if new else None
 
 

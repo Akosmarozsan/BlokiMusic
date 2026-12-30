@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QComboBox, QFileDialog, 
 from ..core.engine import Engine
 from ..core.formats import video_note
 from ..core.info import suggested_tags
+from ..core.lang import subtitle_preference
 from ..core.links import ClipboardOffer, all_links, short_link
 from ..core.lists import KnownLists
 from ..core.models import AudioSource, DownloadRequest, MediaInfo, Mode, PlaylistEntry
@@ -20,7 +21,7 @@ from ..core.pace import TOP, YOUTUBE
 from ..core.presets import AUDIO_BITRATES, AUDIO_FORMATS, VIDEO_FORMATS, nearest_quality, qualities_for
 from ..core.quality import quality_note
 from ..core.queue import MAX_PARALLEL
-from ..core.settings import SUBTITLE_LANGS, History, Settings, human_size
+from ..core.settings import History, Settings, human_size
 from ..core.sites import site_name
 from ..core.spotify import is_spotify
 from ..core.subtitles import SubtitleLang, default_choice
@@ -479,7 +480,7 @@ class DownloadPage(QWidget):
         self.subs_seg.setEnabled(info is None or info.is_playlist or bool(langs))
         if not langs:
             return
-        chosen = (default_choice(langs, self.settings.subtitle_langs) or default_choice(langs, SUBTITLE_LANGS)
+        chosen = (default_choice(langs, self.settings.subtitle_langs) or default_choice(langs, subtitle_preference())
                   or [langs[0].code])
         first = chosen + [lang.code for lang in langs if lang.code not in chosen]
         shown = set(first[:VISIBLE_LANGS])
