@@ -482,8 +482,13 @@ def test_closing_the_program_while_a_file_is_copied(site, drives, slow_copy, tmp
     assert _same(task.files[0], site.root + '/nagy.mp4') and not drives.left()
 
 
-def test_a_program_that_was_killed_leaves_nothing_behind(site, drives, slow_copy, tmp_path):
+def test_a_program_that_was_killed_leaves_nothing_behind(site, drives, small_steps, tmp_path, monkeypatch):
     path = tmp_path / 'queue.json'
+    # The copy stands still until this test has seen what it needs. Windows refuses to replace queue.json while it is
+    # read here; the next save comes a second later, and a copy that goes on would be over by then.
+    seen, carry = threading.Event(), files.carry
+    monkeypatch.setattr(files, 'carry', lambda src, dst, check, on_bytes: carry(
+        src, dst, check, lambda done, size: seen.wait(30) and on_bytes(done, size)))
     saved, q = _queue(path, Engine())
     task = q.add(_req(site, drives))
     half, text = drives.slow / 'Zene', ''
@@ -500,6 +505,7 @@ def test_a_program_that_was_killed_leaves_nothing_behind(site, drives, slow_copy
     folder = task.job.folder
     assert RUNNING in _names(folder) and len(traces(folder, str(half))) == 2
     q.pause(task.id)
+    seen.set()
     assert q.wait(20)
     saved.close()
     open(os.path.join(folder, RUNNING), 'w').close()
