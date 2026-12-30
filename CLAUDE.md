@@ -1,6 +1,6 @@
 # CLAUDE.md – BlokiMusic
 
-Útmutató Claude-nak (és minden közreműködőnek) ehhez a repóhoz. **Magyarul válaszolj**; a program felülete, a szövegek és a hibaüzenetek is magyarok. A kód azonosítói és a kódbeli megjegyzések maradhatnak angolul, ahogy eddig.
+Útmutató Claude-nak (és minden közreműködőnek) ehhez a repóhoz. **Magyarul válaszolj**; a program felülete, a szövegek és a hibaüzenetek a kódban magyarok, az angol párjuk külön fájlban van (lásd: Nyelvek). A kód azonosítói és a kódbeli megjegyzések maradhatnak angolul, ahogy eddig.
 
 ## Mi ez
 
@@ -74,6 +74,7 @@ blokimusic/
     settings.py (%APPDATA%\BlokiMusic; a régi BlokiToki- vagy MediaGrab-mappát egyszer átköltözteti; a `History` minden
                 változtatás előtt újraolvassa a history.json-t, mert egy másik ablak vagy a még záródó program is írhatja)
     checks.py  ffmpeg_setup.py (SHA-256, biztonságos kicsomagolás)  system.py
+    lang.py (US-59: `tr()`, a gép nyelve, számok és dátumok)  english.py (minden szöveg angol párja)
   gui/             PySide6: main_window, pages, queue_page, lists_page („Listák”, a menüben a harmadik, a `stack`-ben az utolsó), tag_fields, setup_dialog, error_dialog (a „Részletek” ablaka),
                    tip_dialog, track_picker, notices, widgets, theme, icons, workers (Job.failed: magyar mondat + nyers szöveg)
   assets/          app-ikon (icon.svg, icon-<méret>.png, icon.ico; mind generált), chevron-*.svg (a listák és számmezők nyilai),
@@ -98,6 +99,13 @@ tests/             test_sprint<N>_<téma>.py – sprintenként
 ```
 
 Szabály: az üzleti logika a `core/`-ba kerül, és ott tesztelhető GUI nélkül; a `gui/` csak megjelenít és szálakat indít (`workers.py`).
+
+## Nyelvek (US-59, US-60)
+
+- A kódban a **magyar szöveg a kulcs**: `tr('Kész, {n} elem kimaradt', n=3)`. Minden új vagy átírt látható szöveghez angol pár kell a `core/english.py`-ba, különben a `tests/test_sprint21_language.py` bukik; a felesleges párt is jelzi. `(egy, több)`: egyes és többes szám az `{n}` szerint; `(szöveg, értelem)` kulcs: ha ugyanaz a magyar szó kétfélét jelent.
+- Ott fordíts, ahol a szöveg megjelenik, ne a modul betöltésekor: a nyelv csak induláskor dől el (`main()` → `lang.use()`), a váltás a következő indításkor él. A modulok táblázatai magyarul maradnak, és megjelenítéskor mennek át a `tr()`-en.
+- Első indításkor a Windows nyelve dönt (magyar, minden más angol); ha a settings.json-ban nincs nyelv, régi felhasználó, marad a magyar. A telepítő ugyanígy, kérdés nélkül; a saját szövegei a `[CustomMessages]`-ben vannak.
+- Magyarul marad: a napló, a history.json szavai (megjelenítéskor fordítjuk, `tr_parts()`), és ami csak a CI-nak szól.
 
 ## Munkamód (a tulajdonos kérése)
 

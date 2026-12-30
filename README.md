@@ -6,7 +6,7 @@
 
 **Ingyenes, nyílt forrású videó- és zeneletöltő Windowsra – YouTube, SoundCloud, Vimeo és 1000+ oldal, MP3 borítóval és előadóval.**
 
-*Free, open-source video & music downloader for Windows (yt-dlp GUI): YouTube, SoundCloud, Vimeo and 1000+ sites, MP3 with album art and artist tags.*
+*Free, open-source video & music downloader for Windows (yt-dlp GUI): YouTube, SoundCloud, Vimeo and 1000+ sites, MP3 with album art and artist tags. The program and its installer speak English and Hungarian.*
 
 ![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)
 ![PySide6](https://img.shields.io/badge/GUI-PySide6%20%28Qt%29-41CD52?logo=qt&logoColor=white)
@@ -43,7 +43,7 @@
 | 🌐 **Sok forrás** | Több mint 1000 oldal a [yt-dlp](https://github.com/yt-dlp/yt-dlp) motorral: YouTube, SoundCloud, Vimeo, TikTok, Bandcamp, X, Facebook, Twitch… A motor böngészőként is tud kapcsolódni (curl_cffi), a YouTube-hoz pedig a telepítő hozza a [deno](https://deno.com) JavaScript-futtatót |
 | 🎧 **Spotify-linkek** | Dal, album, lejátszási lista és előadó linkje is beilleszthető, belépés nélkül. **A hang nem a Spotifyról jön:** a program a Spotify nyilvános oldaláról csak a dalok adatait olvassa ki (cím, előadó, album, borító), és minden dalhoz a teljesen megegyező felvételt keresi meg a YouTube-on, a cím, az előadó és a hossz alapján. Ha nincs ilyen, nem tölt le helyette mást, hanem megmondja. A megtalált felvétel letöltés előtt megnyitható. Hosszú listából a Spotify csak az első dalokat mutatja meg; a program kiírja, hány marad ki |
 | 🎬 **Videó** | MP4 (H.264 képpel, ahol a választott méretben van ilyen; ha nincs, a program letöltés előtt szól, és kérésre átkódolja; a hang mindig AAC), MKV, WEBM, MOV (VP9/AV1 forrásból is, H.264-re kódolva), AVI · felbontás: Legjobb, 4K, 1440p, 1080p, 720p, 480p, 360p (a lista csak a létezőket mutatja, a valódi méretükkel) · „max. 30 fps”: a méret marad, a képkockaszám csökken · borító beágyazása |
-| 💬 **Feliratok** | Az adatlapon látszik, milyen nyelvű feliratok vannak (a magyar és az angol elöl); nyelvenként kipipálhatók. Külön `.srt` fájlként a videó mellé (`Cím.hu.srt`), a videóba ágyazva (MP4, MKV, MOV, WEBM) vagy mindkettő; a választás megmarad |
+| 💬 **Feliratok** | Az adatlapon látszik, milyen nyelvű feliratok vannak (a magyar és az angol elöl, angol programban az angol); nyelvenként kipipálhatók. Külön `.srt` fájlként a videó mellé (`Cím.hu.srt`), a videóba ágyazva (MP4, MKV, MOV, WEBM) vagy mindkettő; a választás megmarad |
 | 🎵 **Zene** | MP3, M4A, FLAC, OPUS, OGG, WAV · 320 / 256 / 192 / 128 kbps. A program kiírja, milyen a forrás hangja, a sor és az előzmények pedig a kész fájl valódi bitrátáját mutatja, így nem ígér többet a forrásnál |
 | 🏷️ **Metaadat** | Cím, előadó, album, albumelőadó, év, műfaj, sorszám, forrás-URL és beágyazott borító (négyzetesre vágva, fekete csíkok nélkül, igény szerint JPG-ként is). Elemzés után a mezőkben már az áll, ami a fájlba kerül, tiszta címmel (a „| Official Video”-féle toldalék és az előadó neve nélkül); letöltés előtt bármelyik átírható vagy kiüríthető. |
 | 🔗 **Több link egyszerre** | Tetszőleges szövegből beillesztve a program kilistázza a linkeket, és egy kattintással mindet a sorba teszi, közös beállításokkal. Amelyik nem kell, abból kivehető a pipa |
@@ -53,11 +53,12 @@
 | 💾 **Lassú meghajtóra is gyorsan** | Ha a letöltési mappa pendrive-on, külső merevlemezen vagy hálózaton van, a program a gép gyorsabb meghajtóján dolgozik, és csak a kész fájlt másolja át. Ha közben betelik vagy kihúzod a meghajtót, a kész fájl megmarad a Letöltések mappában. Egyetlen meghajtón is kevesebbszer írja ki a videókat |
 | ⏯️ **Szünet és sorrend** | Minden letöltés szüneteltethető és onnan folytatható, ahol abbamaradt (egyenként vagy mind egyszerre). A várakozók sorrendje húzással, jobb gombbal vagy a nyilakkal állítható |
 | 💾 **A sor megmarad** | Bezárhatod a programot letöltés közben is: a következő indításkor egy kattintással onnan folytatja, ahol abbamaradt. Áramszünet vagy Windows-újraindítás után is megvan a sor; ilyenkor a félkész fájl elölről indul, a lista kész dalai megmaradnak |
-| 🛡️ **Stabilitás** | 10 újrapróbálkozás, átmeneti hibánál (pl. 403) egy automatikus újraindítás, „Újra” gomb a hibás vagy megszakított letöltésnél, megszakítás után nem marad félkész fájl; ha egy videó darabjait az oldal nem adja ki, a sorban „Kész, de hiányos” áll, nem egyszerűen „Kész”. Magyar hibaüzenetek („Részletek” gombbal az eredeti szöveghez), napló a hibák kereséséhez, egy gombos motorfrissítés a telepített programban is |
+| 🛡️ **Stabilitás** | 10 újrapróbálkozás, átmeneti hibánál (pl. 403) egy automatikus újraindítás, „Újra” gomb a hibás vagy megszakított letöltésnél, megszakítás után nem marad félkész fájl; ha egy videó darabjait az oldal nem adja ki, a sorban „Kész, de hiányos” áll, nem egyszerűen „Kész”. Érthető hibaüzenetek a program nyelvén („Részletek” gombbal az eredeti szöveghez), napló a hibák kereséséhez, egy gombos motorfrissítés a telepített programban is |
 | 📁 **Nem ír felül** | Ha a mappában már van ugyanilyen nevű fájl, az új mellé kerül `Cím (2).mp4` néven (a feliratfájlok és a borító is). Ha egy átalakítás nem sikerül, a letöltött eredeti megmarad |
 | ✨ **Kényelem** | Ha kimásolsz egy videó- vagy zenelinket (vagy többet egyszerre), és a BlokiMusicra váltasz, a program felajánlja: egy kattintással beilleszti és elemzi (magától semmit nem tölt le). Ha új BlokiMusic jelenik meg, egy sáv szól róla, a Letöltés gomb a böngészőben letölti a telepítőt. Mindkettő kikapcsolható a Beállításokban |
 | 🧰 **Beállító varázsló** | Első induláskor ellenőrzi a gépet, és egy kattintással letölti az FFmpeg-et (SHA-256 ellenőrzéssel) |
-| ⚙️ **Beállítások** | Sötét, világos és OLED fekete téma (azonnal vált), fájlnév-sablon, alapértelmezett formátumok, böngészős sütik korhatáros tartalomhoz |
+| 🌍 **Magyarul és angolul** | A telepítő és a program a Windows nyelvét követi: magyar Windowson magyar, minden máson angol. A **Beállítások → Nyelv** listában bármikor átváltható, a váltás a következő indításkor lép életbe. Aki korábban is használta, annál frissítés után magyar marad |
+| ⚙️ **Beállítások** | Magyar vagy angol nyelv, sötét, világos és OLED fekete téma (azonnal vált), fájlnév-sablon, alapértelmezett formátumok, böngészős sütik korhatáros tartalomhoz |
 | 🕘 **Előzmények** | A befejezett letöltések listája, kereséssel (ékezet nélkül is talál). Kis ablakban a formátum és a méret a cím fölé vitt egérre jelenik meg. A lista törlése egy kattintással visszavonható, a letöltött fájlokhoz nem nyúl |
 
 ## Képernyők
@@ -90,7 +91,7 @@ A letöltőoldalon ugyanez a három téma választható a jobb felső sarokban.
 
 **[⭳ BlokiMusic-Setup.exe letöltése](https://github.com/Akosmarozsan/BlokiMusic/releases/latest/download/BlokiMusic-Setup.exe)** – vagy a letöltőoldalon: **https://akosmarozsan.github.io/BlokiMusic/**
 
-Nyisd meg, és kattints a Tovább gombokra. A telepítő magyar nyelvű, rendszergazdai jog nem kell hozzá, asztali ikont is készít, és a Windows sötét vagy világos módját követi. Első indításkor a program a tálcára rögzítést is megmutatja.
+Nyisd meg, és kattints a Tovább gombokra. A telepítő a Windows nyelvén szól (magyarul vagy angolul), rendszergazdai jog nem kell hozzá, asztali ikont is készít, és a Windows sötét vagy világos módját követi. Első indításkor a program a tálcára rögzítést is megmutatja.
 
 > Ha a Windows azt írja: „A Windows megvédte a számítógépet”, kattints a **További információ**, majd a **Futtatás mindenképp** gombra. A program még nincs digitálisan aláírva; az ingyenes, nyílt forrású aláírás előkészítve: [CODE_SIGNING.md](CODE_SIGNING.md).
 

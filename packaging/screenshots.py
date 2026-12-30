@@ -97,7 +97,7 @@ def main() -> int:
     tmp = tempfile.mkdtemp()
     settings_path = os.path.join(tmp, 's.json')
     # no clipboard offer: the pictures must not depend on what happens to be on the clipboard
-    s = Settings(output_dir=OUT_DIR, setup_done=True, taskbar_tip_shown=True, clipboard_links=False)
+    s = Settings(output_dir=OUT_DIR, language='hu', setup_done=True, taskbar_tip_shown=True, clipboard_links=False)
     s.save(settings_path)
     win = MainWindow(settings_path, os.path.join(tmp, 'h.json'))
     win.banner.hide()                     # FFmpeg is found on a real machine after setup

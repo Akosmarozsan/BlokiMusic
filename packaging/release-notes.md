@@ -2,7 +2,13 @@
 
 Ha a Windows azt írja, hogy „A Windows megvédte a számítógépet”, kattints a „További információ”, majd a „Futtatás mindenképp” gombra. A program még nem rendelkezik fizetős digitális aláírással.
 
-Újdonságok a 2.9.1 verzióban:
+Újdonságok a 2.10.0 verzióban:
+- **Angolul is (now in English):** a program minden felirata, hibaüzenete, dátuma és száma angolul is megvan. A Beállítások → Nyelv listában válthatsz; a váltás a következő indításkor lép életbe, és a futó letöltések megmaradnak.
+- **Magától jó nyelven indul:** új telepítésnél a program a Windows nyelvét követi, magyar Windowson magyar, minden máson angol. Ha eddig is használtad a BlokiMusicot, frissítés után magyar marad.
+- **Kétnyelvű telepítő:** a telepítő is a Windows nyelvén szól, külön kérdés nélkül.
+- **Magyar „Igen” és „Másolás”:** a kérdések gombjai és a szövegmezők jobb gombos menüje eddig angolul jelent meg, mostantól ezek is a program nyelvén vannak.
+
+A 2.9.1 verzió újdonságai:
 - **Látszó pipa:** a bekapcsolt jelölőnégyzetekben mostantól pipa van, a Beállításokban, a dalok és a linkek listájában is. Eddig csak a négyzet színe változott.
 - **Rendezettebb táblázatok:** a Sor, a Listák és az Előzmények oszlopainak neve pontosan az adatok fölött áll, a hosszabb formátum (például „MP4 · Legjobb · felirat”) is kifér, és a táblázatok felső sarka is lekerekített.
 - **Kis ablak:** a legkisebb méretben sem lóg ki vagy csúszik egymásra semmi. Az Előzményekben ilyenkor a formátum és a méret akkor látszik, ha az egeret a cím fölé viszed, a Sorban pedig a sebesség helyett a hátralévő idő marad kint.
