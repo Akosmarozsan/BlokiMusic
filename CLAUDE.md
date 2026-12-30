@@ -76,7 +76,8 @@ blokimusic/
     checks.py  ffmpeg_setup.py (SHA-256, biztonságos kicsomagolás)  system.py
   gui/             PySide6: main_window, pages, queue_page, lists_page („Listák”, a menüben a harmadik, a `stack`-ben az utolsó), tag_fields, setup_dialog, error_dialog (a „Részletek” ablaka),
                    tip_dialog, track_picker, notices, widgets, theme, icons, workers (Job.failed: magyar mondat + nyers szöveg)
-  assets/          app-ikon (icon.svg, icon-<méret>.png, icon.ico; mind generált), chevron-*.svg (a listák és számmezők nyilai)
+  assets/          app-ikon (icon.svg, icon-<méret>.png, icon.ico; mind generált), chevron-*.svg (a listák és számmezők nyilai),
+                   check-dark.svg, check-white.svg (a jelölőnégyzetek pipája; a világos témában fehér)
 packaging/         blokimusic.iss (Inno Setup), build_windows.bat, test_installer.ps1, release-notes.md,
                    test_motor.py (motorcsere és visszaállás a kész exében, a CI futtatja),
                    hooks/ (PyInstaller: minden Python-alapmodul bekerül, mert egy későbbi yt-dlp mást is használhat),

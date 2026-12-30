@@ -434,8 +434,8 @@ def test_a_long_title_ends_with_dots_in_the_history(win):
     cell = win.history_page.table.cellWidget
     shown = [[QLabel.text(cell(r, c)) for c in (0, 1)] for r in (0, 1)]
     assert shown[0][0].endswith('…') and long.startswith(shown[0][0][:-1])
-    assert shown[0][1].endswith('…') and shown[1] == ['Rövid', 'YouTube']
-    assert cell(0, 0).text() == cell(0, 0).toolTip() == long
+    assert shown[0][1] == 'HTML5MediaEmbed' and shown[1] == ['Rövid', 'YouTube']        # the column grew (US-61)
+    assert cell(0, 0).text() == cell(0, 0).toolTip().split('\n')[0] == long
 
 
 def test_a_long_history_opens_quickly(win):
