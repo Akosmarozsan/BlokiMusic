@@ -94,6 +94,9 @@ def source_note(info: MediaInfo) -> str:
     if info.missing:
         return (f'A {info.site} ebből a listából csak {info.entry_count} dalt mutat meg, '
                 f'a többi {info.missing} kimarad.')
+    if info.preview:
+        return (f'Csak előzetes: a {site_name(info.site)} ebből a dalból kb. 30 másodpercet ad ki, '
+                'a teljes dal előfizetéshez kötött.')
     return ''
 
 
@@ -686,6 +689,7 @@ class DownloadPage(QWidget):
         self.sub_lbl.setText(' · '.join(parts))
         self.source_lbl.setText(source_note(info))
         self.source_lbl.setVisible(bool(self.source_lbl.text()))
+        restyle(self.source_lbl, 'warnText' if info.preview else 'muted')
         self.source_btn.setVisible(bool(info.sound_from) and not info.is_playlist)
         self._show_items()
         self.playlist_chk.setChecked(info.is_playlist)
