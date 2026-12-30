@@ -42,9 +42,9 @@ def app_icon() -> QIcon:
 
 
 def images_ok() -> bool:
-    """For the build check: the icon and the arrows of the lists and number fields are there and can be drawn."""
-    arrows = (QIcon(asset_path(f'chevron-{d}.svg')).pixmap(12, 12) for d in ('up', 'down'))
-    return not app_icon().isNull() and not any(p.isNull() for p in arrows)
+    """For the build check: the icon, the arrows of the lists and number fields and the ticks are there and can be drawn."""
+    small = (QIcon(asset_path(f'{n}.svg')).pixmap(12, 12) for n in ('chevron-up', 'chevron-down', 'check-dark', 'check-white'))
+    return not app_icon().isNull() and not any(p.isNull() for p in small)
 
 
 def svg_pixmap(key: str, color: str, size: int = 20, dpr: float = 2.0) -> QPixmap:
