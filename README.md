@@ -58,7 +58,7 @@
 | ✨ **Kényelem** | Ha kimásolsz egy videó- vagy zenelinket (vagy többet egyszerre), és a BlokiMusicra váltasz, a program felajánlja: egy kattintással beilleszti és elemzi (magától semmit nem tölt le). Ha új BlokiMusic jelenik meg, egy sáv szól róla, a Letöltés gomb a böngészőben letölti a telepítőt. Mindkettő kikapcsolható a Beállításokban |
 | 🧰 **Beállító varázsló** | Első induláskor ellenőrzi a gépet, és egy kattintással letölti az FFmpeg-et (SHA-256 ellenőrzéssel) |
 | ⚙️ **Beállítások** | Sötét, világos és OLED fekete téma (azonnal vált), fájlnév-sablon, alapértelmezett formátumok, böngészős sütik korhatáros tartalomhoz |
-| 🕘 **Előzmények** | A befejezett letöltések listája, kereséssel (ékezet nélkül is talál). A lista törlése egy kattintással visszavonható, a letöltött fájlokhoz nem nyúl |
+| 🕘 **Előzmények** | A befejezett letöltések listája, kereséssel (ékezet nélkül is talál). Kis ablakban a formátum és a méret a cím fölé vitt egérre jelenik meg. A lista törlése egy kattintással visszavonható, a letöltött fájlokhoz nem nyúl |
 
 ## Képernyők
 

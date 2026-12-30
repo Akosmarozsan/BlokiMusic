@@ -2,7 +2,14 @@
 
 Ha a Windows azt írja, hogy „A Windows megvédte a számítógépet”, kattints a „További információ”, majd a „Futtatás mindenképp” gombra. A program még nem rendelkezik fizetős digitális aláírással.
 
-Újdonságok a 2.9.0 verzióban:
+Újdonságok a 2.9.1 verzióban:
+- **Látszó pipa:** a bekapcsolt jelölőnégyzetekben mostantól pipa van, a Beállításokban, a dalok és a linkek listájában is. Eddig csak a négyzet színe változott.
+- **Rendezettebb táblázatok:** a Sor, a Listák és az Előzmények oszlopainak neve pontosan az adatok fölött áll, a hosszabb formátum (például „MP4 · Legjobb · felirat”) is kifér, és a táblázatok felső sarka is lekerekített.
+- **Kis ablak:** a legkisebb méretben sem lóg ki vagy csúszik egymásra semmi. Az Előzményekben ilyenkor a formátum és a méret akkor látszik, ha az egeret a cím fölé viszed, a Sorban pedig a sebesség helyett a hátralévő idő marad kint.
+- **Négyzetes borító:** az adatlapon a teljes borító látszik, nem csak a közepe, és a videók képe mellől eltűnt a vékony fekete csík.
+- **Javítva:** ha egy lejátszási lista után hibás linket illesztettél be, a lista beállításai ott maradtak a képernyőn.
+
+A 2.9.0 verzió újdonságai:
 - **Több link egyszerre:** ha több linket illesztesz be (például egy üzenetből vagy jegyzetből), a program azonnal kilistázza őket, és a „Letöltés (10)” gomb mindet a sorba teszi, ugyanazokkal a beállításokkal. Amelyik nem kell, abból kiveheted a pipát. Ha a vágólapon több link van, azokat is egyszerre ajánlja fel.
 - **Csak az új dalok egy listából:** a program megjegyzi, mi van már meg egy lejátszási listából. Ha újra beilleszted a linkjét, csak az újak vannak kipipálva, a többi mellett ott áll, hogy „már megvan”.
 - **Új „Listák” oldal:** itt látszik minden letöltött lejátszási lista. Az „Új dalok” gomb megnézi a listát, és csak azt tölti le, ami azóta került bele, ugyanabba a mappába. A „Mindegyik megnézése” az összes listát végignézi. Amit a 2.9.0 előtt töltöttél le, azt a program még nem ismeri: a listát egyszer újra le kell tölteni, elég belőle egyetlen dal.
