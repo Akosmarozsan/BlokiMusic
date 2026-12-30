@@ -4,7 +4,7 @@ from __future__ import annotations
 import threading
 from typing import Callable
 
-from PySide6.QtCore import QObject, QSize, Qt, QThreadPool, Signal
+from PySide6.QtCore import QObject, QSize, Qt, QThreadPool, QTimer, Signal
 from PySide6.QtWidgets import (QDialog, QFrame, QHBoxLayout, QLabel, QProgressBar, QPushButton, QStackedWidget,
                                QVBoxLayout, QWidget)
 
@@ -165,6 +165,11 @@ class SetupDialog(QDialog):
             self.list_lay.addWidget(row)
         self.recheck_btn.setEnabled(True)
         self._update_offer()
+        QTimer.singleShot(0, self, self._make_room)          # the new rows have no size yet
+
+    def _make_room(self) -> None:
+        """A long folder takes two lines, and the window has to be taller for them."""
+        self.resize(self.width(), max(self.height(), self.layout().totalHeightForWidth(self.width())))
 
     def ffmpeg_missing(self) -> bool:
         return any(c.key in ('ffmpeg', 'ffprobe') and c.level is not Level.OK for c in self.checks)

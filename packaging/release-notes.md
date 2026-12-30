@@ -8,6 +8,7 @@ Ha a Windows azt írja, hogy „A Windows megvédte a számítógépet”, katti
 - **Kétnyelvű telepítő:** a telepítő is a Windows nyelvén szól, külön kérdés nélkül.
 - **Angol letöltőoldal:** https://akosmarozsan.github.io/BlokiMusic/en/
 - **Magyar „Igen” és „Másolás”:** a kérdések gombjai és a szövegmezők jobb gombos menüje eddig angolul jelent meg, mostantól ezek is a program nyelvén vannak.
+- **Javítva:** az első indítás ablakában (és a Beállítások rendszerellenőrzésében) a hosszú FFmpeg-útvonal alul-felül levágódott.
 
 A 2.9.2 verzió újdonságai (közel száz valódi link próbáján talált hibák javítása):
 - **Videa:** újra letölthető. A borítókép szokatlan címe állította meg az egész letöltést; mostantól egy hibás vagy használhatatlan borító miatt sehol nem vész el a videó vagy a zene.

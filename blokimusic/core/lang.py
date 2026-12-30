@@ -9,12 +9,14 @@ from __future__ import annotations
 
 import datetime as dt
 import os
+import re
 import sys
 
 from .english import EN
 
 LANGUAGES = {'hu': 'Magyar', 'en': 'English'}      # each by its own name
 _HUNGARIAN = 0x0E                                  # Windows' number for it, whatever the country
+_PICKED = re.compile(r' \((\d+) (?:/|of) (\d+) (?:elem|items?)\)$')      # how many songs of a list were wanted
 _MONTHS = 'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split()
 
 _now = 'hu'
@@ -50,6 +52,12 @@ def tr(text: str, sense: str = '', /, language: str = '', **values: object) -> s
 def tr_parts(text: str) -> str:
     """'MP4 · Legjobb · felirat': stored in Hungarian (history.json), so each part is translated when it is shown."""
     return ' · '.join(tr(part) for part in text.split(' · '))
+
+
+def tr_title(title: str) -> str:
+    """'Some list (2 / 5 elem)': the title of a download was made in the language of that day."""
+    m = _PICKED.search(title)
+    return tr('{title} ({picked} / {n} elem)', title=title[:m.start()], picked=m[1], n=int(m[2])) if m else title
 
 
 def number(value: float) -> str:

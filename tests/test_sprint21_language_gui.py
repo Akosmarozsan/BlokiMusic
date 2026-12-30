@@ -1,6 +1,7 @@
 """Sprint 21, GUI (US-59): the window in English, and the choice of the language in Beállítások."""
 import os
 import re
+import time
 
 import pytest
 
@@ -11,7 +12,7 @@ from PySide6.QtWidgets import (QAbstractButton, QApplication, QComboBox, QLabel,
                                QTableWidget, QWidget)
 
 from blokimusic.core import lang  # noqa: E402
-from blokimusic.core.checks import run_checks  # noqa: E402
+from blokimusic.core.checks import Check, Level, run_checks  # noqa: E402
 from blokimusic.core.english import EN  # noqa: E402
 from blokimusic.core.info import parse_info  # noqa: E402
 from blokimusic.core.models import AudioSource, DownloadRequest, ListSeen, MediaInfo, Mode, Status  # noqa: E402
@@ -160,6 +161,27 @@ def test_the_dialogs_are_translated(app, marked, tmp_path):
 
 # -------------------------------------------------------------- English texts have room
 
+@pytest.mark.parametrize('language', ['hu', 'en'])
+def test_the_first_window_shows_a_long_folder_whole(app, tmp_path, language):
+    """Found on the owner's computer: FFmpeg's folder takes two lines, and both were cut in half."""
+    lang.use(language)
+    tool = r'ffmpeg version N-130332-g6dcf0b21bd-20261219 · C:\Users\Valaki\AppData\Roaming\BlokiMusic\ffmpeg\ffmpeg-master-latest-win64-gpl\bin'
+    checks = [Check('engine', 'x', Level.OK, 'yt-dlp'), Check('ffmpeg', 'FFmpeg', Level.OK, tool), Check('ffprobe', 'FFprobe', Level.OK, tool),
+              Check('folder', 'x', Level.OK, r'C:\Users\Valaki\Downloads\BlokiMusic'), Check('network', 'x', Level.OK, 'GitHub')]
+    win = _window(tmp_path)                                  # its style sheet decides the size of the letters
+    setup = SetupDialog(str(tmp_path), win, checker=lambda _folder: checks)
+    try:
+        setup.show()
+        labels = lambda: [lb for lb in setup.findChildren(QLabel) if lb.wordWrap() and lb.isVisible()]
+        end = time.time() + 10
+        while time.time() < end and not (len(labels()) > 5 and all(lb.height() >= lb.heightForWidth(lb.width()) for lb in labels())):
+            app.processEvents()
+        assert len(labels()) > 5 and [lb.text() for lb in labels() if lb.height() < lb.heightForWidth(lb.width())] == []
+    finally:
+        _close(setup, win)
+        lang.use('hu')
+
+
 def _squeezed(win) -> set[str]:
     """Buttons and lists that are narrower than what is written on them."""
     return {w.text() if isinstance(w, QAbstractButton) else w.currentText()
@@ -225,11 +247,13 @@ def test_history_made_in_hungarian_is_shown_in_english(app, tmp_path):
     try:
         clip = tmp_path / 'clip.mp4'
         clip.write_bytes(b'x' * 1536)
+        win.history.add('Some list (2 / 5 elem)', 'x', 'YouTube', 'MP4 · Legjobb · felirat', [str(clip)])
         win.history.add('Clip', 'x', 'Weboldal', 'MP4 · Legjobb · felirat', [str(clip)])
         win.go(HISTORY)
         shown = ' '.join(w.text() for w in win.history_page.findChildren(QLabel))
         table = win.history_page.table
         shown += ' '.join(table.item(0, c).text() for c in range(table.columnCount()) if table.item(0, c))
+        assert 'Some list (2 of 5 items)' in shown and 'elem' not in shown
         assert 'Website' in shown and 'MP4 · Best · subtitles' in shown and '1.5 KB' in shown
         assert [i['title'] for i in win.history.search('website')] == ['Clip']
     finally:

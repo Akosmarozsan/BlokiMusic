@@ -13,7 +13,7 @@ import pytest
 
 from blokimusic.core import errors, lang
 from blokimusic.core.english import EN
-from blokimusic.core.lang import moment, number, system_language, tr, tr_parts
+from blokimusic.core.lang import moment, number, system_language, tr, tr_parts, tr_title
 from blokimusic.core.models import DownloadRequest, Mode
 from blokimusic.core.options import subtitle_langs
 from blokimusic.core.presets import qualities_for
@@ -149,6 +149,17 @@ def test_tr_fills_the_places_and_picks_singular_and_plural():
     assert tr('Letöltés') == 'Download' and tr('Letöltés', 'state') == 'Downloading'
     assert tr('Letöltés', language='hu') == 'Letöltés'
     assert tr_parts('MP4 · Legjobb · felirat') == 'MP4 · Best · subtitles'
+
+
+def test_a_list_in_the_history_follows_the_language():
+    """Found on the owner's computer: the title keeps the words of the day of the download."""
+    for old in ('NCS {x} (2 / 5 elem)', 'NCS {x} (2 of 5 items)'):
+        lang.use('en')
+        assert tr_title(old) == 'NCS {x} (2 of 5 items)'
+        lang.use('hu')
+        assert tr_title(old) == 'NCS {x} (2 / 5 elem)'
+    lang.use('en')
+    assert tr_title('One item') == 'One item' and tr_title('A list (2 / 5)') == 'A list (2 / 5)'
 
 
 def test_a_name_with_braces_stays_as_it_is():
