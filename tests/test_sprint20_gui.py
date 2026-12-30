@@ -208,12 +208,21 @@ def test_history_in_the_smallest_window(win):
 def test_the_remaining_time_is_whole_in_the_smallest_window(win):
     fill_tables(win)
     win.go(QUEUE)
-    settle()
     speed = next(iter(win.queue_page.widgets.values())).speed
-    assert QLabel.text(speed) == speed.text() == '18,4 MB/s · még 1:02:05'
-    win.resize(980, 680)
-    settle()
-    assert QLabel.text(speed) == 'még 1:02:05' and speed.text() == '18,4 MB/s · még 1:02:05'
+    for size in ((1280, 800), (980, 680)):        # how much fits depends on the letters of the system
+        win.resize(*size)
+        settle()
+        assert QLabel.text(speed) in ('18,4 MB/s · még 1:02:05', 'még 1:02:05')
+        assert speed.text() == '18,4 MB/s · még 1:02:05'
+
+
+def test_the_short_text_is_only_for_too_little_room(app):
+    line = Elided()
+    line.setText('18,4 MB/s · még 1:02:05', 'még 1:02:05')
+    for room, shown in ((2, '18,4 MB/s · még 1:02:05'), (-2, 'még 1:02:05')):
+        line.resize(line.fontMetrics().horizontalAdvance('18,4 MB/s · még 1:02:05') + room, 20)
+        line._fit()
+        assert QLabel.text(line) == shown
 
 
 def test_a_line_without_room_even_for_its_short_text(app):
