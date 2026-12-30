@@ -2,7 +2,15 @@
 
 Ha a Windows azt írja, hogy „A Windows megvédte a számítógépet”, kattints a „További információ”, majd a „Futtatás mindenképp” gombra. A program még nem rendelkezik fizetős digitális aláírással.
 
-Újdonságok a 2.9.1 verzióban:
+Újdonságok a 2.9.2 verzióban (közel száz valódi link próbáján talált hibák javítása):
+- **Videa:** újra letölthető. A borítókép szokatlan címe állította meg az egész letöltést; mostantól egy hibás vagy használhatatlan borító miatt sehol nem vész el a videó vagy a zene.
+- **YouTube-csatorna linkje:** a csatorna videói jönnek fel, és egyenként kiválaszthatók. Eddig a videók helyett a csatorna lapjai (Videók, Élő, Shorts) álltak a listában.
+- **Pontosabb cím és előadó:** az archive.org felvételeinél az igazi szerző kerül a fájlba, a közvetlenül belinkelt zenefájl megtartja a saját címkéit, a TikTok-videókból mentett hang pedig nem „original sound” nevet kap.
+- **Egyenletes haladás:** a százalék egyszer megy 0-tól 100-ig akkor is, ha az oldal külön adja a képet és a hangot. Eddig 100% után újraindult.
+- **Megmarad a sor:** egyes listák (például Instagram, archive.org) letöltése közben leállhatott a letöltési sor mentése, ez javítva.
+- **Két érthetőbb hibaüzenet** az „Ismeretlen hiba” helyett, ha az oldal nem engedi megnyitni a tartalmat, vagy nincs rajta mit letölteni.
+
+A 2.9.1 verzió újdonságai:
 - **Látszó pipa:** a bekapcsolt jelölőnégyzetekben mostantól pipa van, a Beállításokban, a dalok és a linkek listájában is. Eddig csak a négyzet színe változott.
 - **Rendezettebb táblázatok:** a Sor, a Listák és az Előzmények oszlopainak neve pontosan az adatok fölött áll, a hosszabb formátum (például „MP4 · Legjobb · felirat”) is kifér, és a táblázatok felső sarka is lekerekített.
 - **Kis ablak:** a legkisebb méretben sem lóg ki vagy csúszik egymásra semmi. Az Előzményekben ilyenkor a formátum és a méret akkor látszik, ha az egeret a cím fölé viszed, a Sorban pedig a sebesség helyett a hátralévő idő marad kint.

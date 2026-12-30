@@ -1,9 +1,9 @@
 """The cover picture.
 
-Black bars around it (US-48, B12): sites put a picture into a frame of another shape and fill the rest with black: YouTube's smaller pictures are
-4:3 with bars above and below a 16:9 video, and a square album cover gets bars at its sides. Cut to a
-square, those bars would stay. A dark cover is not mistaken for them: a picture in a frame has straight,
-bright edges on opposite sides.
+Black bars around it (US-48, B12): sites put a picture into a frame of another shape and fill the rest with
+black: YouTube's smaller pictures are 4:3 with bars above and below a 16:9 video, and a square album cover
+gets bars at its sides. Cut to a square, those bars would stay. A dark cover is not mistaken for them: a
+picture in a frame has straight, bright edges on opposite sides.
 
 BlokiCover (US-75): what an address calls a picture may be anything, a GIF, a dot that only counts the visitors,
 or an error page. FFmpeg puts none of these into a video, and then the finished video was lost with them.
