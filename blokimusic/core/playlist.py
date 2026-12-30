@@ -28,6 +28,15 @@ def is_playlist(info: dict[str, Any] | None) -> bool:
     return bool(info) and info.get('_type') in ('playlist', 'multi_video')
 
 
+def one_list(info: dict[str, Any]) -> dict[str, Any]:
+    """A list of lists (a YouTube channel that has only live videos and Shorts) as one."""
+    entries = info.get('entries') or []
+    if not any(map(is_playlist, entries)):
+        return info
+    entries = [item for e in entries for item in (e.get('entries') or [] if is_playlist(e) else [e])]
+    return {k: v for k, v in info.items() if k != 'requested_entries'} | {'entries': entries, 'playlist_count': len(entries)}
+
+
 def list_key(info: dict[str, Any]) -> str:
     return f'{info.get("extractor_key") or ""}:{info.get("id") or info.get("webpage_url") or ""}'
 

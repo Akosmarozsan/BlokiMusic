@@ -30,9 +30,11 @@ blokimusic/
     presets.py  models.py  options.py (DownloadRequest -> yt-dlp opciók, tiszta függvény)
     info.py  engine.py  postprocess.py  tagger.py  queue.py
     titles.py (tiszta cím, előadó és cím szétválasztása)  text.py (ékezet nélküli keresés, széles vessző)
-    quality.py (valódi bitráta a sorhoz és az előzményekhez)  cover.py (fekete csíkok levágása)
-    audiopp.py (veszteséges forrásból 16 bites FLAC; mono és régi hanghoz olyan bitráta, amelyet az Opus és a Vorbis elfogad)
-    job.py (szünet/folytatás állapota)  playlist.py (lista elemei egymás mellett)
+    quality.py (valódi bitráta a sorhoz és az előzményekhez)  cover.py (fekete csíkok levágása; `BlokiCoverPP` (US-75): letöltés előtt valódi JPG-t csinál a
+                borítóból, vagy eldobja, így hibás kép nem állíthat meg letöltést)
+    audiopp.py (veszteséges forrásból 16 bites FLAC; mono és régi hanghoz olyan bitráta, amelyet az Opus és a Vorbis elfogad;
+                a közvetlenül belinkelt fájl saját címkéi: `OWN_TAGS`, US-77)
+    job.py (szünet/folytatás állapota)  playlist.py (lista elemei egymás mellett; listák listájából egy: `one_list`)
     spotify.py (Spotify-link: a dal adatai a Spotify nyilvános beágyazott oldaláról és a dal oldalának leírásából, belépés és
                 süti nélkül; a hang mindig YouTube-ról jön, a Spotify védett hangjához nem nyúlunk; `MARK`: ezek az adatok
                 pontosak, nem kell tisztítani őket; `Known`: egy dalhoz mindig ugyanaz a felvétel)
@@ -42,14 +44,17 @@ blokimusic/
                 azt a letöltés eleje deríti ki
     lists.py (US-71: lists.json az előzmények mellett: melyik listából mi van már meg, és mit hagyott ki a felhasználó szándékosan; ami nem
                 sikerült, az új marad; zene és videó külön; törölt fájl vagy előzmény nem számít)
-    sites.py (egyes oldalak adatai: SoundCloud-lista dalcímei, e-mail-cím nem lehet előadó, az oldalak neve a felületen)
+    sites.py (egyes oldalak adatai: SoundCloud-lista dalcímei, e-mail-cím nem lehet előadó, az oldalak neve a felületen;
+                ismeretlen végű borítócím, amitől a yt-dlp leállna; SoundCloud-előzetes: `is_preview`, a `Job.holes`-ban `PREVIEW`, US-78)
     fragments.py (YouTube darabokban; javítja a yt-dlp darabszámlálóját, enélkül a folytatott fájl sérülhet;
                 a félkész fájl darabolását a mellette lévő .pieces őrzi; a HLS-listát folytatáskor is elejétől olvastatja,
                 különben a bevezető darab, a kulcs és a bájthelyek elcsúsznak; lyuk csak a legutolsó próbán
-                maradhat a fájlban, és megszámolja (US-58: `Job.holes`, `Task.incomplete`); a valódi százalékot is ez számolja, a yt-dlp becslése téves)
+                maradhat a fájlban, és megszámolja (US-58: `Job.holes`, `Task.incomplete`); a valódi százalékot is ez számolja, a yt-dlp becslése téves;
+                külön kép és hang egy közös százalék: `of_all`, US-79)
     youtube.py (gyors YouTube-lekérdezés a deno-rejtvény nélküli lejátszóval; ha nem ismeri a videót, vagy a YouTube 403-mal
                 visszautasítja a darabjait, jön a teljes; egyetlen videónál az infókártya alatt a háttérben készül;
-                a félkész fájl azzal a lekérdezéssel folytatódik, amelyikkel elkezdődött: `Job.quick`)
+                a félkész fájl azzal a lekérdezéssel folytatódik, amelyikkel elkezdődött: `Job.quick`;
+                csatorna linkjéből a Videók lapja: `channel_videos`, US-76)
     conversion.py (a „Mégse” a futó FFmpeget is leállítja)
     saved_queue.py (US-35: queue.json, a be nem fejezett letöltések minden változás után; a queue.lock miatt csak az elsőként
                 indított program őrzi; a temp mappában a „fut” fájl jelzi, hogy a letöltést nem rendben állították le,

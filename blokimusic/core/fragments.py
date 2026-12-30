@@ -42,6 +42,7 @@ MIN_PIECE = 1 << 20
 MAX_CONNECTIONS = 16         # of a whole playlist
 
 SIZE, HERE = '_blokimusic_size', '_blokimusic_here'      # of a file cut up here: all of it; its pieces from before
+PARTS = '_blokimusic_parts'         # of a video in two files: format -> how much of the whole it is
 
 _PIECE = re.compile(r'-Frag(\d+)$')
 _write_ytdl_file = getattr(FragmentFD, '_write_ytdl_file', None)
@@ -191,6 +192,22 @@ def arrived(report: dict[str, Any]) -> tuple[int, int | None]:
     return done, report.get('total_bytes') or report.get('total_bytes_estimate')
 
 
+def _weights(formats: list[dict[str, Any]]) -> list[int]:
+    """Their sizes, or when the site does not tell those, about what they usually are to each other."""
+    sizes = [int(f.get('filesize') or f.get('filesize_approx') or 0) for f in formats]
+    return sizes if all(sizes) else [1 if f.get('vcodec') == 'none' else 9 for f in formats]
+
+
+def of_all(info: dict[str, Any], percent: float) -> float:
+    """US-79: picture and sound often come as two files, one after the other. `percent` of the one that
+    `info` is about -> percent of them together."""
+    parts = info.get(PARTS) or {}
+    if info.get('format_id') not in parts:
+        return percent
+    at, weights = list(parts).index(info['format_id']), list(parts.values())
+    return (100.0 * sum(weights[:at]) + percent * weights[at]) / sum(weights)
+
+
 class PiecesPP(PostProcessor):
     """Runs before each download (when='before_dl')."""
 
@@ -203,11 +220,13 @@ class PiecesPP(PostProcessor):
 
     def run(self, info):
         params = self._downloader.params
+        formats = info.get('requested_formats') or []
+        info[PARTS] = dict(zip([f.get('format_id') for f in formats], _weights(formats)))
         youtube = (str(info.get('extractor_key') or '').startswith('Youtube') and not info.get('is_live')
                    and info.get('live_status') not in ('is_live', 'post_live'))
         if youtube:
             connections = params.get('concurrent_fragment_downloads') or 1
-            for f in info.get('requested_formats') or [info]:
+            for f in formats or [info]:
                 path = self._path(info, f)
                 if not cut_into_pieces(f, connections, path) and f.get('protocol') in ('http', 'https'):
                     _in_one_go(path, f.get('filesize'))

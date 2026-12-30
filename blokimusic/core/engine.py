@@ -19,22 +19,22 @@ from .errors import (BlokiMusicError, asks_if_robot, before_processing, cause_of
                      too_busy, whole_text)
 from .files import move_into_place
 from .formats import VideoPreview, preview
-from .fragments import SIZE, PiecesPP, arrived, pieces_per_item
+from .fragments import SIZE, PiecesPP, arrived, of_all, pieces_per_item
 from .info import parse_info, picture_size
-from .job import DownloadPaused, Job, release
+from .job import PREVIEW, DownloadPaused, Job, release
 from .log import log
-from . import audiopp, finalpp, videopp  # noqa: F401  (registers our steps with yt-dlp before any download)
+from . import audiopp, cover, finalpp, videopp  # noqa: F401  (registers our steps with yt-dlp before any download)
 from .models import DownloadRequest, DownloadResult, MediaInfo, Mode, Progress, Status
 from .options import build_ydl_opts
-from .playlist import Item, ListProgress, is_playlist, playlist_fields, playlist_items, run_items, what_was_seen
+from .playlist import Item, ListProgress, is_playlist, one_list, playlist_fields, playlist_items, run_items, what_was_seen
 from .postprocess import finish_file
 from .quality import audio_source
 from .settings import default_download_dir
-from .sites import TidyPP, name_tracks, site_name
+from .sites import TidyPP, is_preview, name_tracks, site_name
 from .spotify import Known, OwnFolderPP, open_ydl
 from .subtitles import SUB_EXTS
 from .system import find_deno, find_ffmpeg, js_runtimes
-from .youtube import QUICK_MARK, QUICK_PIECE_RETRIES, QuickLookup, lookup_failed, starts_in
+from .youtube import NO_VIDEOS, QUICK_MARK, QUICK_PIECE_RETRIES, QuickLookup, channel_videos, lookup_failed, starts_in
 
 ProgressCb = Callable[[Progress], None]
 FileCb = Callable[[str, dict[str, Any], DownloadRequest], None]
@@ -97,6 +97,8 @@ class _FinalFilePP(PostProcessor):
         path = info.get('filepath')
         if not (path and os.path.exists(path)):
             return [], info
+        if is_preview(info):
+            self._job.holes[self.position] = PREVIEW
         self._on_file(path, info, self._req)
         subs = subtitle_files(info, path) if self._req.subtitle_file else []
         cover_jpg = os.path.splitext(path)[0] + '.jpg'
@@ -289,8 +291,8 @@ class _Downloader:
             speed, eta = d.get('speed'), d.get('eta')
             if eta is not None and speed and info.get(SIZE):
                 eta = int((info[SIZE] - done) / speed)
-            self._send(Status.DOWNLOADING, min(pct, 100.0), speed=speed, eta=eta)
-        elif d['status'] == 'finished':
+            self._send(Status.DOWNLOADING, of_all(info, min(pct, 100.0)), speed=speed, eta=eta)
+        elif d['status'] == 'finished' and of_all(info, 100.0) == 100.0:
             self._send(Status.PROCESSING, 100.0)
 
     def _count_bytes(self, d: dict[str, Any]) -> None:
@@ -478,14 +480,19 @@ class Engine:
         learn = quick is None
         if quick is None:
             quick = self._quick.wanted(url, cookies_browser)
+        link = channel_videos(url) or url
         while True:
             try:
                 with open_ydl(opts | {'extractor_args': QuickLookup.args(quick)}, self._songs) as ydl:
                     ydl.add_post_processor(TidyPP(ydl), when='pre_process')
-                    info = ydl.extract_info(url, download=False)
+                    info = ydl.extract_info(link, download=False)
                     name_tracks(ydl, info)
                 break
             except DownloadError as e:
+                if link != url and NO_VIDEOS in str(e):
+                    release(e)
+                    link = url                   # what else it has: live videos, Shorts
+                    continue
                 if asks_if_robot(whole_text(e)):
                     log.warning('A YouTube robotnak nézi a programot (elemzés közben)')
                     self._robot = time.monotonic()
@@ -499,7 +506,7 @@ class Engine:
             raise BlokiMusicError('Nem sikerült adatot olvasni a linkről.')
         if learn:
             self._quick.learn(quick, info, cookies_browser)
-        info = ydl.sanitize_info(info)
+        info = one_list(ydl.sanitize_info(info))
         log.info('Elemezve: %s', _found(info))
         if quick:
             info[QUICK_MARK] = True
@@ -693,15 +700,10 @@ class Engine:
                 return ydl.extract_info(req.url, download=True)
             return ydl.process_ie_result(ydl.sanitize_info(job.info, True), download=True)
 
-        before = job.percents.get(0, 0.0)        # how far it was when it stopped
-
         def show(p: Progress) -> None:
-            """The row does not step back when it continues: a piece on its way counts again as soon as it goes on."""
-            nonlocal before
+            """The row does not step back, not when it continues either: a piece on its way counts again as soon as it goes on."""
             if p.status is Status.DOWNLOADING:
-                if p.percent >= before:
-                    before = 0.0
-                job.percents[0] = p.percent = max(p.percent, before)
+                job.percents[0] = p.percent = max(p.percent, job.percents.get(0, 0.0))
             emit(p)
 
         errors: list[str] = []
@@ -795,7 +797,7 @@ class Engine:
         folder = job.workplace(item.index, not job.elsewhere or (not job.cramped and drive.has_room(job.folder)))
 
         def start(ydl: yt_dlp.YoutubeDL) -> dict | None:
-            entry = ydl.sanitize_info(item.entry, True)
+            entry = ydl.sanitize_info(dict(item.entry), True)    # a copy: yt-dlp writes into it, and the queue is saving it
             if entry.get('_type') == 'video':
                 entry |= fields                  # analysed as part of the list: may hold older numbers
             return ydl.process_ie_result(entry, download=True, extra_info=dict(fields))

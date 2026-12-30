@@ -20,6 +20,7 @@ FOLDER_PREFIX = '.blokimusic-'
 # a file in the temp folder while a download writes there; still there = it was not stopped properly. It lists
 # what is finished, a line for each: [position, files]
 RUNNING = 'fut'
+PREVIEW = -1      # instead of a number of missing pieces: the site gave a short sample only (US-78)
 
 
 class DownloadPaused(DownloadCancelled):
@@ -54,7 +55,7 @@ class Job:
     `percents`  how far the half-finished items of a playlist are (ListProgress keeps it); 0: not a playlist
     `quick`     position -> in which way its streams were looked up (US-57): the two ways may choose different
                 streams, and the half-finished file goes on with its own one only
-    `holes`     position -> pieces the site did not give, and the file has to do without (US-58)
+    `holes`     position -> pieces the site did not give, and the file has to do without (US-58), or PREVIEW
     `info`      the analysis, so continuing does not analyse again; `reused` = it may be out of date
     `leave`     the program is closing: a pause does not wait for the end of a conversion either
     `arrived`   is told how many bytes came, `trouble` for which position the site refused or dropped a connection
