@@ -4,10 +4,11 @@ from __future__ import annotations
 import re
 from typing import Any
 
+from .audiopp import OWN_TAGS
 from .models import MediaInfo, PlaylistEntry
 from .playlist import is_playlist, item_key, list_key
 from .quality import audio_source
-from .sites import person
+from .sites import is_address, person
 from .spotify import MARK
 from .subtitles import available_langs
 from .text import plain_commas
@@ -15,7 +16,7 @@ from .titles import artist_and_title, channel_name, clean_title, without_artist
 
 # what tags_from_info() looks at; kept from the analysis for suggested_tags()
 _TAG_KEYS = ('title', 'track', 'artist', 'artists', 'album', 'album_artist', 'album_artists', 'uploader', 'channel',
-             'creator', 'release_year', 'release_date', 'upload_date', 'genre', 'genres', 'track_number',
+             'creator', 'creators', 'release_year', 'release_date', 'upload_date', 'genre', 'genres', 'track_number',
              'playlist_index', 'playlist_title', 'webpage_url', MARK)
 
 
@@ -111,12 +112,13 @@ def _joined(info: dict[str, Any], many: str, one: str) -> str:
 def tags_from_info(info: dict[str, Any], split: bool = True,
                    overrides: dict[str, str] | None = None) -> dict[str, str]:
     """Best metadata for a music file from what the site gives us.
-    Order: explicit site fields > 'Artist - Title' split of the title > uploader.
+    Order: what a file linked directly says of itself > explicit site fields > 'Artist - Title' split of the title > uploader.
     `overrides`: typed by the user; an empty one clears the field (but a file always has a title).
     What Spotify says is exact: nothing to tidy or to split, and a playlist is not the album of its songs."""
     exact = bool(info.get(MARK))
     title = plain_commas(clean_title(info.get('track') or info.get('title') or ''))
-    artist = _joined(info, 'artists', 'artist')
+    artist = _joined(info, 'artists', 'artist') or _joined(info, 'creators', 'creator')
+    artist = '' if is_address(artist) else artist
     uploader = person(info)
     if exact:
         title = info.get('title') or title
@@ -139,6 +141,9 @@ def tags_from_info(info: dict[str, Any], split: bool = True,
         'track': str(track) if track else '',
         'comment': info.get('webpage_url') or '',
     }
+    own = {k: v for k, v in (info.get(OWN_TAGS) or {}).items() if k in tags and k != 'comment' and v}
+    if own:
+        tags |= {'album_artist': own.get('artist') or artist, 'year': info[OWN_TAGS].get('date', '')[:4] or year} | own
     for k, v in (overrides or {}).items():
         if v is not None and (str(v).strip() or k != 'title'):
             tags[k] = str(v).strip()

@@ -4,6 +4,7 @@
 - archive.org names the uploader by an e-mail address, and the only song of a web page is called 'Title (1)':
   TidyPP corrects these before a file name or a tag is made of them.
 - The address of a Videa cover ends in '.3'; yt-dlp takes that for a dangerous kind of file and stops the whole download (US-75).
+- TikTok calls every sound that is no song 'original sound - NASA' (US-77).
 - site_name() is what the program calls a site; yt-dlp's names tell the parts of a site apart ('SoundcloudSet').
 """
 from __future__ import annotations
@@ -21,6 +22,7 @@ NAMES = {'Youtube': 'YouTube', 'Soundcloud': 'SoundCloud', 'Vimeo': 'Vimeo', 'Ti
          'Dailymotion': 'Dailymotion', 'ArchiveOrg': 'archive.org', 'Generic': 'Weboldal', 'HTML5MediaEmbed': 'Weboldal'}
 _EMAIL = re.compile(r'[^\s@]+@[^\s@]+\.[^\s@]+')
 _PICTURES = ('jpg', 'jpeg', 'png', 'webp', 'gif')
+_NO_SONG = re.compile(r'original sound\b', re.I)
 _AT_ONCE = 50                # names asked from SoundCloud in one request, as its own page does
 
 
@@ -28,10 +30,14 @@ def site_name(key: str) -> str:
     return next((name for start, name in NAMES.items() if key.startswith(start)), key or 'Weboldal')
 
 
+def is_address(name: str) -> bool:
+    return bool(_EMAIL.fullmatch(name.strip()))
+
+
 def person(info: dict[str, Any]) -> str:
     """Who uploaded it: a name, never an e-mail address."""
     names = (str(info.get(k) or '') for k in ('uploader', 'channel', 'creator'))
-    return next((n for n in names if n and not _EMAIL.fullmatch(n.strip())), '')
+    return next((n for n in names if n and not is_address(n)), '')
 
 
 def name_tracks(ydl: yt_dlp.YoutubeDL, info: dict[str, Any] | None) -> None:
@@ -61,8 +67,10 @@ class TidyPP(PostProcessor):
     """Runs before anything is made of the data (when='pre_process')."""
 
     def run(self, info):
-        if _EMAIL.fullmatch(str(info.get('uploader') or '').strip()):
+        if is_address(str(info.get('uploader') or '')):
             info['uploader'] = person(info) or None
+        if _NO_SONG.match(str(info.get('track') or '')):
+            del info['track']
         # yt-dlp numbers the media of a page even when there is only one; the old id tells that
         page, _, number = str(info.get('id') or '').rpartition('-')
         if (info.get('extractor_key') == 'HTML5MediaEmbed' and number == '1'

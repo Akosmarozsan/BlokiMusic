@@ -6,16 +6,20 @@ import time
 
 import pytest
 from conftest import FF, ffprobe, run
+from range_server import write_feed
+from yt_dlp import YoutubeDL
 from yt_dlp.extractor.youtube import YoutubeTabIE
 from yt_dlp.utils import ExtractorError
 
 from blokimusic.core.engine import Engine
+from blokimusic.core.info import tags_from_info
 from blokimusic.core.job import Job
 from blokimusic.core.lists import KnownLists
 from blokimusic.core.models import DownloadRequest, Mode
 from blokimusic.core.queue import Task
 from blokimusic.core.saved_queue import SavedQueue
 from blokimusic.core.settings import Settings
+from blokimusic.core.sites import TidyPP
 from blokimusic.core.tagger import read_tags
 from blokimusic.core.youtube import channel_videos
 
@@ -188,3 +192,59 @@ def test_picked_videos_of_a_channel_arrive_and_the_new_ones_later(channel, tmp_p
     ('https://youtu.be/dQw4w9WgXcQ', None), ('https://example.com/youtube.com/@Bloki', None)])
 def test_which_links_are_a_whole_channel(url, videos):
     assert channel_videos(url) == videos
+
+
+# ---------------------------------------------------------------- US-77: the tags
+@pytest.mark.parametrize('info, artist, title', [
+    ({'title': '1 Laying Plans - 2 Waging War', 'creators': ['Sun Tzu'], 'uploader': 'valaki@example.com'}, 'Sun Tzu', '1 Laying Plans - 2 Waging War'),
+    ({'title': 'Sun Tzu - Laying Plans', 'creators': ['Sun Tzu']}, 'Sun Tzu', 'Laying Plans'),
+    ({'title': 'Dal', 'creators': ['Első', 'Második']}, 'Első, Második', 'Dal'),
+    ({'title': 'Előadó - Dal', 'creators': ['valaki@example.com'], 'uploader': 'Csatorna'}, 'Előadó', 'Dal'),
+    ({'title': 'Előadó - Dal', 'uploader': 'Csatorna'}, 'Előadó', 'Dal')])
+def test_the_artist_is_the_one_the_site_names(info, artist, title):
+    tags = tags_from_info(info)
+    assert (tags['artist'], tags['title']) == (artist, title) and tags['album_artist'] == artist
+
+
+@pytest.mark.parametrize('track, title', [
+    ('original sound - NASA', 'Egy történelmi nap'), ('Original Sound', 'Egy történelmi nap'), ('Original Soundtrack', 'Original Soundtrack'),
+    ('watching the stars', 'watching the stars')])
+def test_the_title_is_not_the_name_tiktok_gives_to_every_sound(track, title):
+    info = {'extractor_key': 'TikTok', 'title': 'Egy történelmi nap', 'track': track, 'artists': ['NASA'], 'uploader': 'nasa'}
+    with YoutubeDL({'quiet': True}) as ydl:
+        _, info = TidyPP(ydl).run(info)
+    assert tags_from_info(info)['title'] == title and tags_from_info(info)['artist'] == 'NASA'
+
+
+@pytest.fixture(scope='module')
+def own_tags(media_root):
+    song = os.path.join(media_root, 'song.m4a')
+    run([FF, '-y', '-i', song, '-metadata', 'title=Dal - Élőben (HD)', '-metadata', 'artist=Zenekar', '-metadata', 'album=Lemez',
+         '-metadata', 'track=3', '-metadata', 'date=2006', '-metadata', 'comment=teszt', os.path.join(media_root, 'sajat.mp3')])
+    run([FF, '-y', '-i', song, '-map_metadata', '-1', '-id3v2_version', '0', '-write_xing', '0', os.path.join(media_root, 'csupasz.mp3')])
+    return media_root
+
+
+@needs_ffmpeg
+@pytest.mark.parametrize('fmt', ['mp3', 'm4a', 'flac', 'opus', 'ogg', 'wav'])
+def test_a_file_linked_directly_keeps_its_own_tags(server, own_tags, tmp_path, fmt):
+    url = f'{server}/sajat.mp3'
+    res = Engine().download(DownloadRequest(url=url, output_dir=str(tmp_path), mode=Mode.AUDIO, audio_format=fmt, tag_overrides={'album': 'Átírt'}))
+    tags = read_tags(res.files[0])[0]
+    assert {k: tags.get(k) for k in ('title', 'artist', 'album_artist', 'album', 'track', 'year', 'comment')} == {
+        'title': 'Dal - Élőben (HD)', 'artist': 'Zenekar', 'album_artist': 'Zenekar', 'album': 'Átírt', 'track': '3', 'year': '2006', 'comment': url}
+
+
+@needs_ffmpeg
+@pytest.mark.parametrize('fmt', ['mp3', 'wav'])
+def test_a_file_without_tags_is_named_after_its_link(server, own_tags, tmp_path, fmt):
+    res = Engine().download(DownloadRequest(url=f'{server}/csupasz.mp3', output_dir=str(tmp_path), mode=Mode.AUDIO, audio_format=fmt))
+    assert read_tags(res.files[0])[0]['title'] == 'csupasz'
+
+
+@needs_ffmpeg
+def test_a_podcast_is_named_as_in_its_feed(server, own_tags, tmp_path):
+    feed = write_feed(own_tags, server, [('A 12. adás', 'sajat.mp3')])
+    res = Engine().download(DownloadRequest(url=feed, output_dir=str(tmp_path), mode=Mode.AUDIO, audio_format='mp3', playlist=True))
+    tags = read_tags(res.files[0])[0]
+    assert tags['title'] == 'A 12. adás' and tags['album'] == 'Teszt Lista'

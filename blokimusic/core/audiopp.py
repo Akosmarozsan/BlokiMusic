@@ -5,6 +5,8 @@ times the size of 16, and not a bit more music. A source that is lossless itself
 
 The Opus and Vorbis encoders stop with an error at a bitrate that is too high for the sound: 320 kbps for a
 mono or an old recording. LAME and FFmpeg's AAC encoder take their highest one by themselves.
+
+A file that was linked directly has no page that would tell about it, only its own tags (US-77).
 """
 from __future__ import annotations
 
@@ -12,6 +14,8 @@ from yt_dlp.globals import postprocessors
 from yt_dlp.postprocessor.ffmpeg import FFmpegExtractAudioPP
 
 from .presets import AUDIO_PP_KEY
+
+OWN_TAGS = '_blokimusic_own_tags'         # what the downloaded file says of itself, for tags_from_info()
 
 LOSSLESS = ('flac', 'alac', 'pcm_', 'ape', 'tta', 'wavpack', 'truehd', 'mlp', 'tak', 'shorten')
 
@@ -35,6 +39,13 @@ class BlokiAudioPP(FFmpegExtractAudioPP):
     @classmethod
     def pp_key(cls):
         return 'ExtractAudio'               # the name progress messages know it by
+
+    def run(self, info):
+        if info.get('direct') and not info.get('playlist_index'):          # a feed names its files itself
+            found = self.get_metadata_object(info['filepath'])
+            info[OWN_TAGS] = {k.lower(): v for part in (*found.get('streams', []), found.get('format', {}))
+                              for k, v in (part.get('tags') or {}).items()}
+        return super().run(info)
 
     def run_ffmpeg(self, path, out_path, codec, more_opts):
         if codec == 'flac' and not (self.get_audio_codec(path) or '').startswith(LOSSLESS):
