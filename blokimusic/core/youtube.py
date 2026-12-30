@@ -20,6 +20,8 @@ from .spotify import is_spotify
 # the fewer qualities those know
 QUICK = {'youtube': {'player_client': ['visionos', '-ios_producer', '-web_embedded']}}
 _YOUTUBE = re.compile(r'(?:(?:https?:)?//)?(?:[\w-]+\.)*(?:youtube(?:-nocookie)?\.com|youtu\.be)(?::\d+)?/', re.I)
+_CHANNEL = re.compile(r'((?:https?://)?(?:[\w-]+\.)*youtube\.com/(?:@|c/|user/|channel/)[^/?#\s]+)(?:/featured)?/?(?:[?#]\S*)?', re.I)
+NO_VIDEOS = 'does not have a videos tab'
 QUICK_PIECE_RETRIES = 0      # a refused piece stays refused (98 retries, none of them helped): on to the complete way
 QUICK_MARK = '_blokimusic_quick'         # in an analysis made in the quick way; yt-dlp drops '_' keys
 
@@ -27,6 +29,13 @@ QUICK_MARK = '_blokimusic_quick'         # in an analysis made in the quick way;
 def sound_from_youtube(url: str) -> bool:
     """YouTube's own links, and Spotify's: their sound comes from there (US-67)."""
     return bool(_YOUTUBE.match(url.strip())) or is_spotify(url)
+
+
+def channel_videos(url: str) -> str | None:
+    """The videos of a channel when `url` is the channel itself (US-76): yt-dlp would look through its live videos and
+    Shorts too, and give a list of three lists."""
+    m = _CHANNEL.fullmatch(url.strip())
+    return f'{m[1]}/videos' if m else None
 
 
 def lookup_failed(exc: BaseException) -> bool:

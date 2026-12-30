@@ -214,8 +214,8 @@ class SavedQueue:
                     _atomic_write(self.path, {'version': VERSION, 'tasks': left, 'leftover': self.leftover})
                 elif os.path.exists(self.path):
                     os.remove(self.path)
-            except OSError:                      # a full disk, or on Windows something is reading the file just now
-                return False
+            except (OSError, RuntimeError):      # a full disk, on Windows something is reading the file just now, or a
+                return False                     # download has changed its data in the meantime (US-74)
             self._written = {t.id for t in tasks}
             return True
 

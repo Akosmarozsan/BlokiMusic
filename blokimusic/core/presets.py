@@ -29,6 +29,7 @@ class AudioFormat:
 VIDEO_PP_KEY = 'BlokiVideo'       # MP4 and MOV with the right codecs in them (US-45, US-47)
 FPS_PP_KEY = 'BlokiFps'           # a lower frame rate at the same size (US-47)
 MOV_TAGS_PP_KEY = 'BlokiMovTags'  # the empty tag block the cover goes into
+COVER_PP_KEY = 'BlokiCover'       # the picture is a real JPG, or there is none (US-75, core/cover.py)
 FINAL_PP_KEY = 'BlokiFinal'       # tags, chapters and cover written at once (US-65, core/finalpp.py)
 
 AUDIO_PP_KEY = 'BlokiAudio'         # core/audiopp.py: FLAC with the source's bit depth (US-48)

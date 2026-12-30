@@ -8,7 +8,7 @@ from yt_dlp.postprocessor.metadataparser import MetadataParserPP
 
 from .lang import subtitle_preference
 from .models import DownloadRequest, Mode
-from .presets import (AUDIO_FORMATS, AUDIO_PP_KEY, FINAL_PP_KEY, FPS_PP_KEY, MOV_TAGS_PP_KEY, VIDEO_FORMATS,
+from .presets import (AUDIO_FORMATS, AUDIO_PP_KEY, COVER_PP_KEY, FINAL_PP_KEY, FPS_PP_KEY, MOV_TAGS_PP_KEY, VIDEO_FORMATS,
                       VIDEO_PP_KEY)
 from .text import WIDE_COMMA
 
@@ -75,7 +75,7 @@ def postprocessors(req: DownloadRequest) -> list[dict[str, Any]]:
     pps: list[dict[str, Any]] = []
     if req.mode is Mode.AUDIO:
         af = AUDIO_FORMATS[req.audio_format]
-        pps.append({'key': 'FFmpegThumbnailsConvertor', 'format': 'jpg', 'when': 'before_dl'})
+        pps.append({'key': COVER_PP_KEY, 'when': 'before_dl'})
         pps.append({
             'key': AUDIO_PP_KEY,
             'preferredcodec': af.codec,
@@ -92,7 +92,7 @@ def postprocessors(req: DownloadRequest) -> list[dict[str, Any]]:
     if embed_subs or keep_subs:
         pps.append({'key': 'FFmpegSubtitlesConvertor', 'format': subtitle_format(req), 'when': 'before_dl'})
     if req.embed_thumbnail and vf.embeds_thumbnail:
-        pps.append({'key': 'FFmpegThumbnailsConvertor', 'format': 'jpg', 'when': 'before_dl'})
+        pps.append({'key': COVER_PP_KEY, 'when': 'before_dl'})
     if vf.final_pp == 'own':
         pps.append({'key': VIDEO_PP_KEY, 'container': vf.key, 'h264': req.to_h264, 'max_fps': req.max_fps})
     else:

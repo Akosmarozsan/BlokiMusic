@@ -139,6 +139,8 @@ EN: dict[str | tuple[str, str], str | tuple[str, str]] = {
         'The site is checking its visitors right now and does not let the program in. This usually passes; try again later.',
     'Ez az oldal csak böngészőnek válaszol, és most nem sikerült annak látszani. Próbáld újra kicsit később.':
         'This site answers only to browsers, and it did not take the program for one this time. Try again a little later.',
+    'Az oldal nem engedi megnyitni ezt a tartalmat erről az internetkapcsolatról. Lehet, hogy törölték, vagy csak máshonnan érhető el.':
+        'The site does not let this be opened from this internet connection. It may have been removed, or it may be available only from elsewhere.',
     'Ezen a linken nem találtam letölthető videót vagy zenét.': 'There is no video or music to download at this link.',
     'Ez a tartalom nem érhető el: törölték, letiltották, vagy rossz a link.':
         'This is not available: it was removed or blocked, or the link is wrong.',
@@ -281,6 +283,8 @@ EN: dict[str | tuple[str, str], str | tuple[str, str]] = {
     'A {site} ebből a listából csak {n} dalt mutat meg, a többi {missing} kimarad.':
         ('{site} shows only {n} song of this playlist, the other {missing} are left out.',
          '{site} shows only {n} songs of this playlist, the other {missing} are left out.'),
+    'Csak előzetes: a {site} ebből a dalból kb. 30 másodpercet ad ki, a teljes dal előfizetéshez kötött.':
+        'Preview only: {site} gives about 30 seconds of this song, the full song needs a subscription.',
     'A megtalált felvétel megnyitása': 'Open the recording that was found',
     'Videó': 'Video',
     'Csak hang (zene)': 'Audio only (music)',
@@ -384,12 +388,14 @@ EN: dict[str | tuple[str, str], str | tuple[str, str]] = {
     'Várakozik, mert az oldal most túlterhelt': 'Waiting, the site is too busy right now',
     'Várakozik, {place}. a sorban': 'Waiting, number {place} in line',
     'Kész, de hiányos': 'Done, but incomplete',
-    'Kész, {holes} hiányos': 'Done, {holes} incomplete',
-    'Kész, {holes} hiányos, {left_out} kimaradt': 'Done, {holes} incomplete, {left_out} left out',
+    'Kész, de csak előzetes': 'Done, but only a preview',
+    '{count} hiányos': '{count} incomplete',
+    '{count} csak előzetes': '{count} preview only',
     'Kész, {n} elem kimaradt': ('Done, {n} item left out', 'Done, {n} items left out'),
     'Hiba: {reason}': 'Error: {reason}',
     '{title}: {n} darab hiányzik': ('{title}: {n} piece is missing', '{title}: {n} pieces are missing'),
     'Hiányos, mert az oldal nem adta ki minden darabját:': 'Incomplete, because the site did not hand over every piece of it:',
+    'Csak előzetes, mert az oldal a teljes dalt nem adja ki:': 'Preview only, because the site does not give the full song:',
     'Kimaradt:': 'Left out:',
     '{n} elem': ('{n} item', '{n} items'),
     '{ready} / {count} kész': '{ready} of {count} done',

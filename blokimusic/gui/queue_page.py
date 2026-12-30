@@ -6,6 +6,7 @@ from PySide6.QtGui import QAction, QPainter
 from PySide6.QtWidgets import (QAbstractButton, QAbstractItemView, QFrame, QHBoxLayout, QHeaderView, QMenu,
                                QProgressBar, QPushButton, QSizePolicy, QTableWidget, QVBoxLayout, QWidget)
 
+from ..core.job import PREVIEW
 from ..core.lang import number, tr, tr_parts
 from ..core.models import DownloadRequest, Mode, Status
 from ..core.quality import audio_text
@@ -62,11 +63,13 @@ def state_text(task: Task, place: int = 0) -> str:
     if task.status is Status.QUEUED and place:
         return tr('Várakozik, {place}. a sorban', place=place)
     if task.status is Status.DONE and task.incomplete:
+        samples = sum(n == PREVIEW for _, n in task.incomplete)
         if not task.request.playlist:
-            return tr('Kész, de hiányos')
-        if task.skipped:
-            return tr('Kész, {holes} hiányos, {left_out} kimaradt', holes=len(task.incomplete), left_out=len(task.skipped))
-        return tr('Kész, {holes} hiányos', holes=len(task.incomplete))
+            return tr('Kész, de csak előzetes') if samples else tr('Kész, de hiányos')
+        holes, left_out = len(task.incomplete) - samples, len(task.skipped)
+        return ', '.join(filter(None, (
+            tr(Status.DONE.value, 'state'), holes and tr('{count} hiányos', count=holes),
+            samples and tr('{count} csak előzetes', count=samples), left_out and tr('{count} kimaradt', count=left_out))))
     if task.status is Status.DONE and task.skipped:
         return tr('Kész, {n} elem kimaradt', n=len(task.skipped))
     return tr(task.status.value, 'state')
@@ -243,13 +246,15 @@ class Row:
         self.sub.setText(tr('Hiba: {reason}', reason=task.error) if failed
                          else f'{state_text(task, place)} · {task.request.url[:60]}')
         left_out = '\n'.join(f'{title}: {why}' for title, why in task.skipped[:15])
-        holes = '\n'.join(tr('{title}: {n} darab hiányzik', title=title, n=n) for title, n in task.incomplete[:15])
+        holes = '\n'.join(tr('{title}: {n} darab hiányzik', title=title, n=n) for title, n in task.incomplete[:15] if n != PREVIEW)
+        samples = '\n'.join(title for title, n in task.incomplete[:15] if n == PREVIEW)
         self.sub.setToolTip(task.error or '\n\n'.join(filter(None, (
             tr('Hiányos, mert az oldal nem adta ki minden darabját:') + f'\n{holes}' if holes else '',
+            tr('Csak előzetes, mert az oldal a teljes dalt nem adja ki:') + f'\n{samples}' if samples else '',
             tr('Kimaradt:') + f'\n{left_out}' if left_out else ''))))
-        restyle(self.sub, 'errorText' if failed else 'warnText' if holes else 'muted')
+        restyle(self.sub, 'errorText' if failed else 'warnText' if task.incomplete else 'muted')
         self.bar.setValue(int(task.percent * 10))
-        restyle(self.bar, state={Status.DONE: 'proc' if holes else 'done', Status.PROCESSING: 'proc', Status.ERROR: 'err',
+        restyle(self.bar, state={Status.DONE: 'proc' if task.incomplete else 'done', Status.PROCESSING: 'proc', Status.ERROR: 'err',
                                  Status.PAUSED: 'paused', Status.CANCELLED: 'paused'}.get(task.status, ''))
         self.percent.setText(f'{task.percent:.0f}%')
         speed = left = ''
