@@ -7,6 +7,7 @@ from PySide6.QtCore import QUrl
 from PySide6.QtGui import QDesktopServices, QGuiApplication
 from PySide6.QtWidgets import QDialog, QHBoxLayout, QPlainTextEdit, QPushButton, QVBoxLayout
 
+from ..core.lang import tr
 from ..core.log import clean, log_path
 from .widgets import label
 
@@ -28,7 +29,7 @@ class ErrorDialog(QDialog):
         super().__init__(parent)
         self.message, self.source = message, source
         self.setObjectName('setupDialog')
-        self.setWindowTitle('BlokiMusic – a hiba részletei')
+        self.setWindowTitle(tr('BlokiMusic – a hiba részletei'))
         v = QVBoxLayout(self)
         v.setContentsMargins(26, 24, 26, 20)
         v.setSpacing(12)
@@ -37,21 +38,21 @@ class ErrorDialog(QDialog):
                 lb = label(text, style, True)
                 lb.setFixedWidth(WIDTH)          # a wrapped label tells its height only for a known width
                 v.addWidget(lb)
-        v.addWidget(label('Az eredeti hibaüzenet (általában angol):', 'fieldLabel'))
+        v.addWidget(label(tr('Az eredeti hibaüzenet (általában angol):'), 'fieldLabel'))
         self.raw = QPlainTextEdit(clean(detail))         # it is there to be copied into a bug report
         self.raw.setObjectName('rawText')
         self.raw.setReadOnly(True)
         self.raw.setFixedHeight(112)
-        self.raw.setAccessibleName('Az eredeti hibaüzenet')
+        self.raw.setAccessibleName(tr('Az eredeti hibaüzenet'))
         v.addWidget(self.raw)
         row = QHBoxLayout()
         row.setSpacing(8)
-        self.copy_btn = QPushButton('Másolás')
+        self.copy_btn = QPushButton(tr('Másolás'))
         self.copy_btn.clicked.connect(self._copy)
-        self.log_btn = QPushButton('Napló megnyitása')
-        self.log_btn.setToolTip(LOG_TIP)
+        self.log_btn = QPushButton(tr('Napló megnyitása'))
+        self.log_btn.setToolTip(tr(LOG_TIP))
         self.log_btn.clicked.connect(open_log)
-        self.close_btn = QPushButton('Bezárás')
+        self.close_btn = QPushButton(tr('Bezárás'))
         self.close_btn.setObjectName('primary')
         self.close_btn.clicked.connect(self.accept)
         row.addWidget(self.copy_btn)
@@ -62,4 +63,4 @@ class ErrorDialog(QDialog):
 
     def _copy(self) -> None:
         QGuiApplication.clipboard().setText(self.raw.toPlainText())
-        self.copy_btn.setText('Másolva')
+        self.copy_btn.setText(tr('Másolva'))

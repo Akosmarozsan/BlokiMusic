@@ -516,6 +516,7 @@ EN: dict[str | tuple[str, str], str | tuple[str, str]] = {
     'Másolva': 'Copied',
     'Az utolsó letöltések minden lépése és hibája. Jelszó és link-kulcs nem kerül bele.':
         'Every step and error of the last downloads, in Hungarian. Passwords and link keys are left out.',
+    'BlokiMusic – tipp': 'BlokiMusic – tip',
     'Tűzd ki a tálcára': 'Pin it to the taskbar',
     '1.  Kattints jobb gombbal a BlokiMusic ikonjára lent a tálcán.\n2.  Válaszd: „Rögzítés a tálcán”.':
         '1.  Right-click the BlokiMusic icon on the taskbar below.\n2.  Choose “Pin to taskbar”.',

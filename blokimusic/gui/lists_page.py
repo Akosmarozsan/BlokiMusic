@@ -7,6 +7,7 @@ from PySide6.QtCore import Qt, QThreadPool, Signal
 from PySide6.QtWidgets import QHBoxLayout, QPushButton, QVBoxLayout, QWidget
 
 from ..core.engine import Engine
+from ..core.lang import tr
 from ..core.lists import KnownList, KnownLists
 from ..core.models import DownloadRequest, MediaInfo, Mode
 from ..core.settings import Settings
@@ -18,8 +19,9 @@ WIDTHS = {1: 130, 2: 100, WHEN: 150, ACTIONS: 230}
 NARROW = 800                # px: below this the date gives its place to the titles
 
 
-def what(mode: Mode) -> str:
-    return 'dal' if mode is Mode.AUDIO else 'videó'
+def pick(mode: Mode, song: str, video: str) -> str:
+    """The sentence about songs, or the same about videos."""
+    return song if mode is Mode.AUDIO else video
 
 
 class ListsPage(QWidget):
@@ -43,11 +45,11 @@ class ListsPage(QWidget):
         root.setSpacing(20)
         head = QHBoxLayout()
         col = QVBoxLayout()
-        col.addWidget(label('Listák', 'h1'))
-        col.addWidget(label('A letöltött lejátszási listák. Egy gombbal csak az jön le, ami azóta került beléjük.', 'muted', True))
+        col.addWidget(label(tr('Listák'), 'h1'))
+        col.addWidget(label(tr('A letöltött lejátszási listák. Egy gombbal csak az jön le, ami azóta került beléjük.'), 'muted', True))
         head.addLayout(col, 1)
-        self.all_btn = QPushButton('Mindegyik megnézése')
-        self.all_btn.setToolTip('Végignézi a listákat, és ami új bennük, azt a sorba teszi')
+        self.all_btn = QPushButton(tr('Mindegyik megnézése'))
+        self.all_btn.setToolTip(tr('Végignézi a listákat, és ami új bennük, azt a sorba teszi'))
         self.all_btn.clicked.connect(lambda: self.look(self.lists.all()))
         head.addWidget(self.all_btn, 0, Qt.AlignBottom)
         root.addLayout(head)
@@ -56,8 +58,8 @@ class ListsPage(QWidget):
         self.table = plain_table(self.COLS, WIDTHS)
         root.addWidget(self.table, 1)
         self.empty = empty_note(self.table)
-        self.empty.setText('Itt jelennek meg a letöltött lejátszási listák.\n'
-                           'Amit a 2.9.0-s verzió előtt töltöttél le, azt a program még nem ismeri.')
+        self.empty.setText(tr('Itt jelennek meg a letöltött lejátszási listák.\n'
+                              'Amit a 2.9.0-s verzió előtt töltöttél le, azt a program még nem ismeri.'))
         self.refresh()
 
     # ---- rows
@@ -68,7 +70,8 @@ class ListsPage(QWidget):
         self.table.setRowCount(0)
         self.table.setRowCount(len(known))
         for r, k in enumerate(known):
-            fill_row(self.table, r, (k.title, k.site, f'{k.count} {what(k.request.mode)}', when_text(k.time)))
+            fill_row(self.table, r, (k.title, tr(k.site), tr(pick(k.request.mode, '{n} dal', '{n} videó'), n=k.count),
+                                     when_text(k.time)))
             self.table.setCellWidget(r, ACTIONS, self._buttons(k))
         fit_columns(self.table, WIDTHS)
         self.empty.setVisible(not known)
@@ -81,21 +84,21 @@ class ListsPage(QWidget):
         lay = QHBoxLayout(w)
         lay.setContentsMargins(8, 0, 10, 0)
         lay.setSpacing(8)
-        kind = 'dalok' if k.request.mode is Mode.AUDIO else 'videók'
-        new = QPushButton(f'Új {kind}')
+        name = tr(pick(k.request.mode, 'Új dalok', 'Új videók'))
+        new = QPushButton(name)
         new.setObjectName('small')
         new.setFixedWidth(110)
-        new.setAccessibleName(f'Új {kind}: {k.title}')
-        new.setToolTip('Megnézi a listát, és csak azt tölti le, ami a legutóbbi letöltés óta került bele,\n'
-                       'ugyanabba a mappába és ugyanazokkal a beállításokkal.')
+        new.setAccessibleName(f'{name}: {k.title}')
+        new.setToolTip(tr('Megnézi a listát, és csak azt tölti le, ami a legutóbbi letöltés óta került bele,\n'
+                          'ugyanabba a mappába és ugyanazokkal a beállításokkal.'))
         if self._is_waiting(k):
-            new.setText('Keresés…')
+            new.setText(tr('Keresés…'))
             new.setEnabled(False)
         new.clicked.connect(lambda: self.look([k]))
-        folder = QPushButton('Mappa')
+        folder = QPushButton(tr('Mappa'))
         folder.setObjectName('small')
         folder.setFixedWidth(82)
-        folder.setAccessibleName(f'Mappa: {k.title}')
+        folder.setAccessibleName(tr('Mappa') + f': {k.title}')
         folder.setEnabled(bool(k.folder))
         folder.clicked.connect(lambda: open_folder(k.folder))
         lay.addStretch(1)
@@ -131,25 +134,29 @@ class ListsPage(QWidget):
             return
         k, done = self._waiting[0], len(self._looked) + len(self._failed)
         if self._in_queue(k):                     # its songs are known only when they are here
-            self._ready(f'Ez a lista már a sorban van: {k.title}.', None)
+            self._ready(tr('Ez a lista már a sorban van: {title}.', title=k.title), None)
             return
         restyle(self.told, 'muted')
         some = done + len(self._waiting)
-        self.told.setText(f'{done + 1} / {some} lista: {k.title}…' if some > 1 else f'Új {what(k.request.mode)}ok keresése: {k.title}…')
+        self.told.setText(tr('{place} / {count} lista: {title}…', place=done + 1, count=some, title=k.title) if some > 1
+                          else tr(pick(k.request.mode, 'Új dalok keresése: {title}…', 'Új videók keresése: {title}…'), title=k.title))
         job = self._job = Job(lambda: self.lists.look(k, self.engine.fetch_info, self.settings))
         job.signals.done.connect(lambda result: self._looked_at(k, *result))
         job.signals.failed.connect(lambda why, _detail: self._ready('', why=why))
         self.pool.start(job)
 
     def _looked_at(self, k: KnownList, info: MediaInfo, req: DownloadRequest | None) -> None:
-        name = what(k.request.mode)
+        mode = k.request.mode
         if req is None:
-            whole = f' Mind megvan ({info.entry_count}).' if len(self.lists.have(info, k.request.mode)) == info.entry_count else ''
-            self._ready(f'Nincs új {name} ebben a listában: {k.title}.{whole}')
+            text = tr(pick(mode, 'Nincs új dal ebben a listában: {title}.', 'Nincs új videó ebben a listában: {title}.'), title=k.title)
+            if len(self.lists.have(info, mode)) == info.entry_count:
+                text += ' ' + tr('Mind megvan ({count}).', count=info.entry_count)
+            self._ready(text)
             return
         n = len(req.playlist_items)
-        self.found.emit(req, f'{info.title} ({n} új {name})', n, k.site)
-        self._ready(f'{n} új {name} a sorba került: {k.title}.', n)
+        self.found.emit(req, tr(pick(mode, '{title} ({n} új dal)', '{title} ({n} új videó)'), title=info.title, n=n), n, k.site)
+        self._ready(tr(pick(mode, '{n} új dal a sorba került: {title}.', '{n} új videó a sorba került: {title}.'),
+                       n=n, title=k.title), n)
 
     def _ready(self, text: str, new: int | None = 0, why: str = '') -> None:
         k = self._waiting.pop(0)
@@ -167,12 +174,13 @@ class ListsPage(QWidget):
         if single:
             texts = [t for t, _ in self._looked]
         else:
-            texts = [f'{sum(new)} új elem került a sorba {len(new)} listából.' if new else 'Nem találtam újat a listákban.']
+            texts = [tr('{n} új elem került a sorba {lists} listából.', n=sum(new), lists=len(new)) if new
+                     else tr('Nem találtam újat a listákban.')]
             if queued:
-                texts.append(f'{queued} lista már a sorban van.')
+                texts.append(tr('{n} lista már a sorban van.', n=queued))
         if self._failed:
             names = ', '.join(title for title, _ in self._failed)
-            texts.append(f'Nem sikerült megnézni: {names}. {self._failed[0][1]}')
+            texts.append(tr('Nem sikerült megnézni: {titles}.', titles=names) + ' ' + self._failed[0][1])
         restyle(self.told, 'errorText' if self._failed else 'muted')
         self.told.setText(' '.join(texts))
         if single and new and self.isVisible():

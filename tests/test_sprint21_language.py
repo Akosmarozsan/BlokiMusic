@@ -42,7 +42,7 @@ def _texts() -> tuple[dict[str, str], dict[str, str], set[str]]:
     keys: dict[str, str] = {}
     others: dict[str, str] = {}
     every: set[str] = set()
-    for path in sorted((ROOT / 'core').rglob('*.py')):       # gui/ comes with the English window
+    for path in sorted(ROOT.rglob('*.py')):
         if path.name == 'english.py' or path.name in ENGINE_ROOM:
             continue
         tree = ast.parse(path.read_text(encoding='utf-8'))
@@ -88,8 +88,35 @@ def test_every_text_of_the_program_has_an_english_pair():
     # a pattern that recognises Hungarian words in the title of a video is not a text
     missing = {text: where for text, where in (keys | others).items()
                if text not in have and text not in NOT_SHOWN and not re.search(r'\\[bs]', text)}
-    assert len(keys) > 50
+    assert len(keys) > 300
     assert missing == {}
+
+
+def test_the_window_never_shows_a_text_past_tr():
+    """In a function of gui/ every Hungarian text goes through tr(); tables above the functions are translated where shown."""
+    have = {_plain(key) for key in EN}
+    past = []
+    for path in sorted((ROOT / 'gui').glob('*.py')):
+        tree = ast.parse(path.read_text(encoding='utf-8'))
+        above = {id(child): node for node in ast.walk(tree) for child in ast.iter_child_nodes(node)}
+        for node in ast.walk(tree):
+            if not (isinstance(node, ast.Constant) and isinstance(node.value, str)) or isinstance(above[id(node)], ast.Expr):
+                continue
+            if node.value not in have and not HUNGARIAN.search(node.value):
+                continue
+            around, up = [], node
+            while (up := above.get(id(up))) is not None:
+                around.append(up)
+            calls = {ast.unparse(u.func) for u in around if isinstance(u, ast.Call)}
+            if any(isinstance(u, ast.FunctionDef) for u in around) and not calls & {'tr', 'pick'} and not _in_log(node, above):
+                past.append((path.name, node.value))
+    assert past == [('queue_page.py', 'Legjobb')]           # describe_format(): what the history keeps
+
+
+def test_no_english_pair_is_left_over():
+    _, _, every = _texts()
+    used = every | {part for text in every for part in text.split(' · ')}
+    assert [key for key in EN if _plain(key) not in used] == []
 
 
 def test_an_english_pair_has_the_same_places_and_no_hungarian():

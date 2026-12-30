@@ -8,6 +8,7 @@ from PySide6.QtCore import QPointF, QRectF, QSize, Qt, QUrl, Signal
 from PySide6.QtGui import QColor, QDesktopServices, QPainter, QPainterPath, QPen, QPixmap
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton, QWidget
 
+from ..core.lang import tr
 from ..core.links import all_links, short_link
 from ..core.updates import Release
 
@@ -71,14 +72,14 @@ class UpdateBar(QWidget):
         self.text.setWordWrap(True)
         self.text.setTextFormat(Qt.RichText)
         fl.addWidget(self.text, 1)
-        self.download_btn = QPushButton('Letöltés')
+        self.download_btn = QPushButton(tr('Letöltés'))
         self.download_btn.setObjectName('primarySmall')
         self.download_btn.setCursor(Qt.PointingHandCursor)
         self.download_btn.clicked.connect(self.download)
         fl.addWidget(self.download_btn)
-        self.later_btn = QPushButton('Később')
+        self.later_btn = QPushButton(tr('Később'))
         self.later_btn.setObjectName('small')
-        self.later_btn.setToolTip('Elrejti most; a következő indításkor újra szól, amíg nem frissítesz.')
+        self.later_btn.setToolTip(tr('Elrejti most; a következő indításkor újra szól, amíg nem frissítesz.'))
         self.later_btn.clicked.connect(self.hide)
         fl.addWidget(self.later_btn)
         lay.addWidget(frame)
@@ -95,23 +96,24 @@ class UpdateBar(QWidget):
         self.release, self._current = rel, current
         self._render()
         self.download_btn.show()
-        self.later_btn.setText('Később')
+        self.later_btn.setText(tr('Később'))
         self.show()
 
     def _render(self) -> None:
         muted = getattr(self, '_muted', '#97A5B4')
-        self.text.setText(f'<b>Megjelent a BlokiMusic {self.release.version}.</b> '
-                          f'<span style="color:{muted}">Jelenleg: {self._current}. '
-                          f'A beállításaid és az előzményeid megmaradnak.</span>')
+        self.text.setText('<b>' + tr('Megjelent a BlokiMusic {version}.', version=self.release.version) + '</b> '
+                          f'<span style="color:{muted}">'
+                          + tr('Jelenleg: {version}. A beállításaid és az előzményeid megmaradnak.', version=self._current)
+                          + '</span>')
 
     def download(self) -> None:
         if self.release is None:
             return
         QDesktopServices.openUrl(QUrl(self.release.setup_url))
-        self.text.setText('A telepítő letöltése elindult a böngészőben. Ha kész, futtasd, és kövesd a lépéseit; '
-                          'a beállításaid megmaradnak.')
+        self.text.setText(tr('A telepítő letöltése elindult a böngészőben. Ha kész, futtasd, és kövesd a lépéseit; '
+                             'a beállításaid megmaradnak.'))
         self.download_btn.hide()
-        self.later_btn.setText('Bezárás')
+        self.later_btn.setText(tr('Bezárás'))
 
 
 class ResumeBar(QWidget):
@@ -138,15 +140,15 @@ class ResumeBar(QWidget):
         self.text.setWordWrap(True)
         self.text.setTextFormat(Qt.RichText)
         fl.addWidget(self.text, 1)
-        self.go_btn = QPushButton('Folytatás')
+        self.go_btn = QPushButton(tr('Folytatás'))
         self.go_btn.setObjectName('primarySmall')
         self.go_btn.setCursor(Qt.PointingHandCursor)
-        self.go_btn.setToolTip('Onnan folytatja, ahol abbahagyta')
+        self.go_btn.setToolTip(tr('Onnan folytatja, ahol abbahagyta'))
         self.go_btn.clicked.connect(self.accepted)
         fl.addWidget(self.go_btn)
-        self.later_btn = QPushButton('Később')
+        self.later_btn = QPushButton(tr('Később'))
         self.later_btn.setObjectName('small')
-        self.later_btn.setToolTip('Szüneteltetve maradnak a Sor oldalon')
+        self.later_btn.setToolTip(tr('Szüneteltetve maradnak a Sor oldalon'))
         self.later_btn.clicked.connect(self.dismissed)
         fl.addWidget(self.later_btn)
         lay.addWidget(frame)
@@ -168,8 +170,8 @@ class ResumeBar(QWidget):
 
     def _render(self) -> None:
         names = ', '.join(t if len(t) <= 34 else t[:33].rstrip(' ([{\'"„“”‘’–-|,:') + '…' for t in self._titles[:2])
-        more = f' és még {len(self._titles) - 2}' if len(self._titles) > 2 else ''
-        self.text.setText(f'<b>{len(self._titles)} letöltés félbemaradt.</b> '
+        more = ' ' + tr('és még {count}', count=len(self._titles) - 2) if len(self._titles) > 2 else ''
+        self.text.setText('<b>' + tr('{n} letöltés félbemaradt.', n=len(self._titles)) + '</b> '
                           f'<span style="color:{getattr(self, "_muted", "#97A5B4")}">{escape(names)}{more}</span>')
 
 
@@ -187,7 +189,7 @@ class UndoBar(QFrame):
         self.text.setWordWrap(True)
         self.text.setTextFormat(Qt.RichText)
         lay.addWidget(self.text, 1)
-        self.undo_btn = QPushButton('Visszavonás')
+        self.undo_btn = QPushButton(tr('Visszavonás'))
         self.undo_btn.setObjectName('primarySmall')
         self.undo_btn.setCursor(Qt.PointingHandCursor)
         self.undo_btn.clicked.connect(self.undone)
@@ -208,9 +210,9 @@ class SpotifyBar(QFrame):
         self.setObjectName('updateBar')
         lay = QHBoxLayout(self)
         lay.setContentsMargins(16, 12, 16, 12)
-        self.text = QLabel('<b>A hang nem a Spotifyról jön.</b> A program minden dalhoz a teljesen megegyező felvételt '
-                           'keresi meg a YouTube-on, a cím, az előadó és a hossz alapján, és azt tölti le. '
-                           'Ha nincs ilyen, nem tölt le helyette mást.')
+        self.text = QLabel(tr('<b>A hang nem a Spotifyról jön.</b> A program minden dalhoz a teljesen megegyező felvételt '
+                              'keresi meg a YouTube-on, a cím, az előadó és a hossz alapján, és azt tölti le. '
+                              'Ha nincs ilyen, nem tölt le helyette mást.'))
         self.text.setWordWrap(True)
         self.text.setTextFormat(Qt.RichText)
         lay.addWidget(self.text, 1)
@@ -236,15 +238,15 @@ class ClipboardBar(QFrame):
         self.text.setObjectName('muted')
         self.text.setTextFormat(Qt.RichText)
         lay.addWidget(self.text, 1)
-        self.use_btn = QPushButton('Beillesztés és elemzés')
+        self.use_btn = QPushButton(tr('Beillesztés és elemzés'))
         self.use_btn.setObjectName('primarySmall')
         self.use_btn.setCursor(Qt.PointingHandCursor)
         self.use_btn.clicked.connect(lambda: self.accepted.emit(self.url))
         lay.addWidget(self.use_btn)
         self.close_btn = QPushButton('×')
         self.close_btn.setObjectName('iconBtn')
-        self.close_btn.setToolTip('Nem kérem')
-        self.close_btn.setAccessibleName('Ajánlat bezárása')
+        self.close_btn.setToolTip(tr('Nem kérem'))
+        self.close_btn.setAccessibleName(tr('Ajánlat bezárása'))
         self.close_btn.clicked.connect(self.hide)
         lay.addWidget(self.close_btn)
         self.hide()
@@ -264,8 +266,8 @@ class ClipboardBar(QFrame):
         text = getattr(self, '_text', '#E6ECF2')
         links = all_links(self.url)
         many = len(links) > 1
-        shown = f'{len(links)} link' if many else escape(short_link(self.url))
-        self.text.setText(f'{"A vágólapon" if many else "Link a vágólapon"}: '
+        shown = tr('{n} link', n=len(links)) if many else escape(short_link(self.url))
+        self.text.setText(f'{tr("A vágólapon") if many else tr("Link a vágólapon")}: '
                           f'<span style="color:{text}; font-weight:600">{shown}</span>')
         self.text.setToolTip('\n'.join(links[:20]))
-        self.use_btn.setText('Beillesztés' if many else 'Beillesztés és elemzés')
+        self.use_btn.setText(tr('Beillesztés') if many else tr('Beillesztés és elemzés'))
