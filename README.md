@@ -15,7 +15,7 @@
 [![Tesztek](https://github.com/Akosmarozsan/BlokiMusic/actions/workflows/tests.yml/badge.svg)](https://github.com/Akosmarozsan/BlokiMusic/actions/workflows/tests.yml)
 ![Licenc](https://img.shields.io/badge/licenc-MIT-0D1620)
 
-**[Letöltés Windowsra](https://github.com/Akosmarozsan/BlokiMusic/releases/latest/download/BlokiMusic-Setup.exe)** · [Letöltőoldal](https://akosmarozsan.github.io/BlokiMusic/)
+**[Letöltés Windowsra](https://github.com/Akosmarozsan/BlokiMusic/releases/latest/download/BlokiMusic-Setup.exe)** · [Letöltőoldal](https://akosmarozsan.github.io/BlokiMusic/) · [Hibabejelentés](https://github.com/Akosmarozsan/BlokiMusic/issues/new?template=hibabejelentes.yml)
 
 <img src="docs/screenshots/letoltes-video.png" alt="BlokiMusic – letöltés videó módban" width="860">
 
@@ -141,7 +141,7 @@ A **Beállítások → Motor frissítése** gomb letölti a legújabb yt-dlp-t �
 
 ### Napló
 
-A program a letöltések lépéseit és hibáit a `%APPDATA%\BlokiMusic\naplo.txt` fájlba írja (legfeljebb 1 MB, az előző szakasz a `naplo-regi.txt`). A fájl a gépen marad, a program nem küldi el sehova. Jelszó, belépési kulcs és a letöltési linkek titkos része nem kerül bele. Megnyitás: **Beállítások → Napló megnyitása**, vagy egy hibánál a **Részletek** ablakából; ott az eredeti hibaüzenet is kimásolható.
+A program a letöltések lépéseit és hibáit a `%APPDATA%\BlokiMusic\naplo.txt` fájlba írja (legfeljebb 1 MB, az előző szakasz a `naplo-regi.txt`). A fájl a gépen marad, a program nem küldi el sehova. Jelszó, belépési kulcs és a letöltési linkek titkos része nem kerül bele. Megnyitás: **Beállítások → Napló megnyitása**, vagy egy hibánál a **Részletek** ablakából; ott az eredeti hibaüzenet is kimásolható. [Hibabejelentéshez](https://github.com/Akosmarozsan/BlokiMusic/issues/new?template=hibabejelentes.yml) érdemes csatolni; a bejelentés nyilvános, a naplóban pedig ott vannak a letöltött linkek és címek.
 
 ## Kiadás és Windows-telepítő
 

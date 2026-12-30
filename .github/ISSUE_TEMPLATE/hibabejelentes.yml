@@ -1,0 +1,47 @@
+name: Hibabejelentés
+description: Valami nem működik a BlokiMusicban, vagy nem úgy, ahogy vártad.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Köszönjük, hogy szólsz! Ha egy oldalról hirtelen nem megy a letöltés, előbb próbáld ki a **Beállítások → Motor frissítése** gombot, sokszor ez megoldja.
+
+        **A bejelentés nyilvános**, bárki elolvashatja: jelszót és személyes adatot ne írj bele.
+  - type: textarea
+    id: tortent
+    attributes:
+      label: Mi történt?
+      description: Írd le, mit csináltál, mit vártál, és mi lett helyette. Képernyőképet is húzhatsz ide.
+    validations:
+      required: true
+  - type: input
+    id: verzio
+    attributes:
+      label: A program verziója
+      description: Az ablak tetején, a BlokiMusic név mellett látszik.
+      placeholder: például 2.9.0
+    validations:
+      required: true
+  - type: input
+    id: link
+    attributes:
+      label: A link, amivel nem sikerült
+      description: Ha egy letöltéssel volt baj. Enélkül nehéz utánajárni.
+      placeholder: https://…
+  - type: textarea
+    id: uzenet
+    attributes:
+      label: Az eredeti hibaüzenet
+      description: A hiba mellett kattints a Részletek, majd a Másolás gombra, és illeszd be ide.
+      render: text
+  - type: upload
+    id: naplo
+    attributes:
+      label: Napló
+      description: >-
+        Ebből látszik a legtöbb. A fájlválasztóban a Fájlnév mezőbe ezt írd: %APPDATA%\BlokiMusic\naplo.txt.
+        Jelszó nincs benne, de a letöltéseid linkje és címe igen, és a csatolt fájl is nyilvános lesz.
+        Előtte a Beállítások → Napló megnyitása gombbal megnézheted.
+    validations:
+      accept: ".txt"
