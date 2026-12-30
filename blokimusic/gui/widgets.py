@@ -9,6 +9,9 @@ from PySide6.QtGui import QDesktopServices, QFont, QFontMetrics
 from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QHeaderView, QLabel, QPushButton, QSizePolicy, QSpinBox,
                                QTableWidget, QVBoxLayout, QWidget)
 
+CELL = 12                 # px: what the theme keeps free beside the contents of a table cell
+WIDEST = 240              # px: a longer text of a column that is not the title is cut off
+
 
 def label(text: str, name: str = '', wrap: bool = False) -> QLabel:
     lb = QLabel(text)
@@ -31,27 +34,35 @@ def field(caption: str, widget: QWidget) -> QWidget:
 
 
 class Elided(QLabel):
-    """One line of text that ends in "…" where its place ends; text() is still the whole text."""
+    """One line of text that ends in "…" where its place ends; text() is still the whole text. `short`: what is shown
+    instead when the whole text does not fit."""
 
     def __init__(self, name: str = ''):
         super().__init__()
-        self._full = ''
+        self._full = self._short = ''
         if name:
             self.setObjectName(name)
 
     def text(self) -> str:
         return self._full
 
-    def setText(self, text: str) -> None:
-        self._full = text
+    def setText(self, text: str, short: str = '') -> None:
+        self._full, self._short = text, short
         self._fit()
+
+    def sizeHint(self) -> QSize:
+        """The room of the whole text, also while it is cut off."""
+        m = self.contentsMargins()
+        return QSize(self.fontMetrics().horizontalAdvance(self._full) + m.left() + m.right() + 1, super().sizeHint().height())
 
     def resizeEvent(self, event) -> None:
         super().resizeEvent(event)
         self._fit()
 
     def _fit(self) -> None:
-        super().setText(self.fontMetrics().elidedText(self._full, Qt.ElideRight, self.contentsRect().width()))
+        fm, room = self.fontMetrics(), self.contentsRect().width()
+        text = self._short if self._short and fm.horizontalAdvance(self._full) > room else self._full
+        super().setText(fm.elidedText(text, Qt.ElideRight, room))
 
 
 class StatusLabel(QLabel):
@@ -91,11 +102,19 @@ def fill_row(table: QTableWidget, row: int, texts: tuple[str, ...]) -> None:
     table.setRowHeight(row, 50)
     for c, text in enumerate(texts):
         lb = Elided('h3' if c == 0 else '')
-        lb.setContentsMargins(10 if c == 0 else 8, 0, 4, 0)
+        lb.setContentsMargins(8, 0, 4, 0)
         lb.setText(text)
         lb.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
         lb.setToolTip(text)
         table.setCellWidget(row, c, lb)
+
+
+def fit_columns(table: QTableWidget, least: dict[int, int]) -> None:
+    """No text of these columns is cut off, also with larger letters or in another language; `least`: their usual width."""
+    for i, width in least.items():
+        cells = [table.cellWidget(row, i) for row in range(table.rowCount())]
+        table.setColumnWidth(i, max([width, table.horizontalHeader().sectionSizeHint(i),
+                                     *(min(c.sizeHint().width() + CELL, WIDEST) for c in cells)]))
 
 
 def empty_note(table: QTableWidget) -> QLabel:

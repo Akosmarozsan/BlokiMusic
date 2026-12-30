@@ -10,10 +10,11 @@ from ..core.engine import Engine
 from ..core.lists import KnownList, KnownLists
 from ..core.models import DownloadRequest, MediaInfo, Mode
 from ..core.settings import Settings
-from .widgets import StatusLabel, empty_note, fill_row, label, open_folder, plain_table, restyle, when_text
+from .widgets import StatusLabel, empty_note, fill_row, fit_columns, label, open_folder, plain_table, restyle, when_text
 from .workers import Job
 
 WHEN, ACTIONS = 3, 4        # columns
+WIDTHS = {1: 130, 2: 100, WHEN: 150, ACTIONS: 230}
 NARROW = 800                # px: below this the date gives its place to the titles
 
 
@@ -52,7 +53,7 @@ class ListsPage(QWidget):
         root.addLayout(head)
         self.told = StatusLabel()
         root.addWidget(self.told)
-        self.table = plain_table(self.COLS, {1: 130, 2: 100, WHEN: 150, ACTIONS: 222})
+        self.table = plain_table(self.COLS, WIDTHS)
         root.addWidget(self.table, 1)
         self.empty = empty_note(self.table)
         self.empty.setText('Itt jelennek meg a letöltött lejátszási listák.\n'
@@ -69,6 +70,7 @@ class ListsPage(QWidget):
         for r, k in enumerate(known):
             fill_row(self.table, r, (k.title, k.site, f'{k.count} {what(k.request.mode)}', when_text(k.time)))
             self.table.setCellWidget(r, ACTIONS, self._buttons(k))
+        fit_columns(self.table, WIDTHS)
         self.empty.setVisible(not known)
         self.all_btn.setEnabled(bool(known) and not self._waiting)
         self.table.doItemsLayout()
@@ -77,7 +79,7 @@ class ListsPage(QWidget):
     def _buttons(self, k: KnownList) -> QWidget:
         w = QWidget()
         lay = QHBoxLayout(w)
-        lay.setContentsMargins(0, 0, 10, 0)
+        lay.setContentsMargins(8, 0, 10, 0)
         lay.setSpacing(8)
         kind = 'dalok' if k.request.mode is Mode.AUDIO else 'videók'
         new = QPushButton(f'Új {kind}')
@@ -104,6 +106,10 @@ class ListsPage(QWidget):
     def resizeEvent(self, event) -> None:
         super().resizeEvent(event)
         self.table.setColumnHidden(WHEN, self.width() < NARROW)
+
+    def showEvent(self, event) -> None:
+        super().showEvent(event)
+        fit_columns(self.table, WIDTHS)           # the letters have their real size only now
 
     # ---- looking for new songs, one list after the other
     def _is_waiting(self, k: KnownList) -> bool:

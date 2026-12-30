@@ -210,7 +210,7 @@ def test_dragging_changes_the_order_of_the_queue(win):
     assert _titles(page) == ['a', 'b', 'c', 'd']
     _drag_to(page, c, b)
     win.engine.go['a'].set()
-    assert wait_until(lambda: c.running)                                   # and it really comes next
+    assert wait_until(lambda: len(win.engine.started) == 2)                # and it really comes next
     assert win.engine.started == ['a', 'c']
 
 

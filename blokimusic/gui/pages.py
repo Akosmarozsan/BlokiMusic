@@ -33,13 +33,15 @@ from .queue_page import QueuePage  # noqa: F401  (the main window takes it from 
 from .tag_fields import TagFields
 from .theme import THEMES
 from .track_picker import TrackPicker
-from .widgets import (Panels, SegmentButton, StatusLabel, empty_note, field, fill_row, guard_from_wheel, label, open_folder,
+from .widgets import (Panels, SegmentButton, StatusLabel, empty_note, field, fill_row, fit_columns, guard_from_wheel, label, open_folder,
                       plain_table, restyle, when_text)
 from .workers import Job, analyze
 
 # subtitle choice on the video panel: (button text, key); key -> (embed into the video, separate file)
 SUB_MODES = (('Nincs', 'off'), ('A videóba', 'embed'), ('Külön .srt fájl', 'file'), ('Mindkettő', 'both'))
 SUB_FLAGS = {'off': (False, False), 'embed': (True, False), 'file': (False, True), 'both': (True, True)}
+THUMB = QSize(240, 135)
+COVER = QSize(200, 200)
 VISIBLE_LANGS = 4      # language chips shown at once; the rest are in the '+N további' menu
 
 
@@ -164,12 +166,12 @@ class DownloadPage(QWidget):
         ih.setSpacing(20)
         self.thumb = QLabel('▶')
         self.thumb.setObjectName('thumb')
-        self.thumb.setFixedSize(240, 135)
+        self.thumb.setFixedSize(THUMB)
         self.thumb.setAlignment(Qt.AlignCenter)
         ih.addWidget(self.thumb, 0, Qt.AlignTop)
         meta = QVBoxLayout()
         meta.setSpacing(8)
-        chips = QHBoxLayout()
+        chips = FlowLayout(hspacing=6, vspacing=6)      # two lines in a narrow window
         self.site_chip = label('', 'siteChip')
         self.best_chip = label('', 'chip')
         self.subs_chip = label('', 'chip')
@@ -177,7 +179,6 @@ class DownloadPage(QWidget):
         chips.addWidget(self.site_chip)
         chips.addWidget(self.best_chip)
         chips.addWidget(self.subs_chip)
-        chips.addStretch(1)
         meta.addLayout(chips)
         self.title_lbl = label('', 'h2', True)
         self.sub_lbl = label('', 'muted', True)
@@ -375,7 +376,7 @@ class DownloadPage(QWidget):
         cover_col = QVBoxLayout()
         self.cover_lbl = QLabel('♫')
         self.cover_lbl.setObjectName('thumb')
-        self.cover_lbl.setFixedSize(200, 200)
+        self.cover_lbl.setFixedSize(COVER)
         self.cover_lbl.setAlignment(Qt.AlignCenter)
         cover_col.addWidget(self.cover_lbl)
         self.cover_note = label('Borító a forrásból', 'muted')
@@ -633,15 +634,21 @@ class DownloadPage(QWidget):
             return                           # another link is being analysed already
         self.analyze_btn.setEnabled(True)
         self._tell(msg, detail, failed=True)
-        self.info = self._cover = None
+        self._forget_info()
         self.info_card.hide()
-        self.playlist_chk.setText('Teljes lejátszási lista')
         self._update_picker()
         self._fill_qualities([])
         self._set_sub_langs(None)
         self._show_thumb()
         self._show_music()
         self._update_note()
+
+    def _forget_info(self) -> None:
+        """The link on the card is gone, and with it the tick that the program gave to its list (US-61)."""
+        if self.info is not None and self.info.is_playlist:
+            self.playlist_chk.setChecked(False)
+        self.playlist_chk.setText('Teljes lejátszási lista')
+        self.info = self._cover = None
 
     def _tell(self, text: str, detail: str = '', failed: bool = False):
         """The status line; `detail`: the raw text of an error, behind the „Részletek” button."""
@@ -717,7 +724,7 @@ class DownloadPage(QWidget):
         if links == self.links:
             return
         self.links = links
-        self.info = self._cover = None
+        self._forget_info()
         self._asked_url = ''                        # an analysis on its way is of no use any more
         self._tell('')
         self._single_link_card(not links)
@@ -778,28 +785,30 @@ class DownloadPage(QWidget):
     def _date(d: str) -> str:
         return f'{d[:4]}. {d[4:6]}. {d[6:8]}.' if len(d) == 8 and d.isdigit() else ''
 
+    def _picture(self, square: bool, room: QSize) -> QPixmap:
+        """The whole picture of the link without black bars, as large as the room; empty when there is none."""
+        try:
+            img = QImage.fromData(prepare_cover(self._cover, square=square, max_size=2 * room.width()))
+        except Exception:
+            return QPixmap()
+        dpr = self.devicePixelRatioF()
+        pm = QPixmap.fromImage(img).scaled(room * dpr, Qt.KeepAspectRatio, Qt.SmoothTransformation)
+        pm.setDevicePixelRatio(dpr)
+        return pm
+
     def _show_thumb(self):
-        if self._cover:
-            img = QImage.fromData(self._cover)
-            if not img.isNull():
-                self.thumb.setPixmap(QPixmap.fromImage(img).scaled(
-                    QSize(240, 135), Qt.KeepAspectRatioByExpanding, Qt.SmoothTransformation))
-                return
-        self.thumb.setPixmap(QPixmap())
-        self.thumb.setText('▶')
+        pm = self._picture(False, THUMB) if self._cover else QPixmap()
+        self.thumb.setFixedSize(THUMB if pm.isNull() else pm.deviceIndependentSize().toSize())
+        self.thumb.setPixmap(pm)
+        if pm.isNull():
+            self.thumb.setText('▶')
 
     def _show_cover(self, *_):
-        if self._cover and self._info_applies():
-            try:
-                data = prepare_cover(self._cover, square=self.square_chk.isChecked(), max_size=400)
-                img = QImage.fromData(data)
-                self.cover_lbl.setPixmap(QPixmap.fromImage(img).scaled(
-                    QSize(200, 200), Qt.KeepAspectRatio, Qt.SmoothTransformation))
-                self.cover_note.setText('Borító a forrásból' + (' · 1:1 vágva' if self.square_chk.isChecked() else ''))
-                return
-            except Exception:
-                pass
-        self.cover_lbl.setPixmap(QPixmap())
+        pm = self._picture(self.square_chk.isChecked(), COVER) if self._cover and self._info_applies() else QPixmap()
+        self.cover_lbl.setPixmap(pm)
+        if not pm.isNull():
+            self.cover_note.setText('Borító a forrásból' + (' · 1:1 vágva' if self.square_chk.isChecked() else ''))
+            return
         self.cover_lbl.setText('♫')
         self.cover_note.setText('Nincs borító' if self._info_applies() else 'Borító a forrásból')
 
@@ -887,6 +896,8 @@ class DownloadPage(QWidget):
 # ===================================================================== Előzmények
 class HistoryPage(QWidget):
     COLS = ['Cím', 'Forrás', 'Formátum', 'Méret', 'Dátum', 'Művelet']
+    WIDTHS = {1: 120, 2: 140, 3: 90, 4: 150, 5: 110}
+    NARROW = 900           # px: below this the format and the size give their place to the titles
 
     def __init__(self, history: History):
         super().__init__()
@@ -897,7 +908,7 @@ class HistoryPage(QWidget):
         head = QHBoxLayout()
         col = QVBoxLayout()
         col.addWidget(label('Előzmények', 'h1'))
-        col.addWidget(label('A befejezett letöltések listája, a legújabb elöl.', 'muted'))
+        col.addWidget(label('A befejezett letöltések listája, a legújabb elöl.', 'muted', True))
         head.addLayout(col, 1)
         self.search = QLineEdit()
         self.search.setPlaceholderText('Keresés cím vagy forrás szerint')
@@ -913,7 +924,7 @@ class HistoryPage(QWidget):
         self.undo_bar = UndoBar()
         self.undo_bar.undone.connect(self._undo)
         root.addWidget(self.undo_bar)
-        self.table = plain_table(self.COLS, {1: 120, 2: 140, 3: 90, 4: 150, 5: 110})
+        self.table = plain_table(self.COLS, self.WIDTHS)
         root.addWidget(self.table, 1)
         self.empty = empty_note(self.table)
         self.refresh()
@@ -923,11 +934,12 @@ class HistoryPage(QWidget):
         self.table.setRowCount(0)
         self.table.setRowCount(len(items))   # all at once: adding them one by one is slow in a long list
         for r, it in enumerate(items):
-            fill_row(self.table, r, (it.get('title', ''), it.get('site', ''), it.get('format', ''),
-                                     human_size(it.get('size', 0)), when_text(it.get('time', 0))))
+            form, size = it.get('format', ''), human_size(it.get('size', 0))
+            fill_row(self.table, r, (it.get('title', ''), it.get('site', ''), form, size, when_text(it.get('time', 0))))
+            self.table.cellWidget(r, 0).setToolTip('\n'.join((it.get('title', ''), ' · '.join(t for t in (form, size) if t))))
             bw = QWidget()
             bl = QHBoxLayout(bw)
-            bl.setContentsMargins(6, 0, 6, 0)
+            bl.setContentsMargins(8, 0, 10, 0)
             btn = QPushButton('Mappa')
             btn.setObjectName('small')
             files = it.get('files') or []
@@ -935,10 +947,20 @@ class HistoryPage(QWidget):
             btn.clicked.connect(lambda _=False, f=files: open_folder(f[0]))
             bl.addWidget(btn)
             self.table.setCellWidget(r, 5, bw)
+        fit_columns(self.table, self.WIDTHS)
         self.empty.setText(f'Nincs találat erre: „{self.search.text().strip()}”.' if self.history.items
                            else 'Még nincs befejezett letöltés.')
         self.empty.setVisible(not items)
         self.clear_btn.setEnabled(bool(self.history.items))
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        for i in (2, 3):
+            self.table.setColumnHidden(i, self.table.width() < self.NARROW)
+
+    def showEvent(self, event) -> None:
+        super().showEvent(event)
+        fit_columns(self.table, self.WIDTHS)       # the letters have their real size only now
 
     def item_added(self) -> None:
         """A download finished while the page is open."""
