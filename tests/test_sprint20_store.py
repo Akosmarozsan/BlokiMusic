@@ -1,5 +1,6 @@
 """US-36: the Microsoft Store package: its files, its trial, and what the program does differently in it."""
 import ctypes
+import hashlib
 import importlib.util
 import os
 import re
@@ -48,6 +49,10 @@ def test_manifest_is_filled_in(program):
     assert identity['Version'] == blokimusic.__version__ + '.0'         # the Store wants the fourth number to be 0
     assert identity['ProcessorArchitecture'] == 'x64'
     assert root.find('m:Properties/m:DisplayName', NS).text == 'BlokiMusic'
+    # the family name Partner Center shows ends with 64 bits of the publisher's SHA-256, in letters
+    bits = int.from_bytes(hashlib.sha256(identity['Publisher'].encode('utf-16-le')).digest()[:8], 'big') << 1
+    code = ''.join('0123456789abcdefghjkmnpqrstvwxyz'[bits >> 5 * i & 31] for i in range(12, -1, -1))
+    assert f"{identity['Name']}_{code}" == 'Marozsnkos.BlokiMusic_gcc0ex6y449gy'
     assert [r.get('Language') for r in root.findall('m:Resources/m:Resource', NS)] == ['hu-HU']
     app = root.find('m:Applications/m:Application', NS)
     assert (app.get('Id'), app.get('Executable')) == ('BlokiMusic', 'BlokiMusic.exe')
