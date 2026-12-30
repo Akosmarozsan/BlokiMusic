@@ -6,16 +6,17 @@ import time
 
 import pytest
 from conftest import FF, ffprobe, run
-from range_server import write_feed
+from range_server import RangeServer, write_feed
 from yt_dlp import YoutubeDL
 from yt_dlp.extractor.youtube import YoutubeTabIE
-from yt_dlp.utils import ExtractorError
+from yt_dlp.utils import DownloadError, ExtractorError
 
 from blokimusic.core.engine import Engine
+from blokimusic.core.errors import friendly_error
 from blokimusic.core.info import tags_from_info
-from blokimusic.core.job import Job
+from blokimusic.core.job import DownloadPaused, Job
 from blokimusic.core.lists import KnownLists
-from blokimusic.core.models import DownloadRequest, Mode
+from blokimusic.core.models import DownloadRequest, Mode, Status
 from blokimusic.core.queue import Task
 from blokimusic.core.saved_queue import SavedQueue
 from blokimusic.core.settings import Settings
@@ -248,3 +249,73 @@ def test_a_podcast_is_named_as_in_its_feed(server, own_tags, tmp_path):
     res = Engine().download(DownloadRequest(url=feed, output_dir=str(tmp_path), mode=Mode.AUDIO, audio_format='mp3', playlist=True))
     tags = read_tags(res.files[0])[0]
     assert tags['title'] == 'A 12. adás' and tags['album'] == 'Teszt Lista'
+
+
+# ---------------------------------------------------------------- US-79: one way from 0 to 100%
+@pytest.fixture(scope='module')
+def apart(tmp_path_factory):
+    """Picture and sound in two files, as most big sites have them, and slow enough to be watched."""
+    root = tmp_path_factory.mktemp('kulon')
+    run([FF, '-f', 'lavfi', '-i', 'testsrc2=size=640x360:rate=25', '-t', '4', '-c:v', 'libx264', '-b:v', '1200k', '-pix_fmt', 'yuv420p',
+         str(root / 'kep.mp4')])
+    run([FF, '-f', 'lavfi', '-i', 'anoisesrc=r=44100', '-t', '4', '-c:a', 'aac', '-b:a', '192k', str(root / 'hang.m4a')])
+    site = RangeServer(root, rate=500_000)
+    yield site
+    site.close()
+
+
+def _apart(site, known: bool) -> Job:
+    kinds = ({'format_id': 'kep', 'ext': 'mp4', 'vcodec': 'avc1', 'acodec': 'none', 'height': 360, 'width': 640},
+             {'format_id': 'hang', 'ext': 'm4a', 'vcodec': 'none', 'acodec': 'mp4a.40.2'})
+    formats = [k | {'url': f'{site.url}/{name}'} | ({'filesize': os.path.getsize(os.path.join(site.root, name))} if known else {})
+               for k, name in zip(kinds, ('kep.mp4', 'hang.m4a'))]
+    job = Job()
+    job.info = {'id': 'x', 'title': 'Külön', 'webpage_url': site.url, 'extractor': 'x', 'extractor_key': 'X', 'formats': formats}
+    return job
+
+
+def _watched(job, site, out, seen, stop=lambda p: None):
+    def show(p):
+        seen.append((p.status, p.percent))
+        stop(p)
+    return Engine().download(DownloadRequest(url=site.url, output_dir=str(out)), show, job=job)
+
+
+@needs_ffmpeg
+@pytest.mark.parametrize('known', [True, False])
+def test_the_percentage_goes_from_0_to_100_once(apart, tmp_path, known):
+    seen, asked = [], len(apart.log)
+    res = _watched(_apart(apart, known), apart, tmp_path, seen)
+    assert {s['codec_type'] for s in ffprobe(res.files[0])['streams']} >= {'video', 'audio'}
+    assert [path for path, _ in apart.log[asked:]] == ['/kep.mp4', '/hang.m4a']
+    percents = [p for _, p in seen]
+    assert percents == sorted(percents) and percents[0] < 20 and percents[-1] == 100
+    loading = [s is Status.DOWNLOADING for s, _ in seen]
+    assert loading == sorted(loading, reverse=True)              # nothing says "processing" between the two
+    picture, sound = (os.path.getsize(os.path.join(apart.root, n)) for n in ('kep.mp4', 'hang.m4a'))
+    share = 100 * picture / (picture + sound) if known else 90
+    assert len({p for p in percents if share < p < 100}) > 3     # the sound moves it too
+
+
+@needs_ffmpeg
+def test_the_percentage_does_not_step_back_when_the_sound_goes_on_after_a_pause(apart, tmp_path):
+    job, first, then = _apart(apart, True), [], []
+
+    def stop(p):
+        if p.status is Status.DOWNLOADING and p.percent > 88:
+            job.pause.set()
+    with pytest.raises(DownloadPaused):
+        _watched(job, apart, tmp_path, first, stop)
+    job.pause.clear()
+    _watched(job, apart, tmp_path, then)
+    percents = [p for s, p in first + then if s is not Status.PAUSED]
+    assert percents == sorted(percents) and then[0][1] < 100
+
+
+# ---------------------------------------------------------------- US-80: two errors that were "unknown"
+@pytest.mark.parametrize('raw, start', [
+    ('ERROR: [TikTok] 7139980461132074283: Your IP address is blocked from accessing this post', 'Az oldal nem engedi megnyitni ezt a tartalmat'),
+    ('ERROR: There are no entries', 'Ezen a linken nem találtam'),
+])
+def test_the_reason_is_told(raw, start):
+    assert friendly_error(DownloadError(raw)).startswith(start)

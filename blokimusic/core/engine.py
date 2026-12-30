@@ -19,7 +19,7 @@ from .errors import (BlokiMusicError, asks_if_robot, before_processing, cause_of
                      too_busy, whole_text)
 from .files import move_into_place
 from .formats import VideoPreview, preview
-from .fragments import SIZE, PiecesPP, arrived, pieces_per_item
+from .fragments import SIZE, PiecesPP, arrived, of_all, pieces_per_item
 from .info import parse_info, picture_size
 from .job import DownloadPaused, Job, release
 from .log import log
@@ -289,8 +289,8 @@ class _Downloader:
             speed, eta = d.get('speed'), d.get('eta')
             if eta is not None and speed and info.get(SIZE):
                 eta = int((info[SIZE] - done) / speed)
-            self._send(Status.DOWNLOADING, min(pct, 100.0), speed=speed, eta=eta)
-        elif d['status'] == 'finished':
+            self._send(Status.DOWNLOADING, of_all(info, min(pct, 100.0)), speed=speed, eta=eta)
+        elif d['status'] == 'finished' and of_all(info, 100.0) == 100.0:
             self._send(Status.PROCESSING, 100.0)
 
     def _count_bytes(self, d: dict[str, Any]) -> None:
@@ -698,15 +698,10 @@ class Engine:
                 return ydl.extract_info(req.url, download=True)
             return ydl.process_ie_result(ydl.sanitize_info(job.info, True), download=True)
 
-        before = job.percents.get(0, 0.0)        # how far it was when it stopped
-
         def show(p: Progress) -> None:
-            """The row does not step back when it continues: a piece on its way counts again as soon as it goes on."""
-            nonlocal before
+            """The row does not step back, not when it continues either: a piece on its way counts again as soon as it goes on."""
             if p.status is Status.DOWNLOADING:
-                if p.percent >= before:
-                    before = 0.0
-                job.percents[0] = p.percent = max(p.percent, before)
+                job.percents[0] = p.percent = max(p.percent, job.percents.get(0, 0.0))
             emit(p)
 
         errors: list[str] = []

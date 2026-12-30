@@ -73,7 +73,9 @@ _KNOWN = [
                                              'Ez többnyire elmúlik; próbáld újra később.'),
     (r'impersonat', 'Ez az oldal csak böngészőnek válaszol, és most nem sikerült annak látszani. Próbáld újra '
                     'kicsit később.'),
-    (r'no video (could be )?found|no videos? found|there is no video|no media found|no video formats found|'
+    (r'\bip (address )?(is|was|has been) blocked', 'Az oldal nem engedi megnyitni ezt a tartalmat erről az internetkapcsolatról. '
+                                                'Lehet, hogy törölték, vagy csak máshonnan érhető el.'),
+    (r'no video (could be )?found|no videos? found|there (is no video|are no entries)|no media found|no video formats found|'
      r'does not have (a|any) videos?', 'Ezen a linken nem találtam letölthető videót vagy zenét.'),
     (r'video (is )?unavailable|(content|tweet|video|clip|broadcast) is (unavailable|unreachable|not available|'
      r'no longer available)|video not available|no longer available|has been removed|does not exist|'
