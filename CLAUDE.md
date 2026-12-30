@@ -92,6 +92,7 @@ docs/              letöltőoldal (index.html, saját betűk, .nojekyll, robots.
 tests/             test_sprint<N>_<téma>.py – sprintenként
 .github/workflows/ tests.yml (minden push/PR, Linux), release.yml (main, Windows-build + kiadás), winget.yml (új kiadás után: próba, beküldés),
                    store.yml (Store-csomag építése és próbája; semmit nem küld be)
+.github/ISSUE_TEMPLATE/ hibabejelentes.yml (US-73, a hibabejelentő űrlap; a program gombjaira hivatkozik, ha átnevezed őket, itt is írd át)
 .signpath/         SignPath-aláírás konfigurációja
 ```
 
