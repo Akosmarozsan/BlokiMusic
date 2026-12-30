@@ -1,4 +1,5 @@
 # Installer acceptance test (runs on the GitHub Actions Windows machine).
+# US-60: the wizard follows the language of Windows, and it installs in Hungarian and in English too.
 # US-22: per-user install + uninstall entry; US-23: desktop + Start menu shortcuts; US-24: app self-test.
 param([Parameter(Mandatory = $true)][string]$Setup)
 $ErrorActionPreference = 'Stop'
@@ -11,11 +12,19 @@ $Shell = New-Object -ComObject WScript.Shell
 function Step($text) { Write-Host "== $text" }
 function Fail($text) { throw "TESZT HIBA: $text" }
 
-function Install($tasks) {
+# az elso inditas es a telepito is a Windows nyelvet koveti: magyar Windowson magyar, minden mason angol (US-59, US-60)
+$WindowsLanguage = if ((Get-UICulture).TwoLetterISOLanguageName -eq 'hu') { 'hu' } else { 'en' }
+$OtherLanguage = if ($WindowsLanguage -eq 'hu') { 'en' } else { 'hu' }
+
+function Install($tasks, $language, $extra = @()) {
     $log = Join-Path $env:RUNNER_TEMP "install-$([guid]::NewGuid()).log"
-    $p = Start-Process $Setup -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/TASKS=$tasks", "/LOG=$log" -Wait -PassThru
+    $argv = @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/TASKS=$tasks", "/LOG=$log") + $extra
+    $p = Start-Process $Setup -ArgumentList $argv -Wait -PassThru
     if ($p.ExitCode -ne 0) { Get-Content $log -Tail 40; Fail "telepito kilepesi kod: $($p.ExitCode)" }
     if (-not (Test-Path $RegKey)) { Fail 'nincs eltavolitasi bejegyzes (Alkalmazasok lista)' }
+    $used = (Get-ItemProperty $RegKey).'Inno Setup: Language'
+    if ($used -ne $language) { Fail "a telepito nyelve: $used, vart: $language" }
+    Write-Host "   a telepito nyelve: $used"
     $dir = (Get-ItemProperty $RegKey).InstallLocation
     $exe = Join-Path $dir 'BlokiMusic.exe'
     if (-not (Test-Path $exe)) { Fail "nincs telepitett exe: $exe" }
@@ -36,7 +45,7 @@ function Uninstall($exe) {
 }
 
 Step '1. telepites asztali ikonnal'
-$exe = Install 'desktopicon'
+$exe = Install 'desktopicon' $WindowsLanguage
 foreach ($lnk in @($Desktop, $StartMenu)) {
     if (-not (Test-Path $lnk)) { Fail "hianyzo parancsikon: $lnk" }
     $target = $Shell.CreateShortcut($lnk).TargetPath
@@ -57,9 +66,7 @@ foreach ($f in 'deno.exe', 'LICENSE.md') {
 }
 if ((Get-Content $out -Raw) -notmatch 'js deno \d') { Fail 'a program nem latja a denot' }
 
-# US-59: az elso inditas a Windows nyelvet koveti: magyar Windowson magyar, minden mason angol
-$language = if ((Get-UICulture).TwoLetterISOLanguageName -eq 'hu') { 'hu' } else { 'en' }
-if (-not (Get-Content $out -Raw).Contains("language $language ")) { Fail "nem a Windows nyelven indul (vart: $language)" }
+if (-not (Get-Content $out -Raw).Contains("language $WindowsLanguage ")) { Fail "nem a Windows nyelven indul (vart: $WindowsLanguage)" }
 
 Step '3. eltavolitas'
 # US-63: a munkamappa a felkesz letoltesekkel egyutt eltunik, a beallitasok maradnak
@@ -75,8 +82,8 @@ if (Test-Path (Split-Path $work)) { Fail "a munkamappa az eltavolitas utan is me
 if (-not (Test-Path $kept)) { Fail 'az eltavolito a beallitasok mappajat is torolte' }
 Remove-Item $kept
 
-Step '4. telepites asztali ikon nelkul'
-$exe = Install ''
+Step '4. telepites asztali ikon nelkul, a masik nyelven'
+$exe = Install '' $OtherLanguage "/LANG=$OtherLanguage"
 if (Test-Path $Desktop) { Fail 'asztali ikon keszult, pedig nem kertuk' }
 if (-not (Test-Path $StartMenu)) { Fail 'Start menu parancsikon hianyzik' }
 Uninstall $exe

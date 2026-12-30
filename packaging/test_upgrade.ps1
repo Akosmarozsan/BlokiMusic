@@ -94,6 +94,8 @@ Write-Json (Join-Path $OldCfg 'ffmpeg\marker.json') @{ ffmpeg = 'regi' }
 Step '3. frissites a BlokiMusic telepitovel (csendben, feladatlista nelkul: a regi valasztas marad)'
 $reg = Run-Setup $Setup @()
 if ($reg.DisplayName -ne 'BlokiMusic') { Fail "a bejegyzes neve: $($reg.DisplayName)" }
+$language = $reg.'Inno Setup: Language'        # the old installer was Hungarian, so is its update (US-60)
+if ($language -ne 'hu') { Fail "a frissites nyelve: $language, vart: hu" }
 if ($reg.DisplayVersion -ne $Version) { Fail "a bejegyzes verzioja: $($reg.DisplayVersion), vart: $Version" }
 $named = @(Get-ChildItem $UninstallRoot | Get-ItemProperty | Where-Object { $_.DisplayName -in @('MediaGrab', 'BlokiMusic') })
 if ($named.Count -ne 1) { Fail "$($named.Count) bejegyzes az Alkalmazasok listajaban (1 kell)" }
