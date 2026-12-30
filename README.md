@@ -6,7 +6,7 @@
 
 **Ingyenes, nyílt forrású videó- és zeneletöltő Windowsra – YouTube, SoundCloud, Vimeo és 1000+ oldal, MP3 borítóval és előadóval.**
 
-*Free, open-source video & music downloader for Windows (yt-dlp GUI): YouTube, SoundCloud, Vimeo and 1000+ sites, MP3 with album art and artist tags. The program and its installer speak English and Hungarian.*
+*Free, open-source video & music downloader for Windows (yt-dlp GUI): YouTube, SoundCloud, Vimeo and 1000+ sites, MP3 with album art and artist tags. The program and its installer speak English and Hungarian: [download page in English](https://akosmarozsan.github.io/BlokiMusic/en/).*
 
 ![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)
 ![PySide6](https://img.shields.io/badge/GUI-PySide6%20%28Qt%29-41CD52?logo=qt&logoColor=white)
@@ -83,13 +83,13 @@ A BlokiMusic színe az acélkék **#80A2BC** (RGB 128, 162, 188): ez a fő gomb,
 - **Világos**: világos háttér; a vékony vonalak és pipák a kék sötétebb árnyalatát (#4A7290) kapják, hogy fehéren is jól látsszanak.
 - **OLED fekete**: valódi fekete (#000000) háttér. OLED-kijelzőn ezek a képpontok ki vannak kapcsolva, ez kíméli az akkumulátort, sötét szobában pedig kevésbé világít a képernyő. A kártyákat vékony keret választja el.
 
-A letöltőoldalon ugyanez a három téma választható a jobb felső sarokban.
+A letöltőoldalon ugyanez a három téma választható a jobb felső sarokban, mellette az oldal nyelve (magyar vagy angol).
 
 ## Telepítés
 
 ### Windows – a legegyszerűbb
 
-**[⭳ BlokiMusic-Setup.exe letöltése](https://github.com/Akosmarozsan/BlokiMusic/releases/latest/download/BlokiMusic-Setup.exe)** – vagy a letöltőoldalon: **https://akosmarozsan.github.io/BlokiMusic/**
+**[⭳ BlokiMusic-Setup.exe letöltése](https://github.com/Akosmarozsan/BlokiMusic/releases/latest/download/BlokiMusic-Setup.exe)** – vagy a letöltőoldalon: **https://akosmarozsan.github.io/BlokiMusic/** ([angolul](https://akosmarozsan.github.io/BlokiMusic/en/))
 
 Nyisd meg, és kattints a Tovább gombokra. A telepítő a Windows nyelvén szól (magyarul vagy angolul), rendszergazdai jog nem kell hozzá, asztali ikont is készít, és a Windows sötét vagy világos módját követi. Első indításkor a program a tálcára rögzítést is megmutatja.
 

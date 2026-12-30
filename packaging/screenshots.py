@@ -7,7 +7,8 @@ download) and writes:
 
   docs/screenshots/  letoltes-video.png, letoltes-zene.png, sor.png, listak.png, beallito-varazslo.png (dark theme)
                      tema-vilagos.png, tema-oled.png, beallitasok.png (the three themes, Settings > Téma)
-  docs/assets/       app.webp (1280 wide), app-800.webp  (the download page's picture)
+  docs/assets/       app.webp (1280 wide), app-800.webp  (the download page's picture),
+                     app-en.webp, app-en-800.webp  (the same in English, for docs/en/)
 """
 from __future__ import annotations
 
@@ -24,7 +25,7 @@ sys.path.insert(0, ROOT)
 from PIL import Image, ImageDraw  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
-from blokimusic.core import ffmpeg_setup as fs  # noqa: E402
+from blokimusic.core import ffmpeg_setup as fs, lang  # noqa: E402
 from blokimusic.core.checks import Check, Level  # noqa: E402
 from blokimusic.core.info import parse_info  # noqa: E402
 from blokimusic.core.models import AudioSource, DownloadRequest, ListSeen, MediaInfo, Mode, Status  # noqa: E402
@@ -92,13 +93,34 @@ def grab(app: QApplication, widget, name: str, w: int, h: int) -> str:
     return path
 
 
+def show_video(win: MainWindow, title: str, channel: str) -> None:
+    """The download page with an analysed video, 1080p and a separate subtitle file chosen."""
+    page = win.download_page
+    page.url.setText('https://www.youtube.com/watch?v=aB3xY9kLm2Q')
+    page.set_info(MediaInfo(url=page.url.text(), title=title, uploader=channel, upload_date='20251014', duration=252, site='Youtube',
+                            heights=[2160, 1440, 1080, 720, 480, 360], max_fps=60,
+                            subtitles=[SubtitleLang(c) for c in ('hu', 'en', 'de', 'fr', 'es', 'it')]),
+                  sunset_thumb())
+    page.video_btn.setChecked(True)
+    page.subs_btns['file'].setChecked(True)      # subtitles as .srt next to the video (Sprint 10)
+    page.quality.setCurrentIndex(page.quality.findData(1080))
+    win.go(0)
+
+
+def page_picture(shot: str, name: str) -> None:
+    """The download page's picture, in two sizes."""
+    im = Image.open(shot).convert('RGB')
+    im.save(os.path.join(ASSETS, f'{name}.webp'), 'WEBP', quality=82, method=6)
+    im.resize((800, round(im.height * 800 / im.width)), Image.LANCZOS).save(
+        os.path.join(ASSETS, f'{name}-800.webp'), 'WEBP', quality=82, method=6)
+
+
 def main() -> int:
     app = QApplication.instance() or QApplication(sys.argv)
     tmp = tempfile.mkdtemp()
     settings_path = os.path.join(tmp, 's.json')
     # no clipboard offer: the pictures must not depend on what happens to be on the clipboard
-    s = Settings(output_dir=OUT_DIR, language='hu', setup_done=True, taskbar_tip_shown=True, clipboard_links=False)
-    s.save(settings_path)
+    Settings(output_dir=OUT_DIR, language='hu', setup_done=True, taskbar_tip_shown=True, clipboard_links=False).save(settings_path)
     win = MainWindow(settings_path, os.path.join(tmp, 'h.json'))
     win.banner.hide()                     # FFmpeg is found on a real machine after setup
     win.engine_info.setText('yt-dlp 2026.12.12\nFFmpeg: rendben')
@@ -107,19 +129,8 @@ def main() -> int:
     page = win.download_page
 
     # --- download, video
-    page.url.setText('https://www.youtube.com/watch?v=aB3xY9kLm2Q')
-    page.set_info(MediaInfo(url=page.url.text(), title='Naplemente a Balatonon – drónfelvétel 4K',
-                            uploader='Minta Csatorna', upload_date='20251014', duration=252, site='Youtube',
-                            heights=[2160, 1440, 1080, 720, 480, 360], max_fps=60,
-                            subtitles=[SubtitleLang(c) for c in ('hu', 'en', 'de', 'fr', 'es', 'it')]),
-                  sunset_thumb())
-    page.video_btn.setChecked(True)
-    page.subs_btns['file'].setChecked(True)      # subtitles as .srt next to the video (Sprint 10)
-    i = page.quality.findData(1080)
-    if i >= 0:
-        page.quality.setCurrentIndex(i)
-    win.go(0)
-    video = grab(app, win, 'letoltes-video.png', 1280, 820)
+    show_video(win, 'Naplemente a Balatonon – drónfelvétel 4K', 'Minta Csatorna')
+    page_picture(grab(app, win, 'letoltes-video.png', 1280, 820), 'app')
     for theme, name in (('light', 'tema-vilagos.png'), ('oled', 'tema-oled.png')):
         win.set_theme(theme)
         grab(app, win, name, 1280, 820)
@@ -197,11 +208,17 @@ def main() -> int:
     grab(app, dlg, 'beallito-varazslo.png', 720, 680)
     dlg.hide()
 
-    # --- the download page's picture
-    im = Image.open(video).convert('RGB')
-    im.save(os.path.join(ASSETS, 'app.webp'), 'WEBP', quality=82, method=6)
-    im.resize((800, round(im.height * 800 / im.width)), Image.LANCZOS).save(
-        os.path.join(ASSETS, 'app-800.webp'), 'WEBP', quality=82, method=6)
+    # --- the English download page's picture
+    lang.use('en')
+    Settings(output_dir=OUT_DIR.replace('Felhasznalo', 'User'), language='en', setup_done=True, taskbar_tip_shown=True,
+             clipboard_links=False).save(settings_path)
+    win = MainWindow(settings_path, os.path.join(tmp, 'h.json'))
+    win.banner.hide()
+    win.engine_info.setText('yt-dlp 2026.12.12\nFFmpeg: OK')
+    win.show()
+    show_video(win, 'Sunset over Lake Balaton – 4K drone footage', 'Sample Channel')
+    page_picture(grab(app, win, os.path.join(tmp, 'app-en.png'), 1280, 820), 'app-en')
+    win.hide()
     print('kész:', ', '.join(sorted(os.listdir(SHOTS))))
     return 0
 

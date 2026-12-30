@@ -13,7 +13,7 @@ Chromium; the tests use the same). Writes:
                       GitHub: Settings, General, Social preview)
   packaging/store/    the icons only the Microsoft Store's package needs
   docs/assets/        icon.png (256), icon-72.png, icon-36.png, favicon.png (64), favicon-32.png,
-                      favicon-16.png, apple-touch-icon.png (180), og.png (1200x630)
+                      favicon-16.png, apple-touch-icon.png (180), og.png, og-en.png (1200x630)
 
 Small sizes: the mosaic has 48 cells a side, so below 160 px a cell is under 3.3 px and the thin
 gaps between cells turn into a blurry grid (moire). There every cell becomes plain pixels instead
@@ -237,14 +237,17 @@ body {{ width: 1200px; height: 630px; background: {bg}; position: relative; over
 .tile {{ position: absolute; left: 96px; top: 105px; width: 420px; height: 420px; }}
 .word {{ position: absolute; left: 588px; top: 236px; width: 520px; }}
 .bar {{ position: absolute; left: 590px; top: 342px; width: 80px; height: 7px; border-radius: 4px; background: {brand}; }}
-p {{ position: absolute; left: 588px; top: 374px; width: 600px; margin: 0; font-size: 32px; line-height: 1.3;
+p {{ position: absolute; left: 588px; top: 374px; width: 600px; margin: 0; font-size: {size}px; line-height: 1.3;
      color: {muted}; }}
 </style></head><body>
 <img class="tile" src="{tile}" alt="">
 <img class="word" src="{word}" alt="BlokiMusic">
 <div class="bar"></div>
-<p>Ingyenes videó- és zeneletöltő Windowsra</p>
+<p>{text}</p>
 </body></html>'''
+# file, text, letter size: each text fits in one line
+OG_CARDS = (('og.png', 'Ingyenes videó- és zeneletöltő Windowsra', 32),
+            ('og-en.png', 'Free video and music downloader for Windows', 26))
 
 # The GitHub repo's link card: the lockup, and the real program on the brand colour. The sidebar of the
 # screenshot (232 of its 1280 px) is cropped off, because the logo is already on the card.
@@ -370,10 +373,11 @@ def render_all() -> None:
         touch = Image.new('RGBA', (180, 180), _hex(logo.tile) + (255,))   # iOS rounds the corners itself
         touch.alpha_composite(icons[180])
         touch.convert('RGB').save(os.path.join(docs, 'apple-touch-icon.png'))
-        og = OG_HTML.format(fonts=_fonts(), bg=logo.background, brand=logo.bar_fill, muted=TEXT_MUTED,
-                            tile=_uri(_png_bytes(tile(420)), 'image/png'),
-                            word=_uri(wordmark_svg(logo).encode(), 'image/svg+xml'))
-        html_png(og, 1200, 630).save(os.path.join(docs, 'og.png'))
+        for name, text, size in OG_CARDS:
+            og = OG_HTML.format(fonts=_fonts(), bg=logo.background, brand=logo.bar_fill, muted=TEXT_MUTED, text=text, size=size,
+                                tile=_uri(_png_bytes(tile(420)), 'image/png'),
+                                word=_uri(wordmark_svg(logo).encode(), 'image/svg+xml'))
+            html_png(og, 1200, 630).save(os.path.join(docs, name))
 
         # the GitHub repo
         with open(os.path.join(ROOT, 'docs', 'screenshots', 'letoltes-video.png'), 'rb') as f:

@@ -83,14 +83,14 @@ packaging/         blokimusic.iss (Inno Setup), build_windows.bat, test_installe
                    test_motor.py (motorcsere és visszaállás a kész exében, a CI futtatja),
                    hooks/ (PyInstaller: minden Python-alapmodul bekerül, mert egy későbbi yt-dlp mást is használhat),
                    brand/BlokiMusic-banner.svg (a logó mesterfájlja, a tulajdonos lapjával, ne szerkeszd),
-                   brand_assets.py (ikonok, telepítőképek, og.png és github-card.png a mesterfájlból), screenshots.py,
+                   brand_assets.py (ikonok, telepítőképek, og.png, og-en.png és github-card.png a mesterfájlból), screenshots.py,
                    winget/ + winget_manifest.py (US-34: a winget-csomag leírása; az azonosító `BlokiMusic.BlokiMusic`, nem változhat),
                    test_winget.ps1 (telepítés és eltávolítás wingettel, a winget.yml futtatja a megjelent kiadással),
                    store/ + store_package.py (US-36: Microsoft Store-csomag, MSIX; a név és a kiadó a Partner Centerből
                    való, egyezniük kell; az Application Id nem változhat), test_store.ps1 + test_store.py (próba a telepített
                    csomagban), test_store_cert.ps1 (a Microsoft ellenőrzője),
                    version_info.py (az exe terméknév- és verzióadatai, PyInstaller --version-file)
-docs/              letöltőoldal (index.html, saját betűk, .nojekyll, robots.txt, sitemap.xml)
+docs/              letöltőoldal (index.html magyarul, en/index.html angolul, saját betűk, .nojekyll, robots.txt, sitemap.xml)
 tests/             test_sprint<N>_<téma>.py – sprintenként
 .github/workflows/ tests.yml (minden push/PR, Linux), release.yml (main, Windows-build + kiadás), winget.yml (új kiadás után: próba, beküldés),
                    store.yml (Store-csomag építése és próbája; semmit nem küld be)
@@ -105,6 +105,7 @@ Szabály: az üzleti logika a `core/`-ba kerül, és ott tesztelhető GUI nélk�
 - A kódban a **magyar szöveg a kulcs**: `tr('Kész, {n} elem kimaradt', n=3)`. Minden új vagy átírt látható szöveghez angol pár kell a `core/english.py`-ba, különben a `tests/test_sprint21_language.py` bukik; a felesleges párt is jelzi. `(egy, több)`: egyes és többes szám az `{n}` szerint; `(szöveg, értelem)` kulcs: ha ugyanaz a magyar szó kétfélét jelent.
 - Ott fordíts, ahol a szöveg megjelenik, ne a modul betöltésekor: a nyelv csak induláskor dől el (`main()` → `lang.use()`), a váltás a következő indításkor él. A modulok táblázatai magyarul maradnak, és megjelenítéskor mennek át a `tr()`-en.
 - Első indításkor a Windows nyelve dönt (magyar, minden más angol); ha a settings.json-ban nincs nyelv, régi felhasználó, marad a magyar. A telepítő ugyanígy, kérdés nélkül; a saját szövegei a `[CustomMessages]`-ben vannak.
+- Letöltőoldal (US-32): a két oldal csak a szövegében térhet el; ami az egyiken változik (stílus, új elem, verzió), azt a másikon is vezesd át, különben a `tests/test_sprint21_site.py` bukik.
 - Magyarul marad: a napló, a history.json szavai (megjelenítéskor fordítjuk, `tr_parts()`), és ami csak a CI-nak szól.
 
 ## Munkamód (a tulajdonos kérése)
@@ -118,7 +119,7 @@ Szabály: az üzleti logika a `core/`-ba kerül, és ott tesztelhető GUI nélk�
 
 ## Kiadás
 
-Verzió: `blokimusic/__init__.py` (`__version__`). Kiadáshoz emeld a verziót, írd meg a `packaging/release-notes.md`-t, és kerüljön a `main`-re (PR merge). A `release.yml` lefuttatja a teszteket, Windows-on megépíti a PyInstaller-mappát, `--self-test`, megépíti és **teszteli a telepítőt** (csendes telepítés, parancsikonok, indítás, eltávolítás), majd létrehozza a `v<verzió>` kiadást `BlokiMusic-Setup.exe`-vel. Meglévő kiadást nem ír felül. Git-címkét a Claude-környezet nem tud feltölteni, ezért indul a `main`-ről. A letöltőoldal JSON-LD-jében a verziónak egyeznie kell a programverzióval (teszt ellenőrzi).
+Verzió: `blokimusic/__init__.py` (`__version__`). Kiadáshoz emeld a verziót, írd meg a `packaging/release-notes.md`-t, és kerüljön a `main`-re (PR merge). A `release.yml` lefuttatja a teszteket, Windows-on megépíti a PyInstaller-mappát, `--self-test`, megépíti és **teszteli a telepítőt** (csendes telepítés, parancsikonok, indítás, eltávolítás), majd létrehozza a `v<verzió>` kiadást `BlokiMusic-Setup.exe`-vel. Meglévő kiadást nem ír felül. Git-címkét a Claude-környezet nem tud feltölteni, ezért indul a `main`-ről. A letöltőoldal mindkét nyelvű JSON-LD-jében a verziónak egyeznie kell a programverzióval (teszt ellenőrzi).
 
 ## Korlátok – ne ígérd és ne próbáld megkerülni
 
@@ -141,5 +142,5 @@ Verzió: `blokimusic/__init__.py` (`__version__`). Kiadáshoz emeld a verziót, 
   - **OLED fekete**: háttér, oldalsáv, panel és mező mind `#000000`, a kártyákat keret választja el.
   - Siker `#3DD68C`, folyamatban `#F5A524`, hiba `#FF9B9B` (világosban sötétebb árnyalatok). Minden szövegpár legalább 4,5:1 (teszt: `test_sprint8_blokimusic.py`).
 - Weboldal: ugyanaz a három téma (`data-theme`: light / dark / oled, `localStorage` `bm-theme`), a rendszer sötét módját követi, amíg a látogató nem választ. Betűk: Schibsted Grotesk + Atkinson Hyperlegible (saját tárhely). Borostyán `#F5A524` csak a haladásjelzőn. Balra zárt elrendezés, nincsenek csupa nagybetűs címkék és sablonkártyák.
-- Logó (a tulajdonos választása, 2026-12-27): `packaging/brand/BlokiMusic-banner.svg`, egy 48×48-as acélkék pixelmozaikból rajzolt kockafej sötét, lekerekített lapon, alatta fehér „BlokiMusic” felirat és rövid acélkék vonal. A mesterfájlt ne szerkeszd; minden ikon és kép a `packaging/brand_assets.py`-val készül belőle (160 px alatt a cellák tiszta képpontok, hogy ne legyen moaré; fölötte az eredeti mozaik). Logócsere: új mesterfájl, majd `brand_assets.py` és `screenshots.py` újrafuttatása (`test_sprint10_logo.py` a képernyőképeken is ellenőrzi). Ha az `og.png` változik, az `index.html` két `og.png?v=…` címét is írd át (a helyes értéket a `test_sprint7_rename_seo.py` hibája mutatja), különben a csevegők (Discord) a régi képet mutatják tovább. A GitHub-link kártyájának képe a `packaging/github-card.png`; ha változik, kézzel kell feltölteni a repó beállításaiban (General → Social preview), mert API nincs hozzá. A 2026-12-21-i, fotószerű arcmozaikot sehová ne tedd vissza. A képeken (og.png, telepítő) a logó saját felirata áll: fehér felirat, alatta acélkék vonal.
+- Logó (a tulajdonos választása, 2026-12-27): `packaging/brand/BlokiMusic-banner.svg`, egy 48×48-as acélkék pixelmozaikból rajzolt kockafej sötét, lekerekített lapon, alatta fehér „BlokiMusic” felirat és rövid acélkék vonal. A mesterfájlt ne szerkeszd; minden ikon és kép a `packaging/brand_assets.py`-val készül belőle (160 px alatt a cellák tiszta képpontok, hogy ne legyen moaré; fölötte az eredeti mozaik). Logócsere: új mesterfájl, majd `brand_assets.py` és `screenshots.py` újrafuttatása (`test_sprint10_logo.py` a képernyőképeken is ellenőrzi). Ha az `og.png` vagy az `og-en.png` változik, a két oldal `…png?v=…` címeit is írd át (a helyes értéket a `test_sprint7_rename_seo.py` és a `test_sprint21_site.py` hibája mutatja), különben a csevegők (Discord) a régi képet mutatják tovább. A GitHub-link kártyájának képe a `packaging/github-card.png`; ha változik, kézzel kell feltölteni a repó beállításaiban (General → Social preview), mert API nincs hozzá. A 2026-12-21-i, fotószerű arcmozaikot sehová ne tedd vissza. A képeken (og.png, telepítő) a logó saját felirata áll: fehér felirat, alatta acélkék vonal.
 - Név: mindenhol **BlokiMusic** (ragozva: BlokiMusicban, BlokiMusicot, BlokiMusichoz). A „Music” rész a feliratokban márkaszínű. A régi nevek (MediaGrab, BlokiToki) csak az átköltöztetési kódban, a telepítő takarításában és a régi kiadásokban maradhatnak.

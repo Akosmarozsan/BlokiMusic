@@ -6,6 +6,7 @@ Ha a Windows azt írja, hogy „A Windows megvédte a számítógépet”, katti
 - **Angolul is (now in English):** a program minden felirata, hibaüzenete, dátuma és száma angolul is megvan. A Beállítások → Nyelv listában válthatsz; a váltás a következő indításkor lép életbe, és a futó letöltések megmaradnak.
 - **Magától jó nyelven indul:** új telepítésnél a program a Windows nyelvét követi, magyar Windowson magyar, minden máson angol. Ha eddig is használtad a BlokiMusicot, frissítés után magyar marad.
 - **Kétnyelvű telepítő:** a telepítő is a Windows nyelvén szól, külön kérdés nélkül.
+- **Angol letöltőoldal:** https://akosmarozsan.github.io/BlokiMusic/en/
 - **Magyar „Igen” és „Másolás”:** a kérdések gombjai és a szövegmezők jobb gombos menüje eddig angolul jelent meg, mostantól ezek is a program nyelvén vannak.
 
 A 2.9.1 verzió újdonságai:
