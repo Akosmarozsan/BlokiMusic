@@ -87,7 +87,7 @@ class ListsPage(QWidget):
         name = tr(pick(k.request.mode, 'Új dalok', 'Új videók'))
         new = QPushButton(name)
         new.setObjectName('small')
-        new.setFixedWidth(110)
+        new.setMinimumWidth(110)      # wider letters or a longer word: the button grows
         new.setAccessibleName(f'{name}: {k.title}')
         new.setToolTip(tr('Megnézi a listát, és csak azt tölti le, ami a legutóbbi letöltés óta került bele,\n'
                           'ugyanabba a mappába és ugyanazokkal a beállításokkal.'))

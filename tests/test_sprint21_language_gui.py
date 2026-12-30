@@ -6,7 +6,7 @@ import pytest
 
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 pytest.importorskip('PySide6')
-from PySide6.QtCore import QCoreApplication, QEvent  # noqa: E402
+from PySide6.QtCore import QCoreApplication, QEvent, QTranslator  # noqa: E402
 from PySide6.QtWidgets import (QAbstractButton, QApplication, QComboBox, QLabel, QLineEdit, QPlainTextEdit,  # noqa: E402
                                QTableWidget, QWidget)
 
@@ -243,9 +243,8 @@ def test_qt_speaks_the_language_of_the_program_too(app):
 
     def said(language):
         lang.use(language)
-        before = set(app.children())
         assert qt_language(app)
-        words, = set(app.children()) - before
+        words = app.findChildren(QTranslator)[-1]
         try:
             return [QCoreApplication.translate(*text) for text in (('QPlatformTheme', '&Yes'), ('QWidgetTextControl', '&Copy'))]
         finally:
