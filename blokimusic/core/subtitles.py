@@ -1,12 +1,13 @@
-"""Subtitle languages a video offers: which ones, in which order, and what to call them in Hungarian."""
+"""Subtitle languages a video offers: which ones, in which order, and what to call them."""
 from __future__ import annotations
 
 from dataclasses import dataclass
 from typing import Any
 
+from .lang import subtitle_preference, tr
+
 # yt-dlp lists these among the subtitles, but they are chat logs, not subtitles
 NOT_SUBTITLES = {'live_chat', 'rechat', 'danmaku', 'comments'}
-PREFERRED = ('hu', 'en')   # shown first, in this order
 SUB_EXTS = ('.srt', '.vtt', '.ass', '.ssa', '.ttml', '.lrc', '.sbv', '.json3', '.srv1', '.srv2', '.srv3')
 
 LANG_NAMES = {
@@ -30,7 +31,7 @@ class SubtitleLang:
 
     @property
     def label(self) -> str:
-        return lang_label(self.code) + (' (automatikus)' if self.auto else '')
+        return lang_label(self.code) + (' ' + tr('(automatikus)') if self.auto else '')
 
 
 def base_lang(code: str) -> str:
@@ -39,26 +40,27 @@ def base_lang(code: str) -> str:
 
 
 def lang_label(code: str) -> str:
-    """Hungarian name: 'hu' -> 'magyar', 'en-US' -> 'angol (US)', 'en-orig' -> 'angol (eredeti)'."""
+    """Its name: 'hu' -> 'magyar', 'en-US' -> 'angol (US)', 'en-orig' -> 'angol (eredeti)'."""
     base = base_lang(code)
-    name = LANG_NAMES.get(base)
-    if not name:
+    if base not in LANG_NAMES:
         return code
+    name = tr(LANG_NAMES[base])
     rest = (code or '').replace('_', '-').split('-', 1)[1:]
     if not rest:
         return name
     region = rest[0]
-    return f"{name} ({'eredeti' if region.lower() == 'orig' else region})"
+    return f"{name} ({tr('eredeti') if region.lower() == 'orig' else region})"
 
 
 def _order(lang: SubtitleLang) -> tuple:
     base = lang.base
-    rank = PREFERRED.index(base) if base in PREFERRED else len(PREFERRED)
+    first = subtitle_preference()
+    rank = first.index(base) if base in first else len(first)
     return (lang.auto, rank, lang_label(lang.code).lower(), lang.code)
 
 
 def sort_langs(langs: list[SubtitleLang]) -> list[SubtitleLang]:
-    """Made by people before automatic ones; Hungarian, then English, then the rest by name."""
+    """Made by people before automatic ones; the user's own first, then the rest by name."""
     return sorted(langs, key=_order)
 
 
@@ -71,7 +73,7 @@ def available_langs(info: dict[str, Any]) -> list[SubtitleLang]:
     """The languages worth showing on the info card.
 
     All subtitles made by people. Automatic captions only where no person-made one exists, and only
-    the video's own language ('-orig') plus Hungarian and English: YouTube machine-translates them
+    the video's own language ('-orig') plus the user's (subtitle_preference): YouTube machine-translates them
     into a hundred languages, which would bury the useful ones."""
     manual = {code for code, tracks in (info.get('subtitles') or {}).items()
               if code not in NOT_SUBTITLES and _has_tracks(tracks)}
@@ -84,7 +86,7 @@ def available_langs(info: dict[str, Any]) -> list[SubtitleLang]:
         base = base_lang(code)
         if base in manual_bases:
             continue   # a person-made subtitle in that language is better
-        if code.endswith('-orig') or (code in PREFERRED and base not in orig_bases):
+        if code.endswith('-orig') or (code in subtitle_preference() and base not in orig_bases):
             langs.append(SubtitleLang(code, auto=True))
     return sort_langs(langs)
 

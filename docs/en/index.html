@@ -1,0 +1,403 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BlokiMusic – free video and music downloader for Windows (YouTube, MP3)</title>
+<meta name="description" content="Paste a link and the video or song is on your PC. YouTube, SoundCloud, Vimeo and 1000+ sites, MP3 with cover art and artist, full playlists. Free, open source, for Windows 10 and 11.">
+<link rel="canonical" href="https://akosmarozsan.github.io/BlokiMusic/en/">
+<link rel="alternate" hreflang="hu" href="https://akosmarozsan.github.io/BlokiMusic/">
+<link rel="alternate" hreflang="en" href="https://akosmarozsan.github.io/BlokiMusic/en/">
+<link rel="alternate" hreflang="x-default" href="https://akosmarozsan.github.io/BlokiMusic/en/">
+<meta name="robots" content="index, follow, max-image-preview:large">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="BlokiMusic">
+<meta property="og:locale" content="en_US">
+<meta property="og:locale:alternate" content="hu_HU">
+<meta property="og:url" content="https://akosmarozsan.github.io/BlokiMusic/en/">
+<meta property="og:title" content="BlokiMusic – free video and music downloader for Windows">
+<meta property="og:description" content="Paste a link, get the file. MP3 with cover art and artist, video up to 4K. Free, open source, for Windows 10 and 11.">
+<meta property="og:image" content="https://akosmarozsan.github.io/BlokiMusic/assets/og-en.png?v=632a7be5">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="The BlokiMusic logo, a blocky head drawn from a steel-blue pixel mosaic, next to the words: free video and music downloader for Windows">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="BlokiMusic – free video and music downloader for Windows">
+<meta name="twitter:description" content="Paste a link, get the file. MP3 with cover art and artist. Free and open source.">
+<meta name="twitter:image" content="https://akosmarozsan.github.io/BlokiMusic/assets/og-en.png?v=632a7be5">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "SoftwareApplication",
+      "@id": "https://akosmarozsan.github.io/BlokiMusic/#app",
+      "name": "BlokiMusic",
+      "description": "Free, open-source video and music downloader for Windows. YouTube, SoundCloud, Vimeo and 1000+ sites; MP3, FLAC, M4A with cover art and artist; video as MP4 or MKV up to 4K; full playlists.",
+      "applicationCategory": "MultimediaApplication",
+      "operatingSystem": "Windows 10, Windows 11",
+      "softwareVersion": "2.10.0",
+      "inLanguage": ["hu", "en"],
+      "isAccessibleForFree": true,
+      "license": "https://opensource.org/licenses/MIT",
+      "url": "https://akosmarozsan.github.io/BlokiMusic/en/",
+      "downloadUrl": "https://github.com/Akosmarozsan/BlokiMusic/releases/latest/download/BlokiMusic-Setup.exe",
+      "installUrl": "https://github.com/Akosmarozsan/BlokiMusic/releases/latest/download/BlokiMusic-Setup.exe",
+      "image": "https://akosmarozsan.github.io/BlokiMusic/assets/icon.png",
+      "screenshot": "https://akosmarozsan.github.io/BlokiMusic/assets/app-en.webp",
+      "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+      "author": { "@type": "Person", "name": "Akosmarozsan", "url": "https://github.com/Akosmarozsan" },
+      "sameAs": ["https://github.com/Akosmarozsan/BlokiMusic"]
+    },
+    {
+      "@type": "WebSite",
+      "@id": "https://akosmarozsan.github.io/BlokiMusic/en/#site",
+      "name": "BlokiMusic",
+      "url": "https://akosmarozsan.github.io/BlokiMusic/en/",
+      "inLanguage": "en"
+    }
+  ]
+}
+</script>
+<meta name="theme-color" content="#80A2BC">
+<link rel="icon" type="image/png" sizes="16x16" href="../assets/favicon-16.png">
+<link rel="icon" type="image/png" sizes="32x32" href="../assets/favicon-32.png">
+<link rel="icon" type="image/png" sizes="64x64" href="../assets/favicon.png">
+<link rel="apple-touch-icon" href="../assets/apple-touch-icon.png">
+<link rel="preload" href="../assets/fonts/schibsted-grotesk-latin-800-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../assets/fonts/atkinson-hyperlegible-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+<script>
+  // set the theme before first paint: saved choice, else the system setting
+  (function () {
+    var t = null;
+    try { t = localStorage.getItem('bm-theme') || localStorage.getItem('mg-theme'); } catch (e) {}
+    if (t !== 'light' && t !== 'dark' && t !== 'oled') t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    document.documentElement.dataset.theme = t;
+  })();
+</script>
+<style>
+/* Self-hosted fonts (SIL Open Font License, see *-OFL.txt) from @fontsource */
+@font-face { font-family: 'Atkinson Hyperlegible'; font-style: normal; font-weight: 400; font-display: swap; src: url('../assets/fonts/atkinson-hyperlegible-latin-ext-400-normal.woff2') format('woff2'); unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF; }
+@font-face { font-family: 'Atkinson Hyperlegible'; font-style: normal; font-weight: 400; font-display: swap; src: url('../assets/fonts/atkinson-hyperlegible-latin-400-normal.woff2') format('woff2'); unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }
+@font-face { font-family: 'Atkinson Hyperlegible'; font-style: normal; font-weight: 700; font-display: swap; src: url('../assets/fonts/atkinson-hyperlegible-latin-ext-700-normal.woff2') format('woff2'); unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF; }
+@font-face { font-family: 'Atkinson Hyperlegible'; font-style: normal; font-weight: 700; font-display: swap; src: url('../assets/fonts/atkinson-hyperlegible-latin-700-normal.woff2') format('woff2'); unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }
+@font-face { font-family: 'Schibsted Grotesk'; font-style: normal; font-weight: 600; font-display: swap; src: url('../assets/fonts/schibsted-grotesk-latin-ext-600-normal.woff2') format('woff2'); unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF; }
+@font-face { font-family: 'Schibsted Grotesk'; font-style: normal; font-weight: 600; font-display: swap; src: url('../assets/fonts/schibsted-grotesk-latin-600-normal.woff2') format('woff2'); unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }
+@font-face { font-family: 'Schibsted Grotesk'; font-style: normal; font-weight: 800; font-display: swap; src: url('../assets/fonts/schibsted-grotesk-latin-ext-800-normal.woff2') format('woff2'); unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF; }
+@font-face { font-family: 'Schibsted Grotesk'; font-style: normal; font-weight: 800; font-display: swap; src: url('../assets/fonts/schibsted-grotesk-latin-800-normal.woff2') format('woff2'); unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }
+  :root {
+    --paper: #EEF2F5; --surface: #FFFFFF; --soft: #F3F6F9; --ink: #0D1620; --body: #33424F; --muted: #4B5966;
+    --line: #C8D2DB; --accent: #80A2BC; --accent-ink: #0D1620; --accent-hover: #6A8EAA; --accent-strong: #4A7290;
+    --amber: #F5A524; --done: #16884F; --track: #DFE6EC; --shadow: rgba(13, 22, 32, 0.35); --link: #3D6482;
+    --display: 'Schibsted Grotesk', 'Segoe UI', system-ui, sans-serif;
+    --text: 'Atkinson Hyperlegible', 'Segoe UI', system-ui, sans-serif;
+    color-scheme: light;
+  }
+  :root[data-theme='dark'] {
+    --paper: #0D1116; --surface: #151B22; --soft: #1B232C; --ink: #E6ECF2; --body: #C2CDD8; --muted: #97A5B4;
+    --line: #2A3440; --accent: #80A2BC; --accent-ink: #0B141C; --accent-hover: #9DB9CF; --accent-strong: #80A2BC;
+    --amber: #F5B341; --done: #3DD68C; --track: #25303B; --shadow: rgba(0, 0, 0, 0.6); --link: #9DBAD0;
+    color-scheme: dark;
+  }
+  /* OLED black: true black everywhere, sections and cards are told apart by thin lines */
+  :root[data-theme='oled'] {
+    --paper: #000000; --surface: #000000; --soft: #0E1318; --ink: #E6ECF2; --body: #C2CDD8; --muted: #8E9CAB;
+    --line: #1D232A; --accent: #80A2BC; --accent-ink: #000000; --accent-hover: #9DB9CF; --accent-strong: #80A2BC;
+    --amber: #F5B341; --done: #3DD68C; --track: #161D25; --shadow: rgba(0, 0, 0, 0); --link: #9DBAD0;
+    color-scheme: dark;
+  }
+  :root[data-theme='oled'] .band { border-block: 1px solid var(--line); }
+  :root[data-theme='oled'] .demo, :root[data-theme='oled'] .features img { outline: 1px solid var(--line); }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body { margin: 0; background: var(--paper); color: var(--ink); font: 18px/1.55 var(--text); }
+  a { color: var(--link); }
+  a:hover { color: var(--accent-strong); }
+  :focus-visible { outline: 3px solid var(--accent-strong); outline-offset: 3px; border-radius: 6px; }
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 0 32px; }
+  h1, h2, h3 { font-family: var(--display); margin: 0; }
+
+  .top { display: flex; align-items: center; gap: 12px; padding-top: 24px; padding-bottom: 24px; }
+  .brand { display: flex; align-items: center; gap: 12px; color: var(--ink); text-decoration: none;
+           font: 800 22px var(--display); }
+  .brand img { width: 36px; height: 36px; }
+  .top .spacer { flex: 1; }
+  .top a.plain { color: var(--ink); font-weight: 700; text-decoration: none; }
+  .top a.plain:hover { text-decoration: underline; }
+  .lang { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; height: 44px; padding: 0 10px;
+          color: var(--ink); font-weight: 700; text-decoration: none; }
+  .lang:hover { color: var(--ink); text-decoration: underline; }
+  .lang .short { display: none; }
+  .brand .music { color: var(--accent-strong); }
+  .themes { display: inline-flex; gap: 2px; padding: 3px; border-radius: 12px; border: 1px solid var(--line);
+            background: var(--surface); }
+  .themes button { display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px;
+                   border: 0; border-radius: 9px; background: transparent; color: var(--muted); cursor: pointer; }
+  .themes button:hover { color: var(--ink); }
+  .themes button[aria-checked='true'] { background: var(--accent); color: var(--accent-ink); }
+  .themes svg { width: 20px; height: 20px; }
+
+  .hero { display: flex; flex-wrap: wrap; gap: 56px; align-items: center; padding-top: 40px; padding-bottom: 80px; }
+  .hero .copy { flex: 1 1 460px; min-width: 0; }
+  .hero h1 { font-weight: 800; font-size: clamp(42px, 6vw, 68px); line-height: 1.02; letter-spacing: -0.02em;
+             text-wrap: balance; }
+  .hero .lead { margin: 24px 0 0; max-width: 34em; font-size: 20px; color: var(--body); }
+  .download { margin-top: 32px; display: inline-flex; align-items: center; gap: 14px; padding: 18px 30px;
+              border-radius: 16px; background: var(--accent); color: var(--accent-ink); text-decoration: none;
+              font: 800 22px var(--display); }
+  .download:hover { background: var(--accent-hover); color: var(--accent-ink); }
+  .download svg { width: 26px; height: 26px; }
+  .meta { margin: 14px 0 0; font-size: 15px; color: var(--muted); }
+  .note { margin: 14px 0 0; max-width: 34em; padding: 12px 16px; border-radius: 12px; background: var(--soft);
+          color: var(--body); font-size: 15px; }
+  .note[hidden] { display: none; }
+
+  .demo { flex: 1 1 400px; min-width: 0; background: var(--surface); border-radius: 22px; padding: 28px;
+          box-shadow: 0 1px 0 var(--line), 0 18px 40px -24px var(--shadow); }
+  .demo .row { display: flex; gap: 10px; }
+  .demo .field { flex: 1; min-width: 0; height: 52px; border-radius: 12px; border: 2px solid var(--accent-strong);
+                 display: flex; align-items: center; padding: 0 16px; font-size: 16px; overflow: hidden; white-space: nowrap; }
+  .demo .typed { display: inline-block; overflow: hidden; white-space: nowrap; vertical-align: bottom; }
+  .demo .fmt { height: 52px; padding: 0 18px; border-radius: 12px; background: var(--ink); color: var(--paper);
+               display: flex; align-items: center; font-weight: 700; font-size: 16px; }
+  .demo .bar { margin-top: 22px; height: 12px; border-radius: 6px; background: var(--track); overflow: hidden; }
+  .demo .bar span { display: block; height: 12px; width: 100%; background: var(--amber); }
+  .demo .status { margin-top: 8px; font-size: 14px; color: var(--muted); }
+  .demo .file { margin-top: 22px; display: flex; gap: 16px; align-items: center; padding: 14px; border-radius: 14px; background: var(--soft); }
+  .demo .cover { width: 64px; height: 64px; border-radius: 10px; flex: 0 0 auto; }
+  .demo .file b { display: block; }
+  .demo .file small { font-size: 14px; color: var(--muted); }
+  .demo .ok { margin-left: auto; color: var(--done); font-weight: 700; font-size: 15px; }
+
+  /* one orchestrated moment: link typed in, bar fills, file arrives */
+  @media (prefers-reduced-motion: no-preference) {
+    .demo .typed { animation: type 1.1s steps(32, end) .3s both; }
+    .demo .bar span { animation: fill 1.6s cubic-bezier(.3, .7, .3, 1) 1.5s both; }
+    .demo .file { animation: arrive .45s ease-out 3.1s both; }
+    @keyframes type { from { width: 0; } to { width: 32ch; } }
+    @keyframes fill { from { width: 0; } to { width: 100%; } }
+    @keyframes arrive { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+  }
+
+  .band { background: var(--surface); }
+  .steps-wrap { padding-top: 72px; padding-bottom: 72px; }
+  .steps-wrap h2, .faq h2, .features h2 { font-weight: 800; font-size: 36px; line-height: 1.15; }
+  .steps { margin: 36px 0 0; padding: 0; list-style: none; display: grid;
+           grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 40px; counter-reset: step; }
+  .steps li { counter-increment: step; }
+  .steps li::before { content: counter(step); display: block; font: 800 56px/1 var(--display); color: var(--accent-strong); }
+  .steps h3 { margin: 12px 0 6px; font-size: 22px; }
+  .steps p { margin: 0; color: var(--body); }
+
+  .features { display: flex; flex-wrap: wrap; gap: 48px; align-items: center; padding-top: 80px; padding-bottom: 80px; }
+  .features img { flex: 1 1 560px; min-width: 0; width: 100%; height: auto; border-radius: 14px;
+                  box-shadow: 0 18px 40px -24px var(--shadow); }
+  .features .list { flex: 1 1 320px; }
+  .features ul { margin: 20px 0 0; padding-left: 20px; display: grid; gap: 10px; color: var(--body); }
+
+  .faq { max-width: 760px; margin: 0 auto; padding: 72px 32px; }
+  .faq h2 { margin-bottom: 20px; }
+  details { border-top: 1px solid var(--line); padding: 18px 0; }
+  details:last-of-type { border-bottom: 1px solid var(--line); }
+  summary { cursor: pointer; font-weight: 700; font-size: 20px; }
+  details p, details ol { margin: 10px 0 0; color: var(--body); max-width: 62ch; }
+
+  .policy { padding-top: 56px; padding-bottom: 24px; max-width: 820px; color: var(--body); font-size: 16px; }
+  .policy h2 { font-weight: 800; font-size: 24px; color: var(--ink); margin-bottom: 8px; }
+  .policy p { margin: 8px 0 0; }
+  footer { display: flex; flex-wrap: wrap; gap: 16px; padding-top: 32px; padding-bottom: 40px; font-size: 15px; color: var(--muted); }
+  footer .spacer { flex: 1; }
+
+  @media (max-width: 760px) {
+    .wrap, .faq { padding-left: 20px; padding-right: 20px; }
+    .steps { grid-template-columns: 1fr; gap: 28px; }
+    .hero { gap: 40px; padding-bottom: 56px; }
+    .top a.plain { display: none; }
+    .top { gap: 4px; flex-wrap: wrap; }
+    .top .spacer { display: none; }
+    .brand { gap: 6px; font-size: 19px; }
+    .brand img { width: 30px; height: 30px; }
+    .lang { min-width: 32px; padding: 0; margin-left: auto; }
+    .lang .full { display: none; }
+    .lang .short { display: inline; }
+    .download { width: 100%; justify-content: center; }
+    :lang(en) .download { padding: 18px 20px; font-size: 20px; }
+    .demo { padding: 20px; }
+    .demo .file { gap: 12px; }
+    .demo .cover { width: 48px; height: 48px; }
+    .demo .file small { display: none; }
+  }
+</style>
+</head>
+<body>
+<header class="wrap top">
+  <a class="brand" href="./"><img src="../assets/icon-72.png" srcset="../assets/icon-36.png 1x, ../assets/icon-72.png 2x" alt="" width="36" height="36"><span>Bloki<span class="music">Music</span></span></a>
+  <span class="spacer"></span>
+  <a class="plain" href="https://github.com/Akosmarozsan/BlokiMusic">Source code on GitHub</a>
+  <a class="lang" href="../" lang="hu" hreflang="hu" aria-label="HU – Magyar"><span class="full">Magyar</span><span class="short">HU</span></a>
+  <div class="themes" role="radiogroup" aria-label="Theme">
+    <button type="button" role="radio" data-choice="light" aria-label="Light theme" aria-checked="false" title="Light">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+    </button>
+    <button type="button" role="radio" data-choice="dark" aria-label="Dark theme" aria-checked="false" title="Dark">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/></svg>
+    </button>
+    <button type="button" role="radio" data-choice="oled" aria-label="OLED black theme" aria-checked="false" title="OLED black">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="5" width="18" height="12" rx="2" fill="currentColor"/><path d="M8 21h8M12 17v4" stroke-linecap="round"/></svg>
+    </button>
+  </div>
+</header>
+
+<main>
+  <section class="wrap hero">
+    <div class="copy">
+      <h1>Free video and music downloader for Windows</h1>
+      <p class="lead">Paste a link and the file is on your computer. Video or music from YouTube, SoundCloud, Vimeo and a thousand other sites, in the quality you choose. Songs (MP3, FLAC, M4A) come with their cover art and artist.</p>
+      <a class="download" id="download" href="https://github.com/Akosmarozsan/BlokiMusic/releases/latest/download/BlokiMusic-Setup.exe">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m-5-5l5 5 5-5M5 20h14"/></svg>
+        Download for Windows
+      </a>
+      <p class="meta" id="meta">Windows 10 and 11, free.</p>
+      <p class="note" id="not-windows" hidden>It looks like you are not on Windows right now. The installer is for Windows; on macOS and Linux you can run BlokiMusic from its <a href="https://github.com/Akosmarozsan/BlokiMusic#telepítés">source code</a>.</p>
+    </div>
+    <div class="demo" aria-hidden="true">
+      <div class="row">
+        <div class="field"><span class="typed">soundcloud.com/artist/late-train</span></div>
+        <div class="fmt">MP3</div>
+      </div>
+      <div class="bar"><span></span></div>
+      <div class="status">Downloading and tagging</div>
+      <div class="file">
+        <svg class="cover" viewBox="0 0 64 64"><rect width="64" height="64" rx="10" fill="#101A24"/><rect x="9" y="32" width="6" height="22" rx="2" fill="#3A5870"/><rect x="17" y="18" width="6" height="36" rx="2" fill="#80A2BC"/><rect x="25" y="26" width="6" height="28" rx="2" fill="#56788F"/><rect x="33" y="10" width="6" height="44" rx="2" fill="#9DBAD0"/><rect x="41" y="23" width="6" height="31" rx="2" fill="#6A8EAA"/><rect x="49" y="36" width="6" height="18" rx="2" fill="#F5A524"/></svg>
+        <div><b>Late train.mp3</b><small>Sample Artist, Platform at Dawn, 2024, track 3</small></div>
+        <span class="ok">Done</span>
+      </div>
+    </div>
+  </section>
+
+  <section class="band" aria-labelledby="steps-title">
+    <div class="wrap steps-wrap">
+      <h2 id="steps-title">Three steps and you are done</h2>
+      <ol class="steps">
+        <li><h3>Download</h3><p>Click the button. Your browser downloads BlokiMusic-Setup.exe.</p></li>
+        <li><h3>Install</h3><p>Open it and click Next until it is done. You don’t need administrator rights, and you can ask for a desktop icon.</p></li>
+        <li><h3>Start</h3><p>The first time it starts, the program checks your computer and downloads whatever is missing.</p></li>
+      </ol>
+    </div>
+  </section>
+
+  <section class="wrap features" aria-labelledby="features-title">
+    <img src="../assets/app-en-800.webp" srcset="../assets/app-en-800.webp 800w, ../assets/app-en.webp 1280w" sizes="(max-width: 760px) 100vw, 600px" width="1280" height="820" loading="lazy" decoding="async" alt="BlokiMusic’s download screen: the link, a preview, and the choice of format and quality">
+    <div class="list">
+      <h2 id="features-title">What it can do</h2>
+      <ul>
+        <li>Video as MP4, MKV, WEBM, MOV or AVI, from 360p to 4K</li>
+        <li>Music as MP3, FLAC, M4A, OPUS, OGG or WAV</li>
+        <li>Cover art, artist, album, year and track number saved in the music file</li>
+        <li>Full playlists, with numbered files</li>
+        <li>Several downloads at once, and you can pause and resume them any time</li>
+        <li>Dark, light and OLED black themes</li>
+        <li>In English and Hungarian</li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="band" aria-labelledby="faq-title">
+    <div class="faq">
+      <h2 id="faq-title">Frequently asked questions</h2>
+      <details open>
+        <summary>Windows says “Windows protected your PC”</summary>
+        <p>Windows shows this for every new program that doesn’t have a paid digital signature yet. Click “More info”, then “Run anyway”. The source code is public on GitHub, and every release is built and tested on GitHub’s machines.</p>
+      </details>
+      <details>
+        <summary>Do I need Python or FFmpeg?</summary>
+        <p>No, neither. The program downloads FFmpeg itself on first start, from the official source, and checks that the file is intact. Everything else is in the installer.</p>
+      </details>
+      <details>
+        <summary>How do I pin it to the taskbar?</summary>
+        <ol>
+          <li>Start BlokiMusic.</li>
+          <li>Right-click its icon on the taskbar.</li>
+          <li>Choose “Pin to taskbar”.</li>
+        </ol>
+        <p>Windows doesn’t let programs pin themselves, so this click has to be yours.</p>
+      </details>
+      <details>
+        <summary>Where is it installed, and how do I remove it?</summary>
+        <p>In your own user folder, without administrator rights. To remove it, open Settings, Apps, Installed apps, find BlokiMusic and choose Uninstall.</p>
+      </details>
+      <details>
+        <summary>Does it work on macOS or Linux?</summary>
+        <p>Yes, if you run it from the <a href="https://github.com/Akosmarozsan/BlokiMusic#telepítés">source code</a>. The installer is for Windows only.</p>
+      </details>
+      <details>
+        <summary>What am I allowed to download?</summary>
+        <p>Only what you have the right to: your own material, freely licensed content, or what the platform allows. The terms of use of some sites forbid downloading.</p>
+      </details>
+    </div>
+  </section>
+
+  <section class="wrap policy" id="code-signing-policy" aria-labelledby="policy-title">
+    <h2 id="policy-title">Code signing policy</h2>
+    <p>Free code signing provided by <a href="https://about.signpath.io">SignPath.io</a>, certificate by <a href="https://signpath.org">SignPath Foundation</a>.</p>
+    <p>GitHub Actions builds and tests the Windows installer from this public repository; it is signed only after that, with the maintainer’s manual approval. Roles: author, reviewer and approver: <a href="https://github.com/Akosmarozsan">Akosmarozsan</a>. The full policy, in Hungarian: <a href="https://github.com/Akosmarozsan/BlokiMusic/blob/main/CODE_SIGNING.md">CODE_SIGNING.md</a>.</p>
+    <p>Privacy: the program does not collect or send any personal data or usage statistics. It uses the network when you ask it to (downloading the links you give it, downloading FFmpeg on first start, updating the download engine), and at most once a day it asks GitHub for the latest BlokiMusic version number. That request contains only the program’s version (GitHub sees the usual connection data, such as your IP address), and you can turn it off in the settings. What is on your clipboard never leaves your computer.</p>
+  </section>
+</main>
+
+<footer class="wrap">
+  <span>BlokiMusic, open-source software</span>
+  <span class="spacer"></span>
+  <a href="#code-signing-policy">Code signing policy</a>
+  <a href="https://github.com/Akosmarozsan/BlokiMusic/releases">Earlier versions</a>
+  <a href="https://github.com/Akosmarozsan/BlokiMusic">Source code</a>
+</footer>
+
+<script>
+  (function () {
+    var root = document.documentElement;
+    var choices = [].slice.call(document.querySelectorAll('.themes [role=radio]'));
+    function sync() {
+      choices.forEach(function (b) {
+        var on = b.dataset.choice === root.dataset.theme;
+        b.setAttribute('aria-checked', String(on));
+        b.tabIndex = on ? 0 : -1;
+      });
+    }
+    function choose(t, focus) {
+      root.dataset.theme = t;
+      try { localStorage.setItem('bm-theme', t); } catch (e) {}
+      sync();
+      if (focus) choices.filter(function (b) { return b.dataset.choice === t; })[0].focus();
+    }
+    sync();
+    choices.forEach(function (b, i) {
+      b.addEventListener('click', function () { choose(b.dataset.choice, false); });
+      b.addEventListener('keydown', function (e) {   // radio group: arrows move the choice
+        var d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+        if (!d) return;
+        e.preventDefault();
+        choose(choices[(i + d + choices.length) % choices.length].dataset.choice, true);
+      });
+    });
+
+    var ua = (navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || navigator.userAgent || '';
+    if (!/win/i.test(ua)) document.getElementById('not-windows').hidden = false;
+
+    // version and size of the newest release; the button works without it
+    fetch('https://api.github.com/repos/Akosmarozsan/BlokiMusic/releases/latest')
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (rel) {
+        if (!rel) return;
+        var asset = (rel.assets || []).filter(function (a) { return a.name === 'BlokiMusic-Setup.exe'; })[0];
+        if (!asset) return;
+        var mb = Math.round(asset.size / 1048576);
+        var ver = String(rel.tag_name || '').replace(/^v/, '');
+        document.getElementById('meta').textContent = 'Version ' + ver + ', ' + mb + ' MB. Windows 10 and 11, free.';
+        document.getElementById('download').href = asset.browser_download_url;
+      })
+      .catch(function () {});
+  })();
+</script>
+</body>
+</html>

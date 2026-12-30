@@ -3,6 +3,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from .lang import tr
+
 
 @dataclass(frozen=True)
 class VideoFormat:
@@ -50,7 +52,7 @@ AUDIO_FORMATS: dict[str, AudioFormat] = {
     'wav': AudioFormat('wav', 'WAV (veszteségmentes)', 'wav', True),
 }
 
-# (label, max height or None for best)
+# (label in Hungarian, max height or None for best)
 QUALITIES: list[tuple[str, int | None]] = [
     ('Legjobb', None), ('2160p (4K)', 2160), ('1440p', 1440), ('1080p', 1080),
     ('720p', 720), ('480p', 480), ('360p', 360),
@@ -66,9 +68,9 @@ def qualities_for(available_heights: list[int]) -> list[tuple[str, int | None]]:
     With no height information (e.g. audio-only sites) every preset stays.
     """
     if not available_heights:
-        return list(QUALITIES)
+        return [(tr(label), h) for label, h in QUALITIES]
     top = max(available_heights)
-    out: list[tuple[str, int | None]] = [(f'Legjobb ({top}p)', None)]
+    out: list[tuple[str, int | None]] = [(tr('Legjobb ({size}p)', size=top), None)]
     presets = [(label, h) for label, h in QUALITIES if h is not None and h < top]
     for (label, h), smaller in zip(presets, [h for _, h in presets[1:]] + [0]):
         real = max((a for a in available_heights if a <= h), default=0)

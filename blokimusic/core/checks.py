@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from enum import Enum
 
 from .ffmpeg_setup import BASE_URL, CHECKSUMS, SetupError, exe, run_version
+from .lang import tr
 from .system import find_ffmpeg, ytdlp_version
 
 
@@ -30,17 +31,17 @@ REQUIRED = ('engine', 'ffmpeg', 'ffprobe', 'folder')
 
 def check_engine() -> Check:
     v = ytdlp_version()
-    if v == 'ismeretlen':
-        return Check('engine', 'Letöltőmotor', Level.ERROR, 'A yt-dlp nincs telepítve.')
-    return Check('engine', 'Letöltőmotor', Level.OK, f'yt-dlp {v}')
+    if not v:
+        return Check('engine', tr('Letöltőmotor'), Level.ERROR, tr('A yt-dlp nincs telepítve.'))
+    return Check('engine', tr('Letöltőmotor'), Level.OK, f'yt-dlp {v}')
 
 
 def check_tool(name: str, ffmpeg_dir: str | None) -> Check:
     title = 'FFmpeg' if name == 'ffmpeg' else 'FFprobe'
-    why = ('videó összefűzéshez és konvertáláshoz kell' if name == 'ffmpeg'
-           else 'az FFmpeg csomaggal együtt érkezik')
+    missing = ('Nem található – videó összefűzéshez és konvertáláshoz kell' if name == 'ffmpeg'
+               else 'Nem található – az FFmpeg csomaggal együtt érkezik')
     if not ffmpeg_dir:
-        return Check(name, title, Level.ERROR, f'Nem található – {why}')
+        return Check(name, title, Level.ERROR, tr(missing))
     try:
         first = run_version(exe(ffmpeg_dir, name))
     except SetupError as e:
@@ -55,9 +56,9 @@ def check_folder(path: str) -> Check:
         with tempfile.NamedTemporaryFile(dir=path, prefix='.mg-write-test-'):
             pass
     except OSError:
-        return Check('folder', 'Letöltési mappa', Level.ERROR,
-                     f'{path} – nem írható. Válassz másik mappát a Beállításokban.')
-    return Check('folder', 'Letöltési mappa', Level.OK, f'{path} – írható')
+        return Check('folder', tr('Letöltési mappa'), Level.ERROR,
+                     tr('{path} – nem írható. Válassz másik mappát a Beállításokban.', path=path))
+    return Check('folder', tr('Letöltési mappa'), Level.OK, tr('{path} – írható', path=path))
 
 
 def check_network(url: str = f'{BASE_URL}/{CHECKSUMS}', timeout: int = 8) -> Check:
@@ -66,9 +67,9 @@ def check_network(url: str = f'{BASE_URL}/{CHECKSUMS}', timeout: int = 8) -> Che
         with urllib.request.urlopen(req, timeout=timeout):
             pass
     except Exception:
-        return Check('network', 'Internetkapcsolat', Level.WARN,
-                     'A GitHub nem érhető el – az FFmpeg letöltéséhez internet kell.')
-    return Check('network', 'Internetkapcsolat', Level.OK, 'GitHub elérhető')
+        return Check('network', tr('Internetkapcsolat'), Level.WARN,
+                     tr('A GitHub nem érhető el – az FFmpeg letöltéséhez internet kell.'))
+    return Check('network', tr('Internetkapcsolat'), Level.OK, tr('GitHub elérhető'))
 
 
 def run_checks(output_dir: str, ffmpeg_dir: str | None = None, network_url: str | None = None) -> list[Check]:

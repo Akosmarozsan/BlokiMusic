@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QComboBox, QFileDialog, 
 from ..core.engine import Engine
 from ..core.formats import video_note
 from ..core.info import suggested_tags
+from ..core.lang import LANGUAGES, current, day, subtitle_preference, tr, tr_parts, tr_title
 from ..core.links import ClipboardOffer, all_links, short_link
 from ..core.lists import KnownLists
 from ..core.models import AudioSource, DownloadRequest, MediaInfo, Mode, PlaylistEntry
@@ -20,7 +21,7 @@ from ..core.pace import TOP, YOUTUBE
 from ..core.presets import AUDIO_BITRATES, AUDIO_FORMATS, VIDEO_FORMATS, nearest_quality, qualities_for
 from ..core.quality import quality_note
 from ..core.queue import MAX_PARALLEL
-from ..core.settings import SUBTITLE_LANGS, History, Settings, human_size
+from ..core.settings import History, Settings, human_size
 from ..core.sites import site_name
 from ..core.spotify import is_spotify
 from ..core.subtitles import SubtitleLang, default_choice
@@ -53,7 +54,7 @@ def subtitle_summary(langs: list[SubtitleLang], shown: int = 4) -> str:
     """Info card chip: 'Felirat: magyar, angol, német, francia +3'."""
     names = ', '.join(lang.label for lang in langs[:shown])
     more = f' +{len(langs) - shown}' if len(langs) > shown else ''
-    return f'Felirat: {names}{more}'
+    return tr('Felirat: {languages}', languages=names + more)
 
 
 def card() -> tuple[QFrame, QVBoxLayout]:
@@ -90,13 +91,13 @@ def page_scroll(inner: QWidget) -> QScrollArea:
 def source_note(info: MediaInfo) -> str:
     """What was found for a link that has no sound of its own; '' for all other links."""
     if info.sound_from and not info.is_playlist:
-        return f'Megegyező felvétel a {info.sound_from}-ról.'
+        return tr('Megegyező felvétel a {site}-ról.', site=info.sound_from)
     if info.missing:
-        return (f'A {info.site} ebből a listából csak {info.entry_count} dalt mutat meg, '
-                f'a többi {info.missing} kimarad.')
+        return tr('A {site} ebből a listából csak {n} dalt mutat meg, a többi {missing} kimarad.',
+                  site=info.site, n=info.entry_count, missing=info.missing)
     if info.preview:
-        return (f'Csak előzetes: a {site_name(info.site)} ebből a dalból kb. 30 másodpercet ad ki, '
-                'a teljes dal előfizetéshez kötött.')
+        return tr('Csak előzetes: a {site} ebből a dalból kb. 30 másodpercet ad ki, a teljes dal előfizetéshez kötött.',
+                  site=site_name(info.site))
     return ''
 
 
@@ -121,9 +122,9 @@ class DownloadPage(QWidget):
         root = QVBoxLayout(inner)
         root.setContentsMargins(40, 32, 40, 24)
         root.setSpacing(20)
-        root.addWidget(label('Letöltés', 'h1'))
-        root.addWidget(label('Illessz be egy linket YouTube-ról, Spotifyról, SoundCloudról vagy bármely más '
-                             'támogatott oldalról: videót, zenét, teljes lejátszási listát, vagy egyszerre több linket is.', 'muted', True))
+        root.addWidget(label(tr('Letöltés'), 'h1'))
+        root.addWidget(label(tr('Illessz be egy linket YouTube-ról, Spotifyról, SoundCloudról vagy bármely más '
+                                'támogatott oldalról: videót, zenét, teljes lejátszási listát, vagy egyszerre több linket is.'), 'muted', True))
 
         # --- URL row
         row = QHBoxLayout()
@@ -134,9 +135,9 @@ class DownloadPage(QWidget):
         self.url.setPlaceholderText('https://…')
         self.url.setAccessibleName('Link')
         self.url.returnPressed.connect(self.analyze)
-        self.paste_btn = QPushButton('Beillesztés')
+        self.paste_btn = QPushButton(tr('Beillesztés'))
         self.paste_btn.clicked.connect(self.paste)
-        self.analyze_btn = QPushButton('Elemzés')
+        self.analyze_btn = QPushButton(tr('Elemzés'))
         self.analyze_btn.setObjectName('secondary')
         self.analyze_btn.clicked.connect(self.analyze)
         row.addWidget(self.url, 1)
@@ -152,9 +153,9 @@ class DownloadPage(QWidget):
         self.spotify_bar = SpotifyBar()
         root.addWidget(self.spotify_bar)
         self.status = StatusLabel()
-        self.detail_btn = QPushButton('Részletek')
+        self.detail_btn = QPushButton(tr('Részletek'))
         self.detail_btn.setObjectName('small')
-        self.detail_btn.setToolTip('Az eredeti hibaüzenet és a napló')
+        self.detail_btn.setToolTip(tr('Az eredeti hibaüzenet és a napló'))
         self.detail_btn.clicked.connect(self.show_details)
         self.detail_btn.hide()
         sr = QHBoxLayout()
@@ -190,7 +191,7 @@ class DownloadPage(QWidget):
         # US-66: where the sound of a Spotify link comes from, and what Spotify does not show of a list
         self.source_lbl = label('', 'muted', True)
         self.source_lbl.hide()
-        self.source_btn = QPushButton('A megtalált felvétel megnyitása')
+        self.source_btn = QPushButton(tr('A megtalált felvétel megnyitása'))
         self.source_btn.setObjectName('link')
         self.source_btn.setCursor(Qt.PointingHandCursor)
         self.source_btn.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(self.info.url)))
@@ -217,8 +218,8 @@ class DownloadPage(QWidget):
         sl = QHBoxLayout(seg)
         sl.setContentsMargins(4, 4, 4, 4)
         sl.setSpacing(4)
-        self.video_btn = SegmentButton('Videó', 'seg')
-        self.audio_btn = SegmentButton('Csak hang (zene)', 'seg')
+        self.video_btn = SegmentButton(tr('Videó'), 'seg')
+        self.audio_btn = SegmentButton(tr('Csak hang (zene)'), 'seg')
         self.mode_group = QButtonGroup(self)
         for b in (self.video_btn, self.audio_btn):
             self.mode_group.addButton(b)
@@ -233,9 +234,9 @@ class DownloadPage(QWidget):
         oc.addWidget(self.panels)
 
         # playlist choice, shared by both modes
-        self.playlist_chk = QCheckBox('Teljes lejátszási lista')
-        self.playlist_chk.setToolTip('Bekapcsolva a lista összes eleme letöltődik, saját mappába, sorszámozva.\n'
-                                     'Kikapcsolva csak a linkben szereplő egy videó / szám.')
+        self.playlist_chk = QCheckBox(tr('Teljes lejátszási lista'))
+        self.playlist_chk.setToolTip(tr('Bekapcsolva a lista összes eleme letöltődik, saját mappába, sorszámozva.\n'
+                                        'Kikapcsolva csak a linkben szereplő egy videó / szám.'))
         oc.addWidget(self.playlist_chk)
         self.track_picker.selection_changed.connect(self._update_dl_btn)
         self.playlist_chk.toggled.connect(self._update_picker)
@@ -250,14 +251,14 @@ class DownloadPage(QWidget):
         oc.addWidget(line)
         dest = QHBoxLayout()
         dest.setSpacing(12)
-        dest.addWidget(label('Mentés ide:', 'muted'))
+        dest.addWidget(label(tr('Mentés ide:'), 'muted'))
         self.dest_lbl = QLabel(settings.output_dir)
         self.dest_lbl.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
         dest.addWidget(self.dest_lbl, 1)
-        browse = QPushButton('Tallózás…')
+        browse = QPushButton(tr('Tallózás…'))
         browse.clicked.connect(self.browse)
         dest.addWidget(browse)
-        self.dl_btn = QPushButton('Letöltés')
+        self.dl_btn = QPushButton(tr('Letöltés'))
         self.dl_btn.setObjectName('primary')
         self.dl_btn.clicked.connect(self.start_download)
         dest.addWidget(self.dl_btn)
@@ -279,16 +280,16 @@ class DownloadPage(QWidget):
         lay.setSpacing(16)
         grid = QGridLayout()
         grid.setHorizontalSpacing(16)
-        self.vformat = combo([(f.label, k) for k, f in VIDEO_FORMATS.items()])
+        self.vformat = combo([(tr(f.label), k) for k, f in VIDEO_FORMATS.items()])
         select_data(self.vformat, self.settings.video_format)
         self.quality = QComboBox()
         self._wanted_height = self.settings.max_height      # what the user chose; a smaller video does not change it
         self._fill_qualities([])
         self.quality.currentIndexChanged.connect(self._quality_chosen)
-        self.fps = combo([('Legjobb', None), ('Max. 30 fps', 30)])
-        grid.addWidget(field('Formátum', self.vformat), 0, 0)
-        grid.addWidget(field('Minőség', self.quality), 0, 1)
-        grid.addWidget(field('Képkocka', self.fps), 0, 2)
+        self.fps = combo([(tr('Legjobb'), None), (tr('Max. 30 fps'), 30)])
+        grid.addWidget(field(tr('Formátum'), self.vformat), 0, 0)
+        grid.addWidget(field(tr('Minőség'), self.quality), 0, 1)
+        grid.addWidget(field(tr('Képkocka'), self.fps), 0, 2)
         lay.addLayout(grid)
         self.video_note = QFrame()
         self.video_note.setObjectName('videoNote')
@@ -296,7 +297,7 @@ class DownloadPage(QWidget):
         nl.setContentsMargins(16, 12, 16, 12)
         nl.setSpacing(8)
         self.note_lbl = label('', 'bannerText', True)
-        self.h264_chk = QCheckBox('Átkódolás H.264-re: mindenhol lejátszható lesz, de hosszú videónál sokáig tart')
+        self.h264_chk = QCheckBox(tr('Átkódolás H.264-re: mindenhol lejátszható lesz, de hosszú videónál sokáig tart'))
         nl.addWidget(self.note_lbl)
         nl.addWidget(self.h264_chk)
         self.video_note.hide()
@@ -306,7 +307,7 @@ class DownloadPage(QWidget):
         lay.addWidget(self._subtitle_row())
         chk = QHBoxLayout()
         chk.setSpacing(20)
-        self.vthumb_chk = QCheckBox('Borítókép beágyazása')
+        self.vthumb_chk = QCheckBox(tr('Borítókép beágyazása'))
         self.vthumb_chk.setChecked(self.settings.embed_thumbnail)
         chk.addWidget(self.vthumb_chk)
         chk.addStretch(1)
@@ -322,7 +323,7 @@ class DownloadPage(QWidget):
         v = QVBoxLayout(w)
         v.setContentsMargins(0, 0, 0, 0)
         v.setSpacing(6)
-        v.addWidget(label('Feliratok', 'fieldLabel'))
+        v.addWidget(label(tr('Feliratok'), 'fieldLabel'))
         self.subs_flow = FlowLayout(hspacing=10, vspacing=8)
         seg = QFrame()
         seg.setObjectName('segment')
@@ -332,7 +333,7 @@ class DownloadPage(QWidget):
         self.subs_group = QButtonGroup(self)
         self.subs_btns: dict[str, QPushButton] = {}
         for text, key in SUB_MODES:
-            b = SegmentButton(text, 'segSmall')
+            b = SegmentButton(tr(text), 'segSmall')
             b.setProperty('subMode', key)
             self.subs_group.addButton(b)
             self.subs_btns[key] = b
@@ -358,12 +359,12 @@ class DownloadPage(QWidget):
         lay.setSpacing(16)
         grid = QGridLayout()
         grid.setHorizontalSpacing(16)
-        self.aformat = combo([(f.label, k) for k, f in AUDIO_FORMATS.items()])
+        self.aformat = combo([(tr(f.label), k) for k, f in AUDIO_FORMATS.items()])
         select_data(self.aformat, self.settings.audio_format)
         self.bitrate = combo([(f'{b} kbps', b) for b in AUDIO_BITRATES])
         select_data(self.bitrate, self.settings.audio_bitrate)
-        grid.addWidget(field('Hangformátum', self.aformat), 0, 0)
-        grid.addWidget(field('Bitráta', self.bitrate), 0, 1)
+        grid.addWidget(field(tr('Hangformátum'), self.aformat), 0, 0)
+        grid.addWidget(field(tr('Bitráta'), self.bitrate), 0, 1)
         self.quality_lbl = label('', 'muted', True)
         self.quality_lbl.hide()
         choice = QVBoxLayout()
@@ -382,15 +383,15 @@ class DownloadPage(QWidget):
         self.cover_lbl.setFixedSize(COVER)
         self.cover_lbl.setAlignment(Qt.AlignCenter)
         cover_col.addWidget(self.cover_lbl)
-        self.cover_note = label('Borító a forrásból', 'muted')
+        self.cover_note = label(tr('Borító a forrásból'), 'muted')
         cover_col.addWidget(self.cover_note)
         cover_col.addStretch(1)
         meta_row.addLayout(cover_col)
         right = QVBoxLayout()
         right.setSpacing(12)
         h = QHBoxLayout()
-        h.addWidget(label('Metaadatok', 'h3'))
-        h.addWidget(label('– automatikusan kitöltve, átírhatók', 'muted'))
+        h.addWidget(label(tr('Metaadatok'), 'h3'))
+        h.addWidget(label(tr('– automatikusan kitöltve, átírhatók'), 'muted'))
         h.addStretch(1)
         right.addLayout(h)
         self.tags = TagFields()
@@ -400,13 +401,13 @@ class DownloadPage(QWidget):
         lay.addLayout(meta_row)
 
         chk = FlowLayout(hspacing=24, vspacing=8)       # one row, or two when the window is narrow
-        self.acover_chk = QCheckBox('Borító beágyazása')
+        self.acover_chk = QCheckBox(tr('Borító beágyazása'))
         self.acover_chk.setChecked(self.settings.embed_thumbnail)
-        self.square_chk = QCheckBox('Négyzetes borító')
+        self.square_chk = QCheckBox(tr('Négyzetes borító'))
         self.square_chk.setChecked(self.settings.square_cover)
-        self.savejpg_chk = QCheckBox('Borító külön JPG-ként')
+        self.savejpg_chk = QCheckBox(tr('Borító külön JPG-ként'))
         self.savejpg_chk.setChecked(self.settings.save_cover_jpg)
-        self.split_chk = QCheckBox('„Előadó – Cím” szétválasztása')
+        self.split_chk = QCheckBox(tr('„Előadó – Cím” szétválasztása'))
         self.split_chk.setChecked(self.settings.split_artist_title)
         for c in (self.acover_chk, self.square_chk, self.savejpg_chk, self.split_chk):
             chk.addWidget(c)
@@ -431,7 +432,7 @@ class DownloadPage(QWidget):
             b = self.subs_btns[key]
             b.setEnabled(vf.embeds_subtitles)
             b.setToolTip('' if vf.embeds_subtitles else
-                         'Ebbe a formátumba nem lehet feliratot ágyazni; a külön .srt fájl működik.')
+                         tr('Ebbe a formátumba nem lehet feliratot ágyazni; a külön .srt fájl működik.'))
         if not vf.embeds_subtitles and self.sub_mode() in ('embed', 'both'):
             self.subs_btns['file'].setChecked(True)
         self.vthumb_chk.setEnabled(vf.embeds_thumbnail)
@@ -469,13 +470,13 @@ class DownloadPage(QWidget):
         langs = info.subtitles if info is not None and not info.is_playlist else []
         self._sub_langs = langs
         if self.links:
-            hint = 'Több linknél a magyar és az angol felirat, ha van.'
+            hint = tr('Több linknél a magyar és az angol felirat, ha van.')
         elif info is None:
-            hint = 'A nyelvet az elemzés után választhatod; addig a magyar és az angol, ha van.'
+            hint = tr('A nyelvet az elemzés után választhatod; addig a magyar és az angol, ha van.')
         elif info.is_playlist:
-            hint = 'Lejátszási listánál a magyar és az angol felirat, ha van.'
+            hint = tr('Lejátszási listánál a magyar és az angol felirat, ha van.')
         elif not langs:
-            hint = 'Ehhez a videóhoz nincs felirat.'
+            hint = tr('Ehhez a videóhoz nincs felirat.')
         else:
             hint = ''
         self.subs_hint.setText(hint)
@@ -483,7 +484,7 @@ class DownloadPage(QWidget):
         self.subs_seg.setEnabled(info is None or info.is_playlist or bool(langs))
         if not langs:
             return
-        chosen = (default_choice(langs, self.settings.subtitle_langs) or default_choice(langs, SUBTITLE_LANGS)
+        chosen = (default_choice(langs, self.settings.subtitle_langs) or default_choice(langs, subtitle_preference())
                   or [langs[0].code])
         first = chosen + [lang.code for lang in langs if lang.code not in chosen]
         shown = set(first[:VISIBLE_LANGS])
@@ -529,7 +530,8 @@ class DownloadPage(QWidget):
             return
         n = len(self._extra_actions)
         picked = sum(a.isChecked() for a in self._extra_actions)
-        self.more_btn.setText(f'+{n} további' + (f' ({picked} kijelölve)' if picked else ''))
+        self.more_btn.setText(tr('+{count} további ({picked} kijelölve)', count=n, picked=picked) if picked
+                              else tr('+{count} további', count=n))
 
     def chosen_langs(self) -> list[str]:
         """Ticked languages in the order the site lists them (hu and en first)."""
@@ -611,7 +613,7 @@ class DownloadPage(QWidget):
         self.analyze()
 
     def browse(self):
-        d = QFileDialog.getExistingDirectory(self, 'Mentési mappa', self.dest_lbl.text())
+        d = QFileDialog.getExistingDirectory(self, tr('Mentési mappa'), self.dest_lbl.text())
         if d:
             self.dest_lbl.setText(d)
             self.settings.output_dir = d
@@ -619,11 +621,11 @@ class DownloadPage(QWidget):
     def analyze(self):
         url = self.url.text().strip()
         if not url:
-            self._tell('Adj meg egy linket.')
+            self._tell(tr('Adj meg egy linket.'))
             return
         if self.links:
             return                           # each is looked at when its download starts
-        self._tell('Elemzés…')
+        self._tell(tr('Elemzés…'))
         self.analyze_btn.setEnabled(False)
         self._asked_url = url
         job = Job(lambda: analyze(self.engine, url, True, self.settings.cookies_browser))
@@ -650,7 +652,7 @@ class DownloadPage(QWidget):
         """The link on the card is gone, and with it the tick that the program gave to its list (US-61)."""
         if self.info is not None and self.info.is_playlist:
             self.playlist_chk.setChecked(False)
-        self.playlist_chk.setText('Teljes lejátszási lista')
+        self.playlist_chk.setText(tr('Teljes lejátszási lista'))
         self.info = self._cover = None
 
     def _tell(self, text: str, detail: str = '', failed: bool = False):
@@ -676,14 +678,14 @@ class DownloadPage(QWidget):
         self.info = info
         self._cover = thumb
         self._single_link_card(True)
-        self.site_chip.setText(site_name(info.site))
+        self.site_chip.setText(tr(site_name(info.site)))
         if info.is_playlist:
-            self.best_chip.setText(f'Lejátszási lista · {info.entry_count} elem')
+            self.best_chip.setText(tr('Lejátszási lista · {n} elem', n=info.entry_count))
         elif info.heights:
             fps = f' · {int(info.max_fps)} fps' if info.max_fps else ''
-            self.best_chip.setText(f'Legjobb elérhető: {info.heights[0]}p{fps}')
+            self.best_chip.setText(tr('Legjobb elérhető: {quality}', quality=f'{info.heights[0]}p{fps}'))
         else:
-            self.best_chip.setText('Csak hang' if not info.has_video else 'Felbontás ismeretlen')
+            self.best_chip.setText(tr('Csak hang') if not info.has_video else tr('Felbontás ismeretlen'))
         self.title_lbl.setText(info.title)
         parts = [p for p in (info.artist or info.uploader, self._date(info.upload_date), info.duration_text) if p]
         self.sub_lbl.setText(' · '.join(parts))
@@ -693,8 +695,8 @@ class DownloadPage(QWidget):
         self.source_btn.setVisible(bool(info.sound_from) and not info.is_playlist)
         self._show_items()
         self.playlist_chk.setChecked(info.is_playlist)
-        self.playlist_chk.setText(f'Teljes lejátszási lista ({info.entry_count} elem)' if info.is_playlist
-                                  else 'Teljes lejátszási lista')
+        self.playlist_chk.setText(tr('Teljes lejátszási lista ({n} elem)', n=info.entry_count) if info.is_playlist
+                                  else tr('Teljes lejátszási lista'))
         self._update_picker()
         self._fill_qualities(info.heights)
         self._set_sub_langs(info)
@@ -733,9 +735,9 @@ class DownloadPage(QWidget):
         self._tell('')
         self._single_link_card(not links)
         self.info_card.setVisible(bool(links))
-        self.title_lbl.setText(f'{len(links)} link')
-        self.sub_lbl.setText('Mindegyik külön kerül a sorba, az itt választott beállításokkal. A címük a letöltés '
-                             'elején jelenik meg. Ha valamelyik egy lejátszási lista, az egész lista letöltődik.')
+        self.title_lbl.setText(tr('{n} link', n=len(links)))
+        self.sub_lbl.setText(tr('Mindegyik külön kerül a sorba, az itt választott beállításokkal. A címük a letöltés '
+                                'elején jelenik meg. Ha valamelyik egy lejátszási lista, az egész lista letöltődik.'))
         self.track_picker.set_entries([PlaylistEntry(i, short_link(u, 90)) for i, u in enumerate(links, 1)])
         self._update_picker()
         self._fill_qualities([])
@@ -748,7 +750,7 @@ class DownloadPage(QWidget):
         for w in (self.subs_chip, self.source_lbl, self.source_btn, self.new_lbl):
             w.hide()
         self.analyze_btn.setEnabled(on)
-        self.analyze_btn.setToolTip('' if on else 'Több linket nem kell elemezni, a „Letöltés” mindet a sorba teszi.')
+        self.analyze_btn.setToolTip('' if on else tr('Több linket nem kell elemezni, a „Letöltés” mindet a sorba teszi.'))
 
     # ---- the new songs of a list (US-71)
     def _show_items(self, ticked: list[int] | None = None) -> None:
@@ -765,9 +767,14 @@ class DownloadPage(QWidget):
         changed = ticked is not None and ticked != self._offered
         self._offered = offered
         self.track_picker.set_entries(info.entries, ticked if changed else offered if new is not None else None, have, new or [])
-        name = 'dal' if mode is Mode.AUDIO else 'videó'
-        first = f'{len(new)} új {name} a legutóbbi letöltés óta' if new else f'Nincs új {name} a listában'
-        self.new_lbl.setText('' if new is None else f'{first}, {len(have)} már megvan.')
+        songs = mode is Mode.AUDIO
+        if new:
+            text = tr('{n} új dal a legutóbbi letöltés óta, {have} már megvan.' if songs
+                      else '{n} új videó a legutóbbi letöltés óta, {have} már megvan.', n=len(new), have=len(have))
+        else:
+            text = tr('Nincs új dal a listában, {have} már megvan.' if songs
+                      else 'Nincs új videó a listában, {have} már megvan.', have=len(have))
+        self.new_lbl.setText('' if new is None else text)
         self.new_lbl.setVisible(new is not None)
 
     def _show_music(self):
@@ -783,11 +790,11 @@ class DownloadPage(QWidget):
             known = suggested_tags(info, self.split_chk.isChecked())
         else:
             known = {}                       # not analysed, or one song of a list: which one is not known
-        self.tags.fill(known, 'számonként kitöltve' if whole else 'nincs adat' if known else 'automatikus', whole)
+        self.tags.fill(known, tr('számonként kitöltve') if whole else tr('nincs adat') if known else tr('automatikus'), whole)
 
     @staticmethod
     def _date(d: str) -> str:
-        return f'{d[:4]}. {d[4:6]}. {d[6:8]}.' if len(d) == 8 and d.isdigit() else ''
+        return day(int(d[:4]), int(d[4:6]), int(d[6:8])) if len(d) == 8 and d.isdigit() else ''
 
     def _picture(self, square: bool, room: QSize) -> QPixmap:
         """The whole picture of the link without black bars, as large as the room; empty when there is none."""
@@ -811,10 +818,11 @@ class DownloadPage(QWidget):
         pm = self._picture(self.square_chk.isChecked(), COVER) if self._cover and self._info_applies() else QPixmap()
         self.cover_lbl.setPixmap(pm)
         if not pm.isNull():
-            self.cover_note.setText('Borító a forrásból' + (' · 1:1 vágva' if self.square_chk.isChecked() else ''))
+            self.cover_note.setText(tr('Borító a forrásból · 1:1 vágva' if self.square_chk.isChecked()
+                                       else 'Borító a forrásból'))
             return
         self.cover_lbl.setText('♫')
-        self.cover_note.setText('Nincs borító' if self._info_applies() else 'Borító a forrásból')
+        self.cover_note.setText(tr('Nincs borító') if self._info_applies() else tr('Borító a forrásból'))
 
     def _picker_active(self) -> bool:
         """The song list is shown and applies: an analysed playlist, list download on, same link."""
@@ -830,9 +838,9 @@ class DownloadPage(QWidget):
     def _update_dl_btn(self, *_):
         picked = self.track_picker.selected_indices()
         none_picked = (bool(self.links) or self._picker_active()) and not picked
-        self.dl_btn.setText(f'Letöltés ({len(picked)})' if self.links and picked else 'Letöltés')
+        self.dl_btn.setText(tr('Letöltés ({n})', n=len(picked)) if self.links and picked else tr('Letöltés'))
         self.dl_btn.setEnabled(not none_picked)
-        self.dl_btn.setToolTip('Jelölj ki legalább egy elemet a listából.' if none_picked else '')
+        self.dl_btn.setToolTip(tr('Jelölj ki legalább egy elemet a listából.') if none_picked else '')
 
     def build_request(self) -> DownloadRequest:
         s = self.settings
@@ -868,21 +876,21 @@ class DownloadPage(QWidget):
     def start_download(self):
         req = self.build_request()
         if not req.url:
-            self._tell('Adj meg egy linket.')
+            self._tell(tr('Adj meg egy linket.'))
             return
         self.remember_choices(req)
         if self.links:
             chosen = [self.links[i - 1] for i in self.track_picker.selected_indices()]
             for url in chosen:
                 self.download_requested.emit(replace(req, url=url), url)
-            self._tell(f'{len(chosen)} link hozzáadva a sorhoz.')
+            self._tell(tr('{n} link hozzáadva a sorhoz.', n=len(chosen)))
             return
         same = self.info is not None and req.url in (self._analyzed_url, self.info.url)
         title = self.info.title if same else req.url
         if req.playlist_items:
-            title = f'{title} ({len(req.playlist_items)} / {self.track_picker.total()} elem)'
+            title = tr('{title} ({picked} / {n} elem)', title=title, picked=len(req.playlist_items), n=self.track_picker.total())
         self.download_requested.emit(req, title)
-        self._tell('Hozzáadva a sorhoz.')
+        self._tell(tr('Hozzáadva a sorhoz.'))
 
     def remember_choices(self, req: DownloadRequest) -> None:
         s = self.settings
@@ -911,16 +919,16 @@ class HistoryPage(QWidget):
         root.setSpacing(20)
         head = QHBoxLayout()
         col = QVBoxLayout()
-        col.addWidget(label('Előzmények', 'h1'))
-        col.addWidget(label('A befejezett letöltések listája, a legújabb elöl.', 'muted', True))
+        col.addWidget(label(tr('Előzmények'), 'h1'))
+        col.addWidget(label(tr('A befejezett letöltések listája, a legújabb elöl.'), 'muted', True))
         head.addLayout(col, 1)
         self.search = QLineEdit()
-        self.search.setPlaceholderText('Keresés cím vagy forrás szerint')
-        self.search.setAccessibleName('Keresés')
+        self.search.setPlaceholderText(tr('Keresés cím vagy forrás szerint'))
+        self.search.setAccessibleName(tr('Keresés'))
         self.search.setFixedWidth(300)
         self.search.textChanged.connect(self.refresh)
         head.addWidget(self.search, 0, Qt.AlignBottom)
-        self.clear_btn = QPushButton('Lista törlése')
+        self.clear_btn = QPushButton(tr('Lista törlése'))
         self.clear_btn.clicked.connect(self._clear)
         head.addWidget(self.clear_btn, 0, Qt.AlignBottom)
         root.addLayout(head)
@@ -938,13 +946,14 @@ class HistoryPage(QWidget):
         self.table.setRowCount(0)
         self.table.setRowCount(len(items))   # all at once: adding them one by one is slow in a long list
         for r, it in enumerate(items):
-            form, size = it.get('format', ''), human_size(it.get('size', 0))
-            fill_row(self.table, r, (it.get('title', ''), it.get('site', ''), form, size, when_text(it.get('time', 0))))
-            self.table.cellWidget(r, 0).setToolTip('\n'.join((it.get('title', ''), ' · '.join(t for t in (form, size) if t))))
+            form, size = tr_parts(it.get('format', '')), human_size(it.get('size', 0))
+            title = tr_title(it.get('title', ''))
+            fill_row(self.table, r, (title, tr(it.get('site', '')), form, size, when_text(it.get('time', 0))))
+            self.table.cellWidget(r, 0).setToolTip('\n'.join((title, ' · '.join(t for t in (form, size) if t))))
             bw = QWidget()
             bl = QHBoxLayout(bw)
             bl.setContentsMargins(8, 0, 10, 0)
-            btn = QPushButton('Mappa')
+            btn = QPushButton(tr('Mappa'))
             btn.setObjectName('small')
             files = it.get('files') or []
             btn.setEnabled(bool(files))
@@ -952,8 +961,8 @@ class HistoryPage(QWidget):
             bl.addWidget(btn)
             self.table.setCellWidget(r, 5, bw)
         fit_columns(self.table, self.WIDTHS)
-        self.empty.setText(f'Nincs találat erre: „{self.search.text().strip()}”.' if self.history.items
-                           else 'Még nincs befejezett letöltés.')
+        self.empty.setText(tr('Nincs találat erre: „{words}”.', words=self.search.text().strip()) if self.history.items
+                           else tr('Még nincs befejezett letöltés.'))
         self.empty.setVisible(not items)
         self.clear_btn.setEnabled(bool(self.history.items))
 
@@ -977,8 +986,8 @@ class HistoryPage(QWidget):
     # ---- US-49: clearing can be taken back until the page is left
     def _clear(self):
         self._removed = self.history.clear() + self._removed
-        self.undo_bar.offer(f'<b>Az előzmények törölve ({len(self._removed)} letöltés).</b> '
-                            'A letöltött fájlok megmaradtak.')
+        self.undo_bar.offer(tr('<b>Az előzmények törölve ({n} letöltés).</b> A letöltött fájlok megmaradtak.',
+                               n=len(self._removed)))
         self.refresh()
 
     def _undo(self):
@@ -1003,6 +1012,7 @@ class SettingsPage(QWidget):
     restart_requested = Signal()
     check_requested = Signal()
     theme_changed = Signal(str)   # chosen in the Téma list, applied at once
+    language_changed = Signal(str)   # chosen in the Nyelv list, from the next start
 
     def __init__(self, settings: Settings):
         super().__init__()
@@ -1011,60 +1021,78 @@ class SettingsPage(QWidget):
         root = QVBoxLayout(inner)
         root.setContentsMargins(40, 32, 40, 32)
         root.setSpacing(20)
-        root.addWidget(label('Beállítások', 'h1'))
+        root.addWidget(label(tr('Beállítások'), 'h1'))
 
         c1, l1 = card()
-        l1.addWidget(label('Általános', 'h3'))
+        l1.addWidget(label(tr('Általános'), 'h3'))
         g = QGridLayout()
         g.setHorizontalSpacing(16)
         g.setVerticalSpacing(12)
         self.out_dir = QLineEdit(settings.output_dir)
         self.template = QLineEdit(settings.filename_template)
-        self.template.setToolTip('yt-dlp sablon, pl. %(artist,uploader)s - %(title)s')
+        self.template.setToolTip(tr('yt-dlp sablon, pl. %(artist,uploader)s - %(title)s'))
         self.parallel = combo([(str(i), i) for i in range(1, MAX_PARALLEL + 1)])
-        self.parallel.setToolTip('A sorból ennyi letöltés indul egyszerre.')
+        self.parallel.setToolTip(tr('A sorból ennyi letöltés indul egyszerre.'))
         select_data(self.parallel, settings.max_parallel)
         self.list_parallel = combo([(str(i), i) for i in range(1, MAX_PARALLEL + 1)])
-        self.list_parallel.setToolTip('Egy lejátszási lista ennyi elemét tölti egymás mellett. Ha a sorban más is fut, '
-                                      'a lista kevesebbet kap.')
+        self.list_parallel.setToolTip(tr('Egy lejátszási lista ennyi elemét tölti egymás mellett. Ha a sorban más is fut, '
+                                         'a lista kevesebbet kap.'))
         select_data(self.list_parallel, settings.list_parallel)
-        self.auto_chk = QCheckBox(f'Több is futhat egyszerre, ha attól gyorsabb (legfeljebb {TOP})')
+        self.auto_chk = QCheckBox(tr('Több is futhat egyszerre, ha attól gyorsabb (legfeljebb {top})', top=TOP))
         self.auto_chk.setChecked(settings.auto_parallel)
-        self.theme = combo(list(THEMES))
+        self.theme = combo([(tr(text), key) for text, key in THEMES])
         select_data(self.theme, settings.theme)
-        self.theme.setToolTip('Az OLED fekete téma valódi fekete hátteret használ: OLED-kijelzőn kíméli az '
-                              'akkumulátort, sötét szobában pedig kevésbé világít.')
+        self.theme.setToolTip(tr('Az OLED fekete téma valódi fekete hátteret használ: OLED-kijelzőn kíméli az '
+                                 'akkumulátort, sötét szobában pedig kevésbé világít.'))
         self.theme.currentIndexChanged.connect(lambda _=0: self.theme_changed.emit(self.theme.currentData()))
-        g.addWidget(field('Alapértelmezett mappa', self.out_dir), 0, 0)
-        g.addWidget(field('Fájlnév-sablon', self.template), 0, 1)
-        g.addWidget(field('Egyszerre futó letöltések', self.parallel), 1, 0)
-        g.addWidget(field('Egy listából egyszerre', self.list_parallel), 1, 1)
+        g.addWidget(field(tr('Alapértelmezett mappa'), self.out_dir), 0, 0)
+        g.addWidget(field(tr('Fájlnév-sablon'), self.template), 0, 1)
+        g.addWidget(field(tr('Egyszerre futó letöltések'), self.parallel), 1, 0)
+        g.addWidget(field(tr('Egy listából egyszerre'), self.list_parallel), 1, 1)
         g.addWidget(self.auto_chk, 2, 0, 1, 2)
-        auto = label('A fenti két számról indul. Ha egy oldal nem bírja, magától visszavesz. '
-                     f'A YouTube-ról legfeljebb {YOUTUBE} megy egyszerre.', 'muted', True)
+        auto = label(tr('A fenti két számról indul. Ha egy oldal nem bírja, magától visszavesz. '
+                        'A YouTube-ról legfeljebb {most} megy egyszerre.', most=YOUTUBE), 'muted', True)
         auto.setContentsMargins(28, 0, 0, 8)
         g.addWidget(auto, 3, 0, 1, 2)
-        g.addWidget(field('Téma', self.theme), 4, 0)
+        g.addWidget(field(tr('Téma'), self.theme), 4, 0)
+        self.language = combo([(name, key) for key, name in LANGUAGES.items()])
+        select_data(self.language, settings.language)
+        self.language.currentIndexChanged.connect(lambda _=0: self._language_chosen(self.language.currentData()))
+        # both words: who picked the wrong one, or got it from Windows, has to find the way back
+        g.addWidget(field(tr('Nyelv (Language)'), self.language), 4, 1)
+        self.language_bar = QFrame()
+        self.language_bar.setObjectName('updateBar')
+        bar = QHBoxLayout(self.language_bar)
+        bar.setContentsMargins(16, 10, 12, 10)
+        bar.setSpacing(12)
+        self.language_note = label('', '', True)
+        self.language_btn = QPushButton()
+        self.language_btn.setObjectName('primarySmall')
+        self.language_btn.clicked.connect(self.restart_requested)
+        bar.addWidget(self.language_note, 1)
+        bar.addWidget(self.language_btn)
+        self.language_bar.hide()
+        g.addWidget(self.language_bar, 5, 0, 1, 2)
         l1.addLayout(g)
         root.addWidget(c1)
 
         cn, ln = card()
-        ln.addWidget(label('Értesítések és vágólap', 'h3'))
-        self.updates_chk = QCheckBox('Új BlokiMusic-verzió keresése induláskor (naponta egyszer, a GitHubról)')
+        ln.addWidget(label(tr('Értesítések és vágólap'), 'h3'))
+        self.updates_chk = QCheckBox(tr('Új BlokiMusic-verzió keresése induláskor (naponta egyszer, a GitHubról)'))
         self.updates_chk.setChecked(settings.check_updates)
-        self.clipboard_chk = QCheckBox('A vágólapon lévő link felajánlása, amikor az ablakra váltasz')
+        self.clipboard_chk = QCheckBox(tr('A vágólapon lévő link felajánlása, amikor az ablakra váltasz'))
         self.clipboard_chk.setChecked(settings.clipboard_links)
         ln.addWidget(self.updates_chk)
         if store_app():
             self.updates_chk.hide()             # the Store updates it (US-36)
         ln.addWidget(self.clipboard_chk)
-        privacy = label('A vágólap tartalmát csak a BlokiMusic nézi meg, semmi nem megy belőle tovább.', 'muted', True)
+        privacy = label(tr('A vágólap tartalmát csak a BlokiMusic nézi meg, semmi nem megy belőle tovább.'), 'muted', True)
         privacy.setContentsMargins(28, 0, 0, 0)
         ln.addWidget(privacy)
         root.addWidget(cn)
 
         c2, l2 = card()
-        l2.addWidget(label('Stabilitás', 'h3'))
+        l2.addWidget(label(tr('Stabilitás'), 'h3'))
         g2 = QGridLayout()
         g2.setHorizontalSpacing(16)
         self.retries = QSpinBox()
@@ -1073,20 +1101,20 @@ class SettingsPage(QWidget):
         self.fragments = QSpinBox()
         self.fragments.setRange(1, 16)
         self.fragments.setValue(settings.concurrent_fragments)
-        self.fragments.setToolTip('Ennyi kapcsolaton jön egy-egy fájl (YouTube, HLS, DASH). '
-                                  'Ha egy oldal emiatt hibát ad, állítsd 1-re.')
-        self.cookies = combo([('Nincs', ''), ('Chrome', 'chrome'), ('Edge', 'edge'), ('Firefox', 'firefox'),
+        self.fragments.setToolTip(tr('Ennyi kapcsolaton jön egy-egy fájl (YouTube, HLS, DASH). '
+                                     'Ha egy oldal emiatt hibát ad, állítsd 1-re.'))
+        self.cookies = combo([(tr('Nincs'), ''), ('Chrome', 'chrome'), ('Edge', 'edge'), ('Firefox', 'firefox'),
                               ('Brave', 'brave'), ('Opera', 'opera')])
         select_data(self.cookies, settings.cookies_browser)
-        self.cookies.setToolTip('Korhatáros vagy bejelentkezéshez kötött tartalomhoz: a böngésződ sütijeit használja.')
-        g2.addWidget(field('Újrapróbálkozások', self.retries), 0, 0)
-        g2.addWidget(field('Párhuzamos darabok', self.fragments), 0, 1)
-        g2.addWidget(field('Sütik böngészőből', self.cookies), 0, 2)
+        self.cookies.setToolTip(tr('Korhatáros vagy bejelentkezéshez kötött tartalomhoz: a böngésződ sütijeit használja.'))
+        g2.addWidget(field(tr('Újrapróbálkozások'), self.retries), 0, 0)
+        g2.addWidget(field(tr('Párhuzamos darabok'), self.fragments), 0, 1)
+        g2.addWidget(field(tr('Sütik böngészőből'), self.cookies), 0, 2)
         l2.addLayout(g2)
         root.addWidget(c2)
 
         c3, l3 = card()
-        l3.addWidget(label('Letöltőmotor', 'h3'))
+        l3.addWidget(label(tr('Letöltőmotor'), 'h3'))
         self.engine_lbl = label('', 'muted', True)
         self.engine_note = label('', 'muted', True)       # the result of an update, or why the new engine is not used
         self.engine_note.hide()
@@ -1096,25 +1124,25 @@ class SettingsPage(QWidget):
         texts.addWidget(self.engine_note)
         l3.addLayout(texts)
         buttons = FlowLayout(hspacing=8, vspacing=8)        # two lines in a narrow window
-        self.update_btn = QPushButton('Motor frissítése')
-        self.update_btn.setToolTip('Letölti a legújabb yt-dlp-t a PyPI-ról. Akkor segít, ha egy oldal hirtelen nem működik.')
+        self.update_btn = QPushButton(tr('Motor frissítése'))
+        self.update_btn.setToolTip(tr('Letölti a legújabb yt-dlp-t a PyPI-ról. Akkor segít, ha egy oldal hirtelen nem működik.'))
         self.update_btn.clicked.connect(self.update_requested)
-        self.restart_btn = QPushButton('Újraindítás most')
+        self.restart_btn = QPushButton(tr('Újraindítás most'))
         self.restart_btn.setObjectName('filled')
         self.restart_btn.clicked.connect(self.restart_requested)
         self.restart_btn.hide()
-        self.check_btn = QPushButton('Rendszerellenőrzés')
-        self.check_btn.setToolTip('Megnyitja a beállító varázslót: ellenőrzés és FFmpeg-letöltés.')
+        self.check_btn = QPushButton(tr('Rendszerellenőrzés'))
+        self.check_btn.setToolTip(tr('Megnyitja a beállító varázslót: ellenőrzés és FFmpeg-letöltés.'))
         self.check_btn.clicked.connect(self.check_requested)
-        self.log_btn = QPushButton('Napló megnyitása')
-        self.log_btn.setToolTip(LOG_TIP)
+        self.log_btn = QPushButton(tr('Napló megnyitása'))
+        self.log_btn.setToolTip(tr(LOG_TIP))
         self.log_btn.clicked.connect(open_log)
         for b in (self.update_btn, self.restart_btn, self.check_btn, self.log_btn):
             buttons.addWidget(b)
         row = QHBoxLayout()
         row.setSpacing(16)
         row.addLayout(buttons, 1)
-        self.save_btn = QPushButton('Mentés')
+        self.save_btn = QPushButton(tr('Mentés'))
         self.save_btn.setObjectName('primary')
         self.save_btn.clicked.connect(self.save)
         row.addWidget(self.save_btn)
@@ -1126,6 +1154,16 @@ class SettingsPage(QWidget):
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
         outer.addWidget(page_scroll(inner))
+
+    def _language_chosen(self, language: str) -> None:
+        """Says in the chosen language what is left to do: its reader may not know the other one."""
+        self.language_note.setText(tr('A BlokiMusic a következő indításkor vált magyarra. A letöltések megmaradnak.'
+                                      if language == 'hu' else
+                                      'A BlokiMusic a következő indításkor vált angolra. A letöltések megmaradnak.',
+                                      language=language))
+        self.language_btn.setText(tr('Újraindítás most', language=language))
+        self.language_bar.setVisible(language != current())
+        self.language_changed.emit(language)
 
     def set_engine_text(self, text: str) -> None:
         self.engine_lbl.setText(text)
@@ -1150,5 +1188,5 @@ class SettingsPage(QWidget):
         s.cookies_browser = self.cookies.currentData()
         s.check_updates = self.updates_chk.isChecked()
         s.clipboard_links = self.clipboard_chk.isChecked()
-        self.note.setText('Beállítások mentve.')
+        self.note.setText(tr('Beállítások mentve.'))
         self.saved.emit()

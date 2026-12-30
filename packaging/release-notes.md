@@ -2,7 +2,15 @@
 
 Ha a Windows azt írja, hogy „A Windows megvédte a számítógépet”, kattints a „További információ”, majd a „Futtatás mindenképp” gombra. A program még nem rendelkezik fizetős digitális aláírással.
 
-Újdonságok a 2.9.2 verzióban (közel száz valódi link próbáján talált hibák javítása):
+Újdonságok a 2.10.0 verzióban:
+- **Angolul is (now in English):** a program minden felirata, hibaüzenete, dátuma és száma angolul is megvan. A Beállítások → Nyelv listában válthatsz; a váltás a következő indításkor lép életbe, és a futó letöltések megmaradnak.
+- **Magától jó nyelven indul:** új telepítésnél a program a Windows nyelvét követi, magyar Windowson magyar, minden máson angol. Ha eddig is használtad a BlokiMusicot, frissítés után magyar marad.
+- **Kétnyelvű telepítő:** a telepítő is a Windows nyelvén szól, külön kérdés nélkül.
+- **Angol letöltőoldal:** https://akosmarozsan.github.io/BlokiMusic/en/
+- **Magyar „Igen” és „Másolás”:** a kérdések gombjai és a szövegmezők jobb gombos menüje eddig angolul jelent meg, mostantól ezek is a program nyelvén vannak.
+- **Javítva:** az első indítás ablakában (és a Beállítások rendszerellenőrzésében) a hosszú FFmpeg-útvonal alul-felül levágódott.
+
+A 2.9.2 verzió újdonságai (közel száz valódi link próbáján talált hibák javítása):
 - **Videa:** újra letölthető. A borítókép szokatlan címe állította meg az egész letöltést; mostantól egy hibás vagy használhatatlan borító miatt sehol nem vész el a videó vagy a zene.
 - **YouTube-csatorna linkje:** a csatorna videói jönnek fel, és egyenként kiválaszthatók. Eddig a videók helyett a csatorna lapjai (Videók, Élő, Shorts) álltak a listában.
 - **Pontosabb cím és előadó:** az archive.org felvételeinél az igazi szerző kerül a fájlba, a közvetlenül belinkelt zenefájl megtartja a saját címkéit, a TikTok-videókból mentett hang pedig nem „original sound” nevet kap.

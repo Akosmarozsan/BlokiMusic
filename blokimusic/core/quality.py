@@ -11,6 +11,7 @@ from typing import Any
 
 import mutagen
 
+from .lang import tr
 from .models import AudioSource, DownloadRequest
 from .presets import AUDIO_FORMATS
 
@@ -63,11 +64,12 @@ def quality_note(audio_format: str, source: AudioSource | None) -> str:
     if source is None or not source.kbps or source.codec in _LOSSLESS:
         return ''
     if kept_as_is(audio_format, source):
-        return f'A forrás hangja változtatás nélkül kerül a fájlba ({source.kbps} kbps), a bitráta itt nem számít.'
-    start = f'A forrás {source.kbps} kbps-os {_SPELLED.get(source.codec, source.codec.upper())}: '
+        return tr('A forrás hangja változtatás nélkül kerül a fájlba ({kbps} kbps), a bitráta itt nem számít.', kbps=source.kbps)
+    codec = _SPELLED.get(source.codec, source.codec.upper())
     if AUDIO_FORMATS[audio_format].lossless:
-        return f'{start}a {audio_format.upper()} ennél nem szól jobban, csak nagyobb.'
-    return f'{start}nagyobb bitrátától nem szól jobban.'
+        return tr('A forrás {kbps} kbps-os {codec}: a {format} ennél nem szól jobban, csak nagyobb.',
+                  kbps=source.kbps, codec=codec, format=audio_format.upper())
+    return tr('A forrás {kbps} kbps-os {codec}: nagyobb bitrátától nem szól jobban.', kbps=source.kbps, codec=codec)
 
 
 def audio_text(req: DownloadRequest, source: AudioSource | None = None, kbps: list[int] | tuple = ()) -> tuple[str, str]:
@@ -76,10 +78,10 @@ def audio_text(req: DownloadRequest, source: AudioSource | None = None, kbps: li
     name = AUDIO_FORMATS[req.audio_format].key.upper()
     weaker = source.kbps if source and source.codec not in _LOSSLESS else None
     if AUDIO_FORMATS[req.audio_format].lossless:
-        return name, f'forrás: {weaker} kbps' if weaker else ''
+        return name, tr('forrás: {kbps} kbps', kbps=weaker) if weaker else ''
     copied = kept_as_is(req.audio_format, source)
     rate = round(median(kbps)) if kbps else source.kbps if copied and source.kbps else req.audio_bitrate
     text = f'{name} · {rate} kbps'
     if kbps and max(kbps) - min(kbps) > max(kbps) * 0.05:
         text = f'{name} · {min(kbps)}–{max(kbps)} kbps'
-    return text, f'forrás: {weaker} kbps' if weaker and not copied and weaker < rate * 0.95 else ''
+    return text, tr('forrás: {kbps} kbps', kbps=weaker) if weaker and not copied and weaker < rate * 0.95 else ''

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from PySide6.QtWidgets import QGridLayout, QLineEdit, QWidget
 
+from ..core.lang import tr
 from .widgets import field
 
 NAMES = (('title', 'Cím'), ('artist', 'Előadó'), ('album', 'Album'), ('album_artist', 'Albumelőadó'),
@@ -25,8 +26,8 @@ class TagFields(QWidget):
         for i, (key, caption) in enumerate(NAMES):
             e = self.edits[key] = QLineEdit()
             e.textChanged.connect(lambda text, k=key: self._changed(k, text))
-            g.addWidget(field(caption, e), i // 2, i % 2)
-        self.fill({}, 'automatikus')
+            g.addWidget(field(tr(caption), e), i // 2, i % 2)
+        self.fill({}, tr('automatikus'))
 
     def _changed(self, key: str, text: str) -> None:
         if self._filling:

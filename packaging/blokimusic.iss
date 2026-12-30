@@ -1,6 +1,7 @@
 ﻿; BlokiMusic Windows installer (Inno Setup 6.6+ / 7)
 ; Build:  iscc /DAppVersion=2.9.0 packaging\blokimusic.iss   (after PyInstaller made dist\BlokiMusic)
-; Per-user install, no administrator rights, Hungarian wizard that follows the Windows dark/light mode.
+; Per-user install, no administrator rights, a wizard in the language of Windows (Hungarian, or else English) that
+; follows its dark/light mode.
 
 #ifndef AppVersion
   #define AppVersion "0.0.0"
@@ -15,7 +16,7 @@ AppName={#AppName}
 AppVersion={#AppVersion}
 AppVerName={#AppName} {#AppVersion}
 AppPublisher=BlokiMusic
-AppCopyright=Copyright (C) 2026 Akosmarozsan, MIT-licenc
+AppCopyright=Copyright (C) 2026 Akosmarozsan, MIT
 AppPublisherURL=https://github.com/Akosmarozsan/BlokiMusic
 AppSupportURL=https://github.com/Akosmarozsan/BlokiMusic/issues
 ; file properties of BlokiMusic-Setup.exe; SignPath checks the product name and version
@@ -32,6 +33,8 @@ DisableProgramGroupPage=yes
 DisableReadyPage=yes
 DisableWelcomePage=yes
 WizardStyle=modern dynamic
+; US-60: no question about the language; an update keeps the one of the installation before it
+ShowLanguageDialog=no
 ; the logo pictures, one per DPI step (100-250 %): Setup picks the closest, nothing is stretched
 WizardImageFile=wizard-large-202x386.png,wizard-large-269x515.png,wizard-large-336x643.png,wizard-large-403x772.png,wizard-large-430x824.png,wizard-large-498x953.png,wizard-large-551x1055.png
 WizardSmallImageFile=wizard-small-58.png,wizard-small-77.png,wizard-small-97.png,wizard-small-116.png,wizard-small-124.png,wizard-small-143.png,wizard-small-159.png
@@ -50,10 +53,20 @@ CloseApplications=yes
 RestartApplications=no
 
 [Languages]
+; the first one is for every Windows that is not Hungarian
+Name: "en"; MessagesFile: "compiler:Default.isl"
 Name: "hu"; MessagesFile: "compiler:Languages\Hungarian.isl"
 
+[CustomMessages]
+en.Shortcuts=Shortcuts:
+hu.Shortcuts=Parancsikonok:
+en.DesktopIcon=Create a desktop icon
+hu.DesktopIcon=Ikon létrehozása az asztalon
+en.StartProgram=Start BlokiMusic
+hu.StartProgram=BlokiMusic indítása
+
 [Tasks]
-Name: "desktopicon"; Description: "Ikon létrehozása az asztalon"; GroupDescription: "Parancsikonok:"
+Name: "desktopicon"; Description: "{cm:DesktopIcon}"; GroupDescription: "{cm:Shortcuts}"
 
 [Files]
 Source: "..\dist\BlokiMusic\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
@@ -72,7 +85,7 @@ Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#AppExe}"; AppUserModelID: 
 Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; AppUserModelID: "{#AppUserModel}"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\{#AppExe}"; Description: "BlokiMusic indítása"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\{#AppExe}"; Description: "{cm:StartProgram}"; Flags: nowait postinstall skipifsilent
 
 [UninstallDelete]
 ; the FFmpeg the setup wizard downloaded; settings and history stay

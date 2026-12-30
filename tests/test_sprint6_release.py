@@ -34,7 +34,7 @@ def test_icon_has_all_windows_sizes():
         assert os.path.exists(os.path.join(ROOT, 'blokimusic', 'assets', name))
 
 
-def test_installer_is_per_user_hungarian_and_follows_dark_mode():
+def test_installer_is_per_user_and_follows_dark_mode():
     assert iss_value('PrivilegesRequired') == 'lowest'                 # no admin rights
     assert iss_value('DefaultDirName') == r'{autopf}\{#AppName}'       # -> user's Programs folder
     assert iss_value('WizardStyle') == 'modern dynamic'                # Windows light / dark mode
@@ -48,11 +48,11 @@ def test_installer_is_per_user_hungarian_and_follows_dark_mode():
 
 
 def test_installer_shortcuts_and_uninstall():
-    assert re.search(r'Name: "desktopicon".*Ikon létrehozása az asztalon', ISS)
+    assert re.search(r'Name: "desktopicon".*\{cm:DesktopIcon\}', ISS)
     assert 'Flags: unchecked' not in ISS                               # desktop icon on by default
     assert re.search(r'^Name: "\{autoprograms\}', ISS, re.M)          # Start menu always
     assert re.search(r'^Name: "\{autodesktop\}.*Tasks: desktopicon', ISS, re.M)
-    assert re.search(r'postinstall', ISS) and 'BlokiMusic indítása' in ISS
+    assert re.search(r'postinstall', ISS) and '{cm:StartProgram}' in ISS
     assert '{userappdata}\\BlokiMusic\\ffmpeg' in ISS                   # downloaded FFmpeg removed too
 
 

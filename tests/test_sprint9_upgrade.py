@@ -128,7 +128,7 @@ def test_self_test_reads_the_real_settings_after_the_update(tmp_path):
     assert p.returncode == 0, p.stderr
     line = out.read_text(encoding='utf-8')
     assert 'icon+window OK' in line and f'BlokiMusic {blokimusic.__version__}' in line
-    for want in ('theme light', 'history 1', f'settings {cfg / "BlokiMusic"}',
+    for want in ('theme light', 'language hu', 'history 1', f'settings {cfg / "BlokiMusic"}',
                  f'output {os.path.join(str(home), "Downloads", "BlokiMusic")}'):
         assert want in line
     assert not (cfg / OLD).exists() and (cfg / 'BlokiMusic' / 'settings.json').exists()

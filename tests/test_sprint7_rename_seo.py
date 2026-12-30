@@ -117,4 +117,4 @@ def test_robots_and_sitemap():
     assert f'Sitemap: {URL}sitemap.xml' in robots and 'Disallow: /\n' not in robots
     ns = {'s': 'http://www.sitemaps.org/schemas/sitemap/0.9'}
     locs = [e.text for e in ET.parse(os.path.join(ROOT, 'docs', 'sitemap.xml')).getroot().findall('s:url/s:loc', ns)]
-    assert locs == [URL]
+    assert locs == [URL, URL + 'en/']

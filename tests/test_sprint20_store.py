@@ -53,7 +53,7 @@ def test_manifest_is_filled_in(program):
     bits = int.from_bytes(hashlib.sha256(identity['Publisher'].encode('utf-16-le')).digest()[:8], 'big') << 1
     code = ''.join('0123456789abcdefghjkmnpqrstvwxyz'[bits >> 5 * i & 31] for i in range(12, -1, -1))
     assert f"{identity['Name']}_{code}" == 'Marozsnkos.BlokiMusic_gcc0ex6y449gy'
-    assert [r.get('Language') for r in root.findall('m:Resources/m:Resource', NS)] == ['hu-HU']
+    assert [r.get('Language') for r in root.findall('m:Resources/m:Resource', NS)] == ['hu-HU', 'en-US']
     app = root.find('m:Applications/m:Application', NS)
     assert (app.get('Id'), app.get('Executable')) == ('BlokiMusic', 'BlokiMusic.exe')
 

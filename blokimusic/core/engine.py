@@ -22,6 +22,7 @@ from .formats import VideoPreview, preview
 from .fragments import SIZE, PiecesPP, arrived, of_all, pieces_per_item
 from .info import parse_info, picture_size
 from .job import PREVIEW, DownloadPaused, Job, release
+from .lang import tr
 from .log import log
 from . import audiopp, cover, finalpp, videopp  # noqa: F401  (registers our steps with yt-dlp before any download)
 from .models import DownloadRequest, DownloadResult, MediaInfo, Mode, Progress, Status
@@ -360,19 +361,19 @@ def rescue(media: str, siblings: list[str], target: str, why: OSError) -> tuple[
     Returns what to tell and the files."""
     folder = os.path.dirname(target)
     if not os.path.isdir(folder):
-        reason = 'a meghajtó nem érhető el'
+        reason = tr('a meghajtó nem érhető el')
     elif is_no_space(why):
-        reason = 'megtelt a meghajtó'
+        reason = tr('megtelt a meghajtó')
     elif os.path.getsize(media) >= 4 << 30:
-        reason = 'ez a meghajtó valószínűleg nem tárol 4 GB-nál nagyobb fájlt'
+        reason = tr('ez a meghajtó valószínűleg nem tárol 4 GB-nál nagyobb fájlt')
     else:
         reason = why.strerror or str(why)
-    told = f'A kész fájlt nem sikerült ide átmásolni: {folder} ({reason}).'
+    told = tr('A kész fájlt nem sikerült ide átmásolni: {folder} ({reason}).', folder=folder, reason=reason)
     try:
         final, moved = move_into_place(media, siblings, os.path.join(default_download_dir(), os.path.basename(media)))
     except OSError:
         return told, []
-    return f'{told} Itt van: {final}', [final, *moved]
+    return told + ' ' + tr('Itt van: {file}', file=final), [final, *moved]
 
 
 def is_no_space(e: OSError) -> bool:
@@ -435,7 +436,7 @@ class Engine:
     def fetch_info(self, url: str, playlist: bool = True, cookies_browser: str | None = None) -> MediaInfo:
         url = (url or '').strip()
         if not url:
-            raise BlokiMusicError('Adj meg egy linket.')
+            raise BlokiMusicError(tr('Adj meg egy linket.'))
         info = self._analyse(url, playlist, cookies_browser)
         key = (url, bool(playlist), cookies_browser or '')
         if self._keep_info(key, info) and info.get(QUICK_MARK) and not is_playlist(info):
@@ -503,7 +504,7 @@ class Engine:
                 quick = False
                 log.info('A gyors lekérdezés nem ismeri, most a teljes jön')
         if not info:
-            raise BlokiMusicError('Nem sikerült adatot olvasni a linkről.')
+            raise BlokiMusicError(tr('Nem sikerült adatot olvasni a linkről.'))
         if learn:
             self._quick.learn(quick, info, cookies_browser)
         info = one_list(ydl.sanitize_info(info))
@@ -659,7 +660,7 @@ class Engine:
         except OSError as e:
             if 0 in job.ready:                   # the USB stick was pulled out during a pause
                 raise NotDelivered(*rescue(*job.ready.pop(0), e)) from e
-            raise BlokiMusicError(f'Nem tudok írni a letöltési mappába: {req.output_dir}') from e
+            raise BlokiMusicError(tr('Nem tudok írni a letöltési mappába: {folder}', folder=req.output_dir)) from e
         with drive.promised(folder, size if job.elsewhere else 0):
             if is_playlist(job.info):
                 return self._download_list(req, emit, cancel, on_file, attempt, job)
@@ -720,8 +721,8 @@ class Engine:
             shown = cause_of(e, errors, failed_output())
             if kept:
                 # US-45: a failed conversion must not throw away a finished download
-                shown = BlokiMusicError('Az átalakítás nem sikerült, de a letöltött eredeti fájl megmaradt a '
-                                        f'mappában: {os.path.basename(kept)}', shown.detail)
+                shown = BlokiMusicError(tr('Az átalakítás nem sikerült, de a letöltött eredeti fájl megmaradt a mappában: {file}',
+                                           file=os.path.basename(kept)), shown.detail)
             raise shown from e
         if files:
             job.finish(0, files)
@@ -750,7 +751,7 @@ class Engine:
         info = job.info
         items = playlist_items(info, req.playlist_items)
         if not items:
-            raise BlokiMusicError('A lista üres, nincs mit letölteni.')
+            raise BlokiMusicError(tr('A lista üres, nincs mit letölteni.'))
         job.failed.clear()
         progress = ListProgress(len(items), sum(1 for i in items if i.index in job.finished), attempt, emit,
                                 job.percents)
@@ -853,7 +854,7 @@ class Engine:
                         if 'postprocessing' in error.lower() else None)
                 if kept:
                     files = [kept]
-                    message = 'Az átalakítás nem sikerült, az eredeti fájl megmaradt.'
+                    message = tr('Az átalakítás nem sikerült, az eredeti fájl megmaradt.')
                 busy = not files and too_busy(error)
                 job.failed[item.index] = (item.title, message)
                 break

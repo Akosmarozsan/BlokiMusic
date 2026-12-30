@@ -1,13 +1,14 @@
 """Small pieces shared by the pages."""
 from __future__ import annotations
 
-import datetime as dt
 import os
 
 from PySide6.QtCore import QEvent, QObject, QSize, Qt, QUrl
 from PySide6.QtGui import QDesktopServices, QFont, QFontMetrics
 from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QHeaderView, QLabel, QPushButton, QSizePolicy, QSpinBox,
                                QTableWidget, QVBoxLayout, QWidget)
+
+from ..core.lang import moment, tr
 
 CELL = 12                 # px: what the theme keeps free beside the contents of a table cell
 WIDEST = 240              # px: a longer text of a column that is not the title is cut off
@@ -82,7 +83,7 @@ class StatusLabel(QLabel):
 def plain_table(columns: list[str], widths: dict[int, int]) -> QTableWidget:
     """A table to look at, without selection or editing; the first column gets the room the `widths` leave."""
     t = QTableWidget(0, len(columns))
-    t.setHorizontalHeaderLabels(columns)
+    t.setHorizontalHeaderLabels([tr(c) for c in columns])
     t.verticalHeader().hide()
     t.setShowGrid(False)
     t.setEditTriggers(QAbstractItemView.NoEditTriggers)
@@ -184,8 +185,7 @@ def guard_from_wheel(page: QWidget) -> None:
         control.installEventFilter(guard)
 
 
-def when_text(seconds: float) -> str:
-    return dt.datetime.fromtimestamp(seconds).strftime('%Y.%m.%d. %H:%M')
+when_text = moment
 
 
 def open_folder(path: str) -> None:

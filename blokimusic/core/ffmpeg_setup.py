@@ -24,6 +24,7 @@ from dataclasses import dataclass
 from enum import Enum
 from typing import Callable
 
+from .lang import tr
 from .settings import config_dir
 
 BASE_URL = 'https://github.com/yt-dlp/FFmpeg-Builds/releases/download/latest'
@@ -47,14 +48,14 @@ MANUAL_HINT = {
 
 
 class SetupError(Exception):
-    """Failure with a Hungarian message that can be shown as-is."""
+    """Failure with a message that can be shown as-is."""
 
 
 class ConnectionLost(SetupError):
     """The server could not be reached, or the answer broke off: it may be fine a moment later."""
 
 
-class Step(str, Enum):
+class Step(str, Enum):                     # in Hungarian, tr() when it is shown
     DOWNLOAD = 'Letöltés a GitHubról'
     VERIFY = 'SHA-256 ellenőrzés a hivatalos listával'
     EXTRACT = 'Kicsomagolás (csak a bin mappa)'
@@ -104,7 +105,7 @@ def asset_for(system: str | None = None, machine: str | None = None) -> str | No
 
 
 def manual_hint(system: str | None = None) -> str:
-    return MANUAL_HINT.get((system or platform.system()).lower(), 'Telepítsd az FFmpeg-et a rendszered csomagkezelőjével.')
+    return MANUAL_HINT.get((system or platform.system()).lower(), tr('Telepítsd az FFmpeg-et a rendszered csomagkezelőjével.'))
 
 
 def install_root() -> str:
@@ -136,10 +137,10 @@ def _open(url: str, timeout: int):
     try:
         return urllib.request.urlopen(req, timeout=timeout)
     except urllib.error.HTTPError as e:
-        raise SetupError(f'A letöltés nem sikerült (HTTP {e.code}).') from e
+        raise SetupError(tr('A letöltés nem sikerült (HTTP {code}).', code=e.code)) from e
     except (urllib.error.URLError, OSError) as e:
-        raise ConnectionLost('Nincs internetkapcsolat, vagy a GitHub nem érhető el. '
-                             'Próbáld újra később, vagy telepítsd kézzel.') from e
+        raise ConnectionLost(tr('Nincs internetkapcsolat, vagy a GitHub nem érhető el. '
+                                'Próbáld újra később, vagy telepítsd kézzel.')) from e
 
 
 def fetch_text(url: str, timeout: int = 20, limit: int = 1024 * 1024) -> str:
@@ -147,9 +148,9 @@ def fetch_text(url: str, timeout: int = 20, limit: int = 1024 * 1024) -> str:
         try:
             data = r.read(limit)
         except OSError as e:
-            raise ConnectionLost(_BROKE_OFF) from e
+            raise ConnectionLost(tr(_BROKE_OFF)) from e
         if len(data) < min(limit, int(r.headers.get('Content-Length') or 0)):
-            raise ConnectionLost(_BROKE_OFF)
+            raise ConnectionLost(tr(_BROKE_OFF))
         return data.decode('utf-8', 'replace')
 
 
@@ -163,11 +164,11 @@ def download(url: str, dest: str, on_progress: ProgressCb | None = None,
         last = 0.0
         while True:
             if cancel.is_set():
-                raise SetupError('A letöltést megszakítottad.')
+                raise SetupError(tr('A letöltést megszakítottad.'))
             try:
                 chunk = r.read(CHUNK)
             except OSError as e:
-                raise ConnectionLost(_BROKE_OFF) from e
+                raise ConnectionLost(tr(_BROKE_OFF)) from e
             if not chunk:
                 break
             f.write(chunk)
@@ -178,7 +179,7 @@ def download(url: str, dest: str, on_progress: ProgressCb | None = None,
                 el = max(now - start, 1e-6)
                 on_progress(SetupProgress(Step.DOWNLOAD, done, total, done / el))
     if total and done != total:
-        raise ConnectionLost('A letöltött fájl hiányos. Próbáld újra.')
+        raise ConnectionLost(tr('A letöltött fájl hiányos. Próbáld újra.'))
 
 
 def _safe_name(member_path: str) -> str | None:
@@ -203,7 +204,7 @@ def extract_bin(archive: str, target_dir: str) -> list[str]:
     def write(name: str, src) -> None:
         dst = os.path.join(target_dir, name)
         if os.path.dirname(os.path.abspath(dst)) != os.path.abspath(target_dir):
-            raise SetupError('Gyanús fájlnév a csomagban; a telepítés leállt.')
+            raise SetupError(tr('Gyanús fájlnév a csomagban; a telepítés leállt.'))
         with open(dst, 'wb') as out:
             shutil.copyfileobj(src, out)
         if os.name != 'nt':
@@ -234,7 +235,7 @@ def extract_bin(archive: str, target_dir: str) -> list[str]:
                             with src:
                                 write(name, src)
     except (zipfile.BadZipFile, tarfile.TarError, EOFError) as e:
-        raise SetupError('A letöltött csomag sérült. Próbáld újra.') from e
+        raise SetupError(tr('A letöltött csomag sérült. Próbáld újra.')) from e
     return names
 
 
@@ -245,17 +246,17 @@ def exe(bin_dir: str, name: str) -> str:
 def run_version(path: str, timeout: int = 20) -> str:
     """First line of `<tool> -version`, or raises SetupError."""
     if not os.path.isfile(path):
-        raise SetupError(f'Hiányzik: {os.path.basename(path)}')
+        raise SetupError(tr('Hiányzik: {file}', file=os.path.basename(path)))
     kw = {}
     if os.name == 'nt':
         kw['creationflags'] = 0x08000000   # CREATE_NO_WINDOW: no console flash
     try:
         p = subprocess.run([path, '-version'], capture_output=True, text=True, timeout=timeout, **kw)
     except (OSError, subprocess.TimeoutExpired) as e:
-        raise SetupError(f'A(z) {os.path.basename(path)} nem indul el ezen a gépen.') from e
+        raise SetupError(tr('A(z) {file} nem indul el ezen a gépen.', file=os.path.basename(path))) from e
     first = (p.stdout or '').strip().splitlines()[:1]
     if p.returncode != 0 or not first or 'version' not in first[0]:
-        raise SetupError(f'A(z) {os.path.basename(path)} hibásan fut (kód: {p.returncode}).')
+        raise SetupError(tr('A(z) {file} hibásan fut (kód: {code}).', file=os.path.basename(path), code=p.returncode))
     return first[0]
 
 
@@ -273,13 +274,13 @@ def install_ffmpeg(on_progress: ProgressCb | None = None, cancel: threading.Even
 
     def stop_if_cancelled():
         if cancel.is_set():
-            raise SetupError('A telepítést megszakítottad.')
+            raise SetupError(tr('A telepítést megszakítottad.'))
 
     root = root or install_root()
     asset = asset_for(system, machine)
     if not asset:
-        raise SetupError('Ehhez a rendszerhez nincs hivatalos FFmpeg-csomag. '
-                         f'Telepítsd kézzel: {manual_hint(system)}')
+        raise SetupError(tr('Ehhez a rendszerhez nincs hivatalos FFmpeg-csomag. Telepítsd kézzel: {command}',
+                            command=manual_hint(system)))
     os.makedirs(root, exist_ok=True)
     work = tempfile.mkdtemp(prefix='.setup-', dir=root)
     try:
@@ -287,21 +288,21 @@ def install_ffmpeg(on_progress: ProgressCb | None = None, cancel: threading.Even
         sums = parse_checksums(fetch_text(f'{base_url}/{CHECKSUMS}'))
         expected = sums.get(asset)
         if not expected:
-            raise SetupError('A hivatalos ellenőrzőlista nem tartalmazza a csomagot; a telepítés leállt.')
+            raise SetupError(tr('A hivatalos ellenőrzőlista nem tartalmazza a csomagot; a telepítés leállt.'))
         archive = os.path.join(work, asset)
         download(f'{base_url}/{asset}', archive, emit, cancel)
 
         emit(SetupProgress(Step.VERIFY))
         if sha256_file(archive) != expected:
-            raise SetupError('A letöltött fájl ellenőrzőösszege nem egyezik – lehet sérült vagy hamisított. '
-                             'Nem telepítettük.')
+            raise SetupError(tr('A letöltött fájl ellenőrzőösszege nem egyezik – lehet sérült vagy hamisított. '
+                                'Nem telepítettük.'))
         stop_if_cancelled()
 
         emit(SetupProgress(Step.EXTRACT))
         staging = os.path.join(work, 'bin')
         names = extract_bin(archive, staging)
         if not any(n.startswith('ffmpeg') for n in names) or not any(n.startswith('ffprobe') for n in names):
-            raise SetupError('A csomagból hiányzik az ffmpeg vagy az ffprobe.')
+            raise SetupError(tr('A csomagból hiányzik az ffmpeg vagy az ffprobe.'))
         os.remove(archive)
         stop_if_cancelled()
 

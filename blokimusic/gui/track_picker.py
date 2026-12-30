@@ -5,6 +5,7 @@ from PySide6.QtCore import QEvent, QObject, QSize, Qt, QTimer, Signal
 from PySide6.QtWidgets import (QAbstractItemView, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem,
                                QPushButton, QStyledItemDelegate, QVBoxLayout, QWidget)
 
+from ..core.lang import tr
 from ..core.models import PlaylistEntry
 
 INDEX_ROLE = Qt.UserRole + 1
@@ -32,21 +33,21 @@ class TrackPicker(QWidget):
         top = QHBoxLayout()
         top.setSpacing(8)
         self.search = QLineEdit()
-        self.search.setPlaceholderText('Keresés a listában…')
-        self.search.setAccessibleName('Keresés a lejátszási listában')
+        self.search.setPlaceholderText(tr('Keresés a listában…'))
+        self.search.setAccessibleName(tr('Keresés a lejátszási listában'))
         self.search.setClearButtonEnabled(True)
         self.search.textChanged.connect(self._filter)
-        self.all_btn = QPushButton('Mind')
-        self.none_btn = QPushButton('Egyik sem')
+        self.all_btn = QPushButton(tr('Mind'))
+        self.none_btn = QPushButton(tr('Egyik sem'))
         for b in (self.all_btn, self.none_btn):
             b.setObjectName('small')
-        self.all_btn.setToolTip('A látható (keresésnek megfelelő) elemek kijelölése')
-        self.none_btn.setToolTip('A látható (keresésnek megfelelő) elemek kijelölésének törlése')
+        self.all_btn.setToolTip(tr('A látható (keresésnek megfelelő) elemek kijelölése'))
+        self.none_btn.setToolTip(tr('A látható (keresésnek megfelelő) elemek kijelölésének törlése'))
         self.all_btn.clicked.connect(lambda: self._set_visible(True))
         self.none_btn.clicked.connect(lambda: self._set_visible(False))
-        self.new_btn = QPushButton('Csak az újak')
+        self.new_btn = QPushButton(tr('Csak az újak'))
         self.new_btn.setObjectName('small')
-        self.new_btn.setToolTip('Csak az marad kijelölve, ami a legutóbbi letöltés óta került a listába')
+        self.new_btn.setToolTip(tr('Csak az marad kijelölve, ami a legutóbbi letöltés óta került a listába'))
         self.new_btn.clicked.connect(lambda: self.tick(self._new))
         self._new: list[int] = []
         self.count_lbl = QLabel('')
@@ -60,7 +61,7 @@ class TrackPicker(QWidget):
 
         self.list = QListWidget()
         self.list.setObjectName('trackList')
-        self.list.setAccessibleName('Lejátszási lista elemei')
+        self.list.setAccessibleName(tr('Lejátszási lista elemei'))
         self.list.setSelectionMode(QAbstractItemView.NoSelection)
         self.list.setUniformItemSizes(True)
         self.list.setItemDelegate(_Row(self.list))
@@ -88,7 +89,7 @@ class TrackPicker(QWidget):
         had = set(have)
         for e in entries:
             parts = [f'{e.index:0{width}d}.', e.title]
-            extra = ' · '.join(p for p in (e.uploader, e.duration_text, 'már megvan' if e.index in had else '') if p)
+            extra = ' · '.join(p for p in (e.uploader, e.duration_text, tr('már megvan') if e.index in had else '') if p)
             text = '  '.join(parts) + (f'   —  {extra}' if extra else '')
             it = QListWidgetItem(text)
             it.setFlags(Qt.ItemIsEnabled | Qt.ItemIsUserCheckable)
@@ -169,4 +170,4 @@ class TrackPicker(QWidget):
         self.selection_changed.emit()
 
     def _update_count(self) -> None:
-        self.count_lbl.setText(f'{len(self.selected_indices())} / {self.total()} kiválasztva')
+        self.count_lbl.setText(tr('{picked} / {total} kiválasztva', picked=len(self.selected_indices()), total=self.total()))

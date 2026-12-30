@@ -94,6 +94,8 @@ Write-Json (Join-Path $OldCfg 'ffmpeg\marker.json') @{ ffmpeg = 'regi' }
 Step '3. frissites a BlokiMusic telepitovel (csendben, feladatlista nelkul: a regi valasztas marad)'
 $reg = Run-Setup $Setup @()
 if ($reg.DisplayName -ne 'BlokiMusic') { Fail "a bejegyzes neve: $($reg.DisplayName)" }
+$language = $reg.'Inno Setup: Language'        # the old installer was Hungarian, so is its update (US-60)
+if ($language -ne 'hu') { Fail "a frissites nyelve: $language, vart: hu" }
 if ($reg.DisplayVersion -ne $Version) { Fail "a bejegyzes verzioja: $($reg.DisplayVersion), vart: $Version" }
 $named = @(Get-ChildItem $UninstallRoot | Get-ItemProperty | Where-Object { $_.DisplayName -in @('MediaGrab', 'BlokiMusic') })
 if ($named.Count -ne 1) { Fail "$($named.Count) bejegyzes az Alkalmazasok listajaban (1 kell)" }
@@ -119,7 +121,8 @@ foreach ($key in @('theme', 'max_parallel', 'video_format', 'max_height', 'audio
 $h = @(Read-Json (Join-Path $NewCfg 'history.json'))
 if ($h.Count -ne 1 -or $h[0].title -ne 'Regi letoltes') { Fail "elveszett elozmeny: $($h.Count) elem" }
 if (-not (Test-Path (Join-Path $NewCfg 'ffmpeg\marker.json'))) { Fail 'az FFmpeg-mappa nem koltozott at' }
-foreach ($want in @('theme light', 'history 1', "settings $NewCfg", 'Downloads\BlokiMusic')) {
+# language hu: aki eddig hasznalta, annak magyar marad, barmilyen nyelvu a Windows (US-59)
+foreach ($want in @('theme light', 'language hu', 'history 1', "settings $NewCfg", 'Downloads\BlokiMusic')) {
     if (-not $line.Contains($want)) { Fail "az onellenorzes nem ezt latja: '$want'" }
 }
 Write-Host '   beallitasok, elozmenyek, FFmpeg atkoltozve; a letoltesi mappa az uj nev szerinti'

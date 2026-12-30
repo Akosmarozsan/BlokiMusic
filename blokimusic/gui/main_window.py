@@ -18,6 +18,7 @@ from ..core.lists import KnownList, KnownLists
 from ..core.playlist import list_key
 from ..core.settings import History, Settings
 from ..core import links, motor
+from ..core.lang import tr
 from ..core.system import find_ffmpeg, has_ffprobe, store_app, ytdlp_version
 from ..core.updates import check_due, check_for_update, fetch_latest
 from .pages import DownloadPage, HistoryPage, QueuePage, SettingsPage
@@ -110,6 +111,7 @@ class MainWindow(QMainWindow):
         self.lists_page.queue_wanted.connect(lambda: self.go(1))
         self.settings_page.saved.connect(self._settings_saved)
         self.settings_page.theme_changed.connect(self.set_theme)
+        self.settings_page.language_changed.connect(self.set_language)
         self.settings_page.update_requested.connect(self._update_engine)
         self.settings_page.restart_requested.connect(self.restart)
         self.engine_bridge = ProgressBridge()
@@ -151,7 +153,7 @@ class MainWindow(QMainWindow):
         buttons: dict[str, QPushButton] = {}
         c = palette(self.settings.theme)
         for text, key in NAV:
-            b = QPushButton(text)
+            b = QPushButton(tr(text))
             b.setObjectName('nav')
             b.setIcon(nav_icon(key, c['nav'], c['accent_line']))
             b.setIconSize(ICON_SIZE)
@@ -179,11 +181,11 @@ class MainWindow(QMainWindow):
         f.setObjectName('banner')
         fl = QHBoxLayout(f)
         fl.setContentsMargins(16, 12, 16, 12)
-        t = QLabel('⚠  Az FFmpeg nem található – nélküle nem lehet videót és hangot összefűzni vagy konvertálni.')
+        t = QLabel(tr('⚠  Az FFmpeg nem található – nélküle nem lehet videót és hangot összefűzni vagy konvertálni.'))
         t.setObjectName('bannerText')
         t.setWordWrap(True)
         fl.addWidget(t, 1)
-        self.banner_btn = QPushButton('Telepítés most')
+        self.banner_btn = QPushButton(tr('Telepítés most'))
         self.banner_btn.setObjectName('small')
         self.banner_btn.clicked.connect(lambda: self.run_setup())
         fl.addWidget(self.banner_btn)
@@ -289,6 +291,11 @@ class MainWindow(QMainWindow):
             combo.blockSignals(False)
         self.apply_theme()
 
+    def set_language(self, language: str) -> None:
+        """Remembers it at once, like the theme; main() uses it at the next start (Beállítások > Nyelv, US-59)."""
+        self.settings.language = language
+        self.settings.save(self.settings_path)
+
     def first_start(self, is_windows: bool | None = None) -> None:
         """Wizard on the very first start, then (Windows only, once) the taskbar tip."""
         if not self.settings.setup_done:
@@ -303,10 +310,10 @@ class MainWindow(QMainWindow):
             self.tip_dialog = None
 
     def _refresh_engine_info(self) -> None:
-        ff = 'rendben' if self.engine.ffmpeg_dir else 'hiányzik'
-        self.engine_info.setText(f'yt-dlp {ytdlp_version()}\nFFmpeg: {ff}')
+        there = bool(self.engine.ffmpeg_dir)
+        self.engine_info.setText(f'yt-dlp {ytdlp_version()}\n' + tr('FFmpeg: rendben' if there else 'FFmpeg: hiányzik'))
         self.settings_page.set_engine_text(
-            f'{motor.state().label} · FFmpeg ' + ('megtalálva' if self.engine.ffmpeg_dir else 'nem található'))
+            f'{motor.state().label} · ' + tr('FFmpeg megtalálva' if there else 'FFmpeg nem található'))
 
     def _enqueue(self, req, title: str) -> Task:
         page = self.download_page
@@ -345,7 +352,7 @@ class MainWindow(QMainWindow):
         if any(t.status is not Status.PAUSED for t in self._left):      # continued or cancelled on the Sor page
             self._offer([t for t in self._left if t.status is Status.PAUSED])
         n = self.queue_page.active_count()
-        self.nav_buttons[1].setText(f'Sor  ({n})' if n else 'Sor')
+        self.nav_buttons[1].setText(tr('Sor') + (f'  ({n})' if n else ''))
         self._record(task)
 
     def _record(self, task: Task) -> None:
@@ -394,14 +401,14 @@ class MainWindow(QMainWindow):
     def _engine_updated(self, result: motor.Result) -> None:
         self.settings_page.update_btn.setEnabled(True)
         if result.changed:
-            self.settings_page.engine_told(f'Letöltve: yt-dlp {result.version}. A BlokiMusic újraindítása után ezt '
-                                           'használja.', 'okText', restart=True)
+            self.settings_page.engine_told(tr('Letöltve: yt-dlp {version}. A BlokiMusic újraindítása után ezt használja.',
+                                              version=result.version), 'okText', restart=True)
         else:
-            self.settings_page.engine_told(f'Már a legújabb letöltőmotor fut (yt-dlp {result.version}).', 'okText')
+            self.settings_page.engine_told(tr('Már a legújabb letöltőmotor fut (yt-dlp {version}).', version=result.version), 'okText')
 
     def _engine_failed(self, text: str, _detail: str) -> None:
         self.settings_page.update_btn.setEnabled(True)
-        self.settings_page.engine_told(f'A motor nem frissült. {text}', 'errorText')
+        self.settings_page.engine_told(tr('A motor nem frissült.') + ' ' + text, 'errorText')
 
     def restart(self) -> None:
         """Closes the window like an ordinary exit; main() starts the program again."""
@@ -416,9 +423,11 @@ class MainWindow(QMainWindow):
             for t in self.queue.tasks:
                 self._record(t)                 # finished in these last seconds
         elif self.queue_page.active_count():
-            title, what = ('Újraindítás', 'újraindítod a programot') if self.restart_wanted else ('Kilépés', 'kilépsz')
-            ans = QMessageBox.question(self, title, 'A sorban még van félbehagyott vagy futó letöltés. '
-                                       f'Megszakítod őket és {what}?')
+            title, text = ((tr('Újraindítás'), tr('A sorban még van félbehagyott vagy futó letöltés. '
+                                                  'Megszakítod őket és újraindítod a programot?')) if self.restart_wanted
+                           else (tr('Kilépés'), tr('A sorban még van félbehagyott vagy futó letöltés. '
+                                                   'Megszakítod őket és kilépsz?')))
+            ans = QMessageBox.question(self, title, text)
             if ans != QMessageBox.Yes:
                 event.ignore()
                 return

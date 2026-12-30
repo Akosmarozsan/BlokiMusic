@@ -3,6 +3,16 @@ import os
 import sys
 
 
+def qt_language(app) -> bool:
+    """Qt's own words (Yes and No, the menu of a text field) in the language of the program; False when they are missing."""
+    from PySide6.QtCore import QLibraryInfo, QTranslator
+
+    from .core import lang
+    words = QTranslator(app)
+    found = words.load(f'qtbase_{lang.current()}', QLibraryInfo.path(QLibraryInfo.LibraryPath.TranslationsPath))
+    return found and app.installTranslator(words)
+
+
 def self_test() -> int:
     """Imports every dependency, builds the main window off-screen, reads the settings, prints versions.
 
@@ -30,7 +40,7 @@ def self_test() -> int:
     app.setApplicationName('BlokiMusic')
     tmp = tempfile.mkdtemp()
     win = MainWindow(os.path.join(tmp, 's.json'), os.path.join(tmp, 'h.json'))
-    ok = images_ok() and win.stack.count() == 5
+    ok = images_ok() and win.stack.count() == 5 and qt_language(app)
     # US-41: the engine must be complete in the .exe too (Bandcamp needs curl_cffi, YouTube yt-dlp-ejs)
     feats = engine_features()
     # ...and the installed program carries deno, the JavaScript runtime YouTube needs (US-41)
@@ -41,7 +51,7 @@ def self_test() -> int:
     line = (f'BlokiMusic {__version__} | yt-dlp {yt_dlp.version.__version__} | PySide6 {qt_version} | '
             f'mutagen {mutagen.version_string} | Pillow {PIL.__version__} | icon+window {"OK" if ok else "HIBA"} | '
             f'settings {config_dir()} | output {settings.output_dir} | theme {settings.theme} | '
-            f'history {len(history.items)} | '
+            f'language {settings.language} | history {len(history.items)} | '
             # US-63: 0 SSD, 1 hard disk, 2 USB stick or network, None: it does not say
             f'drive {drive_kind(tmp)} work {work_root()} | store {"igen" if store_app() else "nem"} | '
             f'engine impersonate {feats["impersonate"]} ejs {"OK" if feats["ejs"] else "HIBA"} '
@@ -87,8 +97,10 @@ def main() -> int:
     if '--motor-proba' in sys.argv:         # a new engine tried out by the running program (US-42)
         from .core import trial
         return trial.run(*sys.argv[sys.argv.index('--motor-proba') + 1:][:2])
-    from .core import log, motor
+    from .core import lang, log, motor
+    from .core.settings import Settings
     log.start()
+    lang.use(Settings.load().language)      # US-59: before the first text, a new choice counts from the next start
     motor.activate()                        # before anything imports yt_dlp
     log.log_versions()
     from PySide6.QtCore import QTimer
@@ -101,6 +113,7 @@ def main() -> int:
     app = QApplication(sys.argv)
     app.setApplicationName('BlokiMusic')
     app.setWindowIcon(app_icon())
+    qt_language(app)
     win = MainWindow()
     win.show()
     QTimer.singleShot(0, win.first_start)

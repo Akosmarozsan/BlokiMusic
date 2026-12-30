@@ -45,7 +45,7 @@ def test_form_names_what_the_program_has(form):
     text = ' '.join(f['attributes'].get('description', '') + f['attributes'].get('value', '') for f in form['body'])
     gui = read('blokimusic', 'gui', 'pages.py') + read('blokimusic', 'gui', 'error_dialog.py')
     for button in ('Motor frissítése', 'Részletek', 'Másolás', 'Napló megnyitása'):
-        assert button in text and f"QPushButton('{button}')" in gui
+        assert button in text and f"QPushButton(tr('{button}'))" in gui
     assert rf'%APPDATA%\BlokiMusic\{FILE_NAME}' in text
     assert "setWindowTitle(f'BlokiMusic {__version__}')" in read('blokimusic', 'gui', 'main_window.py')
 

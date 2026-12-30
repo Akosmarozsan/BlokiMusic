@@ -12,6 +12,7 @@ from typing import Any
 import yt_dlp
 
 from .info import picture_size
+from .lang import tr
 from .models import DownloadRequest
 from .options import format_selector, format_sort
 from .presets import VIDEO_FORMATS
@@ -62,20 +63,20 @@ def preview(info: dict[str, Any], req: DownloadRequest) -> VideoPreview | None:
                         max((s for s in sizes if not req.max_height or s <= req.max_height), default=0), slower)
 
 
-_LONG = 'hosszú videónál ez sokáig tart.'
-
-
 def video_note(p: VideoPreview | None, req: DownloadRequest) -> str:
     """What to tell on the download page before the download; '' when the file will be what the list says."""
     if p is None:
         return ''
-    size = f'{p.size}p-ben' if p.size else 'Ebben a videóban'
+    where = tr('{size}p-ben', size=p.size) if p.size else tr('Ebben a videóban')
     told = []
     if p.h264 is False and req.video_format == 'mp4':
-        other = f' H.264-ben legfeljebb {p.h264_size}p.' if p.h264_size else ''
-        told.append(f'{size} csak {p.codec} van, ezt nem minden tévé és telefon játssza le.{other}')
+        told.append(tr('{where} csak {codec} van, ezt nem minden tévé és telefon játssza le.', where=where, codec=p.codec))
+        if p.h264_size:
+            told.append(tr('H.264-ben legfeljebb {size}p.', size=p.h264_size))
     if p.h264 is False and req.video_format == 'mov':
-        told.append(f'{size} csak {p.codec} van, a MOV-ba viszont H.264 kell: a program átkódolja, {_LONG}')
+        told.append(tr('{where} csak {codec} van, a MOV-ba viszont H.264 kell: a program átkódolja, hosszú videónál ez '
+                       'sokáig tart.', where=where, codec=p.codec))
     if p.slower_fps:
-        told.append(f'{size} csak {p.fps:.0f} fps van: a program átszámolja {req.max_fps}-ra, {_LONG}')
+        told.append(tr('{where} csak {fps:.0f} fps van: a program átszámolja {wanted}-ra, hosszú videónál ez sokáig tart.',
+                       where=where, fps=p.fps, wanted=req.max_fps))
     return ' '.join(told)

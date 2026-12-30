@@ -7,6 +7,7 @@ from PySide6.QtWidgets import (QAbstractButton, QAbstractItemView, QFrame, QHBox
                                QProgressBar, QPushButton, QSizePolicy, QTableWidget, QVBoxLayout, QWidget)
 
 from ..core.job import PREVIEW
+from ..core.lang import number, tr, tr_parts
 from ..core.models import DownloadRequest, Mode, Status
 from ..core.quality import audio_text
 from ..core.queue import Task
@@ -22,6 +23,7 @@ MOVABLE = (Status.QUEUED, Status.PAUSED)
 
 
 def describe_format(req: DownloadRequest) -> str:
+    """Always in Hungarian, the way the history keeps it; tr_parts() when it is shown."""
     if req.mode is Mode.AUDIO:
         return audio_text(req)[0]
     q = f'{req.max_height}p' if req.max_height else 'Legjobb'
@@ -37,7 +39,7 @@ def format_texts(task: Task) -> tuple[str, str]:
 
 
 def fmt_speed(b: float | None) -> str:
-    return f'{b / 1048576:.1f} MB/s'.replace('.', ',') if b else ''
+    return f'{number(b / 1048576)} MB/s' if b else ''
 
 
 def fmt_eta(s: int | None) -> str:
@@ -51,24 +53,26 @@ def fmt_eta(s: int | None) -> str:
 def state_text(task: Task, place: int = 0) -> str:
     """First part of a row's second line; `place`: where a waiting download stands among the waiting ones."""
     if task.pausing:
-        return 'Szüneteltetés…'
+        return tr('Szüneteltetés…')
     if task.retry and not task.finished and task.status is not Status.PAUSED:
-        return 'Újrapróbálás…'
+        return tr('Újrapróbálás…')
     if task.copying:
-        return 'Másolás a mappába'
+        return tr('Másolás a mappába')
     if task.held_back:
-        return 'Várakozik, mert az oldal most túlterhelt'
+        return tr('Várakozik, mert az oldal most túlterhelt')
     if task.status is Status.QUEUED and place:
-        return f'Várakozik, {place}. a sorban'
+        return tr('Várakozik, {place}. a sorban', place=place)
     if task.status is Status.DONE and task.incomplete:
         samples = sum(n == PREVIEW for _, n in task.incomplete)
         if not task.request.playlist:
-            return 'Kész, de csak előzetes' if samples else 'Kész, de hiányos'
-        return 'Kész, ' + ', '.join(f'{n} {what}' for n, what in (
-            (len(task.incomplete) - samples, 'hiányos'), (samples, 'csak előzetes'), (len(task.skipped), 'kimaradt')) if n)
+            return tr('Kész, de csak előzetes') if samples else tr('Kész, de hiányos')
+        holes, left_out = len(task.incomplete) - samples, len(task.skipped)
+        return ', '.join(filter(None, (
+            tr(Status.DONE.value, 'state'), holes and tr('{count} hiányos', count=holes),
+            samples and tr('{count} csak előzetes', count=samples), left_out and tr('{count} kimaradt', count=left_out))))
     if task.status is Status.DONE and task.skipped:
-        return f'Kész, {len(task.skipped)} elem kimaradt'
-    return task.status.value
+        return tr('Kész, {n} elem kimaradt', n=len(task.skipped))
+    return tr(task.status.value, 'state')
 
 
 class Handle(QAbstractButton):
@@ -82,8 +86,8 @@ class Handle(QAbstractButton):
         self.setFixedSize(20, 36)
         self.setCursor(Qt.OpenHandCursor)
         self.setFocusPolicy(Qt.TabFocus)
-        self.setToolTip('Fogd meg és húzd a helyére. Billentyűzettel: fel és le nyíl.')
-        self.setAccessibleName('Sorrend módosítása')
+        self.setToolTip(tr('Fogd meg és húzd a helyére. Billentyűzettel: fel és le nyíl.'))
+        self.setAccessibleName(tr('Sorrend módosítása'))
         self._dragging = False
 
     def paintEvent(self, _event) -> None:
@@ -133,12 +137,12 @@ def items_text(task: Task) -> tuple[str, str]:
     left_out = len(task.skipped) or task.playlist_failed
     ready = task.playlist_done - left_out
     if not task.playlist_done and not task.playlist_active:
-        first = f'{task.playlist_count} elem'
+        first = tr('{n} elem', n=task.playlist_count)
     else:
-        first = f'{ready} / {task.playlist_count} kész'
+        first = tr('{ready} / {count} kész', ready=ready, count=task.playlist_count)
     if task.playlist_active:
-        return first, f'{task.playlist_active} töltődik most'
-    return first, f'{left_out} kimaradt' if left_out else ''
+        return first, tr('{count} töltődik most', count=task.playlist_active)
+    return first, tr('{count} kimaradt', count=left_out) if left_out else ''
 
 
 def two_lines(first: QWidget, second: QWidget) -> QWidget:
@@ -209,16 +213,16 @@ class Row:
         al = QHBoxLayout(actions)
         al.setContentsMargins(6, 0, 10, 0)
         al.setSpacing(8)
-        self.pause, self.main = QPushButton('Szünet'), QPushButton('Mégse')
+        self.pause, self.main = QPushButton(tr('Szünet')), QPushButton(tr('Mégse'))
         self.pause.setObjectName('small')
         self.main.setObjectName('danger')
         self.pause.setFixedWidth(102)
         self.main.setFixedWidth(82)
         al.addStretch(1)
-        self.detail = QPushButton('Részletek')     # on a failed row, where the others have Szünet
+        self.detail = QPushButton(tr('Részletek'))     # on a failed row, where the others have Szünet
         self.detail.setObjectName('small')
         self.detail.setFixedWidth(102)
-        self.detail.setToolTip('Az eredeti hibaüzenet és a napló')
+        self.detail.setToolTip(tr('Az eredeti hibaüzenet és a napló'))
         al.addWidget(self.pause)
         al.addWidget(self.detail)
         al.addWidget(self.main)
@@ -227,6 +231,7 @@ class Row:
     def show_task(self, task: Task, place: int) -> None:
         self.title.setText(task.title)
         form, source = format_texts(task)
+        form = tr_parts(form)
         self.title.setToolTip(f'{task.title}\n{form}' + (f' ({source})' if source else ''))
         self.format.setText(form)
         self.source.setText(source)
@@ -238,15 +243,15 @@ class Row:
         restyle(self.active, 'active' if task.playlist_active else 'muted')
         failed = task.status is Status.ERROR
         # the reason of an error matters more than the URL; else the status first, so it always shows
-        self.sub.setText(f'Hiba: {task.error}' if failed
+        self.sub.setText(tr('Hiba: {reason}', reason=task.error) if failed
                          else f'{state_text(task, place)} · {task.request.url[:60]}')
         left_out = '\n'.join(f'{title}: {why}' for title, why in task.skipped[:15])
-        holes = '\n'.join(f'{title}: {n} darab hiányzik' for title, n in task.incomplete[:15] if n != PREVIEW)
+        holes = '\n'.join(tr('{title}: {n} darab hiányzik', title=title, n=n) for title, n in task.incomplete[:15] if n != PREVIEW)
         samples = '\n'.join(title for title, n in task.incomplete[:15] if n == PREVIEW)
         self.sub.setToolTip(task.error or '\n\n'.join(filter(None, (
-            f'Hiányos, mert az oldal nem adta ki minden darabját:\n{holes}' if holes else '',
-            f'Csak előzetes, mert az oldal a teljes dalt nem adja ki:\n{samples}' if samples else '',
-            f'Kimaradt:\n{left_out}' if left_out else ''))))
+            tr('Hiányos, mert az oldal nem adta ki minden darabját:') + f'\n{holes}' if holes else '',
+            tr('Csak előzetes, mert az oldal a teljes dalt nem adja ki:') + f'\n{samples}' if samples else '',
+            tr('Kimaradt:') + f'\n{left_out}' if left_out else ''))))
         restyle(self.sub, 'errorText' if failed else 'warnText' if task.incomplete else 'muted')
         self.bar.setValue(int(task.percent * 10))
         restyle(self.bar, state={Status.DONE: 'proc' if task.incomplete else 'done', Status.PROCESSING: 'proc', Status.ERROR: 'err',
@@ -254,7 +259,7 @@ class Row:
         self.percent.setText(f'{task.percent:.0f}%')
         speed = left = ''
         if task.status is Status.DOWNLOADING and not task.pausing:
-            speed, left = fmt_speed(task.speed), f'még {fmt_eta(task.eta)}' if task.eta is not None else ''
+            speed, left = fmt_speed(task.speed), tr('még {time}', time=fmt_eta(task.eta)) if task.eta is not None else ''
         self.speed.setText(' · '.join(p for p in (speed, left) if p), left)     # the time matters more than the speed
         self.speed.setVisible(bool(self.speed.text()))
         self.handle.setVisible(task.status in MOVABLE)
@@ -262,15 +267,15 @@ class Row:
         stopped = task.pausing or task.status is Status.PAUSED
         self.pause.setVisible(not task.finished)
         self.detail.setVisible(failed and bool(task.detail))
-        self.pause.setText('Folytatás' if stopped else 'Szünet')
-        self.pause.setToolTip('Onnan folytatja, ahol abbahagyta' if stopped
-                              else 'A letöltés megáll, a félkész fájl megmarad')
+        self.pause.setText(tr('Folytatás') if stopped else tr('Szünet'))
+        self.pause.setToolTip(tr('Onnan folytatja, ahol abbahagyta') if stopped
+                              else tr('A letöltés megáll, a félkész fájl megmarad'))
         restyle(self.pause, 'primarySmall' if stopped else 'small')
         text, kind, tip = {
-            Status.DONE: ('Mappa', 'small', 'A letöltött fájl mappájának megnyitása'),
-            Status.ERROR: ('Újra', 'small', 'Újraindítás ugyanazokkal a beállításokkal'),
-            Status.CANCELLED: ('Újra', 'small', 'Újraindítás ugyanazokkal a beállításokkal'),
-        }.get(task.status, ('Mégse', 'danger', 'A letöltés megszakítása, a félkész fájl törlése'))
+            Status.DONE: (tr('Mappa'), 'small', tr('A letöltött fájl mappájának megnyitása')),
+            Status.ERROR: (tr('Újra'), 'small', tr('Újraindítás ugyanazokkal a beállításokkal')),
+            Status.CANCELLED: (tr('Újra'), 'small', tr('Újraindítás ugyanazokkal a beállításokkal')),
+        }.get(task.status, (tr('Mégse'), 'danger', tr('A letöltés megszakítása, a félkész fájl törlése')))
         self.main.setText(text)
         self.main.setToolTip(tip)
         restyle(self.main, kind)
@@ -302,23 +307,23 @@ class QueuePage(QWidget):
         head = QHBoxLayout()
         head.setSpacing(12)
         col = QVBoxLayout()
-        col.addWidget(label('Letöltési sor', 'h1'))
+        col.addWidget(label(tr('Letöltési sor'), 'h1'))
         self.summary = Elided('muted')
         self.summary.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
-        self.summary.setText('A sor üres.')
+        self.summary.setText(tr('A sor üres.'))
         col.addWidget(self.summary)
         head.addLayout(col, 1)
-        self.all_btn = QPushButton('Összes szüneteltetése')
+        self.all_btn = QPushButton(tr('Összes szüneteltetése'))
         self.all_btn.clicked.connect(self._pause_or_resume_all)
         self.all_btn.hide()
-        self.clear_btn = QPushButton('Befejezettek törlése')
+        self.clear_btn = QPushButton(tr('Befejezettek törlése'))
         self.clear_btn.clicked.connect(self.clear_requested)
         head.addWidget(self.all_btn, 0, Qt.AlignBottom)
         head.addWidget(self.clear_btn, 0, Qt.AlignBottom)
         root.addLayout(head)
         self.table = t = QTableWidget(0, len(self.COLS))
         t.setObjectName('queue')
-        t.setHorizontalHeaderLabels(self.COLS)
+        t.setHorizontalHeaderLabels([tr(c) for c in self.COLS])
         t.verticalHeader().hide()
         t.setShowGrid(False)
         t.setEditTriggers(QAbstractItemView.NoEditTriggers)
@@ -484,10 +489,10 @@ class QueuePage(QWidget):
             return None
         menu = QMenu(self)
         last = len(ids) - 1
-        for text, on, target in (('Legelsőnek', at > 0, lambda: self.move_requested.emit(tid, ids[0])),
-                                 ('Feljebb', at > 0, lambda: self._step(tid, -1)),
-                                 ('Lejjebb', at < last, lambda: self._step(tid, 1)),
-                                 ('Legutolsónak', at < last, lambda: self.move_requested.emit(tid, None))):
+        for text, on, target in ((tr('Legelsőnek'), at > 0, lambda: self.move_requested.emit(tid, ids[0])),
+                                 (tr('Feljebb'), at > 0, lambda: self._step(tid, -1)),
+                                 (tr('Lejjebb'), at < last, lambda: self._step(tid, 1)),
+                                 (tr('Legutolsónak'), at < last, lambda: self.move_requested.emit(tid, None))):
             a = QAction(text, menu)
             a.setEnabled(on)
             a.triggered.connect(lambda _=False, go=target: go())
@@ -508,18 +513,18 @@ class QueuePage(QWidget):
         running = [t for t in ts if t.running]
         speed = fmt_speed(sum(t.speed or 0 for t in running if t.status is Status.DOWNLOADING))
         items = sum(t.playlist_active or 1 for t in running)
-        parts = [f'{len(running)} fut' if running else '',
-                 f'{items} elem egyszerre' if items > len(running) else '',
-                 f'{count[Status.QUEUED]} várakozik' if count[Status.QUEUED] else '',
-                 f'{count[Status.PAUSED]} szünetel' if count[Status.PAUSED] else '',
-                 f'{count[Status.DONE]} kész' if count[Status.DONE] else '',
-                 f'{count[Status.ERROR]} hibás' if count[Status.ERROR] else '',
-                 f'összesen {speed}' if speed else '']
+        parts = [tr('{count} fut', count=len(running)) if running else '',
+                 tr('{count} elem egyszerre', count=items) if items > len(running) else '',
+                 tr('{count} várakozik', count=count[Status.QUEUED]) if count[Status.QUEUED] else '',
+                 tr('{count} szünetel', count=count[Status.PAUSED]) if count[Status.PAUSED] else '',
+                 tr('{count} kész', count=count[Status.DONE]) if count[Status.DONE] else '',
+                 tr('{count} hibás', count=count[Status.ERROR]) if count[Status.ERROR] else '',
+                 tr('összesen {speed}', speed=speed) if speed else '']
         text = ' · '.join(p for p in parts if p)
-        self.summary.setText(text or ('Minden letöltés leállt.' if ts else 'A sor üres.'))
+        self.summary.setText(text or (tr('Minden letöltés leállt.') if ts else tr('A sor üres.')))
         pausable = self._pausable()
         self.all_btn.setVisible(pausable or count[Status.PAUSED] > 0 or any(t.pausing for t in running))
-        self.all_btn.setText('Összes szüneteltetése' if pausable else 'Összes folytatása')
+        self.all_btn.setText(tr('Összes szüneteltetése') if pausable else tr('Összes folytatása'))
 
     def active_count(self) -> int:
         return sum(1 for t in self.tasks.values() if not t.finished)

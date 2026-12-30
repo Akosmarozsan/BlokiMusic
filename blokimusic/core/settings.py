@@ -8,11 +8,11 @@ import tempfile
 import time
 from dataclasses import asdict, dataclass, field, fields
 
+from .lang import LANGUAGES, number, subtitle_preference, system_language, tr
 from .text import fold
 
 HISTORY_LIMIT = 500
 THEME_KEYS = ('dark', 'light', 'oled')   # the looks in gui/theme.py; anything else becomes 'dark'
-SUBTITLE_LANGS = ('hu', 'en')              # subtitle languages ticked first when a video has them
 RELEASES_URL = 'https://github.com/Akosmarozsan/BlokiMusic/releases/'
 
 
@@ -88,13 +88,14 @@ class Settings:
     list_parallel: int = 8              # items of one playlist at once (US-55)
     auto_parallel: bool = True          # more of both while that is faster (US-64)
     theme: str = 'dark'
+    language: str = field(default_factory=system_language)     # US-59; what lang.use() gets at the next start
     video_format: str = 'mp4'
     max_height: int | None = None
     audio_format: str = 'mp3'
     audio_bitrate: int = 320
     embed_subtitles: bool = False
     subtitle_file: bool = False                 # subtitles also as a separate .srt next to the video
-    subtitle_langs: list[str] = field(default_factory=lambda: list(SUBTITLE_LANGS))   # ticked first
+    subtitle_langs: list[str] = field(default_factory=lambda: list(subtitle_preference()))   # ticked first
     embed_thumbnail: bool = True
     square_cover: bool = True
     save_cover_jpg: bool = False
@@ -132,9 +133,11 @@ class Settings:
         s.concurrent_fragments = max(1, min(16, int(s.concurrent_fragments or 1)))
         if s.theme not in THEME_KEYS:
             s.theme = 'dark'
+        if 'language' not in raw or s.language not in list(LANGUAGES):
+            s.language = 'hu'                   # used when the program knew only Hungarian
         if not (isinstance(s.subtitle_langs, list) and all(isinstance(x, str) and 0 < len(x) <= 20
                                                            for x in s.subtitle_langs)):
-            s.subtitle_langs = list(SUBTITLE_LANGS)
+            s.subtitle_langs = list(subtitle_preference())
         try:
             s.last_update_check = max(0.0, float(s.last_update_check or 0))
         except (TypeError, ValueError):
@@ -198,7 +201,7 @@ class History:
         t = fold((text or '').strip())
         if not t:
             return list(self.items)
-        return [i for i in self.items if t in fold(i.get('title', '') + ' ' + i.get('site', ''))]
+        return [i for i in self.items if t in fold(i.get('title', '') + ' ' + tr(i.get('site', '')))]
 
     def clear(self) -> list[dict]:
         """Empties the list; what it returns can be given to restore() (US-49)."""
@@ -228,6 +231,6 @@ def human_size(n: int) -> str:
     size = float(n)
     for unit in ('B', 'KB', 'MB', 'GB'):
         if size < 1024 or unit == 'GB':
-            return f'{size:.0f} {unit}' if unit == 'B' else f'{size:.1f} {unit}'.replace('.', ',')
+            return f'{size:.0f} B' if unit == 'B' else f'{number(size)} {unit}'
         size /= 1024
     return f'{n} B'

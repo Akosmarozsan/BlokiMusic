@@ -1,7 +1,7 @@
-"""What went wrong, told in Hungarian (US-46).
+"""What went wrong, told in the language of the user (US-46, US-59).
 
 yt-dlp reports everything as English text. `explain()` turns it into an error whose text is a Hungarian
-sentence that says what happened and what helps, and keeps the raw text in `detail` for those who want to
+(or English) sentence that says what happened and what helps, and keeps the raw text in `detail` for those who want to
 see it. The log (core/log.py) gets the raw text too.
 """
 from __future__ import annotations
@@ -10,11 +10,12 @@ import re
 
 from yt_dlp.utils import GeoRestrictedError
 
+from .lang import tr
 from .spotify import CHANGED, NOT_FOUND, NOT_SHOWN, NOTHING, OTHER_KIND
 
 
 class BlokiMusicError(Exception):
-    """Error with a message that can be shown to the user as-is (Hungarian)."""
+    """Error with a message that can be shown to the user as-is (already in the user's language)."""
 
     busy = False            # the site was too busy: it may work when fewer downloads are running (US-64)
 
@@ -119,29 +120,29 @@ def _is_geo_block(exc: BaseException) -> bool:
 
 
 def _find(table: list[tuple[str, str]], text: str) -> str:
-    return next((told for pattern, told in table if re.search(pattern, text)), '')
+    return tr(next((told for pattern, told in table if re.search(pattern, text)), ''))
 
 
 def friendly_error(exc: BaseException) -> str:
-    """The Hungarian sentence for an error; for one nobody has seen yet, a general one (UNKNOWN)."""
+    """The sentence for an error; for one nobody has seen yet, a general one (UNKNOWN)."""
     if isinstance(exc, BlokiMusicError):
         return str(exc)
     raw = raw_text(exc)
     # a title or file name can hold anything, also words that look like an error
     text = _QUOTED_FILE.sub("''", raw).lower()
     if 'postprocessing' in text:
-        return _find(_LOCAL, text) or CONVERSION
+        return _find(_LOCAL, text) or tr(CONVERSION)
     if _is_geo_block(exc):
-        return _GEO
+        return tr(_GEO)
     known = _find(_LOCAL, text) or _find(_KNOWN, text)
     if known:
         return known
     said = _SITE_SAYS.search(raw)
-    return f'Az oldal ezt válaszolta: „{said["text"].strip()}”' if said else UNKNOWN
+    return tr('Az oldal ezt válaszolta: „{answer}”', answer=said['text'].strip()) if said else tr(UNKNOWN)
 
 
 def explain(exc: BaseException) -> BlokiMusicError:
-    """The error to show: Hungarian text, the raw one in `detail`. Our own errors pass unchanged."""
+    """The error to show: our sentence, the raw one in `detail`. Our own errors pass unchanged."""
     return exc if isinstance(exc, BlokiMusicError) else BlokiMusicError(friendly_error(exc), raw_text(exc))
 
 
@@ -161,7 +162,7 @@ def cause_of(exc: BaseException | None, errors: list[str], ffmpeg: str = '') -> 
     if exc is None or _FOLLOWS.search(str(exc)):
         text = main_error(errors)
         if exc is None and not text:
-            return BlokiMusicError(NO_FILE)
+            return BlokiMusicError(tr(NO_FILE))
         exc = Exception(text) if text else exc
     if ffmpeg and 'postprocessing' in str(exc).lower():
         exc = Exception(f'{exc}\n{ffmpeg}')
