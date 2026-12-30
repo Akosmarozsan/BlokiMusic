@@ -1,17 +1,28 @@
-"""Black bars around a cover (US-48, B12).
+"""The cover picture.
 
-Sites put a picture into a frame of another shape and fill the rest with black: YouTube's smaller pictures are
+Black bars around it (US-48, B12): sites put a picture into a frame of another shape and fill the rest with black: YouTube's smaller pictures are
 4:3 with bars above and below a 16:9 video, and a square album cover gets bars at its sides. Cut to a
 square, those bars would stay. A dark cover is not mistaken for them: a picture in a frame has straight,
 bright edges on opposite sides.
+
+BlokiCover (US-75): what an address calls a picture may be anything, a GIF, a dot that only counts the visitors,
+or an error page. FFmpeg puts none of these into a video, and then the finished video was lost with them.
 """
 from __future__ import annotations
 
+import os
+
 from PIL import Image
+from yt_dlp.globals import postprocessors
+from yt_dlp.postprocessor.common import PostProcessor
+
+from .log import log
+from .presets import COVER_PP_KEY
 
 _BLACK = 28            # 0-255: JPEG leaves a black bar a little grey
 _LINE = 5              # 0-255: a line with this share of brighter dots (2%) is still a bar
 _EDGE = 0.5            # share of the picture's width that is bright where it begins
+_SMALLEST = 16         # dots: less is no picture
 
 
 def _lines(bright: Image.Image, rows: bool) -> bytes:
@@ -62,3 +73,42 @@ def trim_bars(img: Image.Image) -> Image.Image:
 
 def _bright(img: Image.Image) -> Image.Image:
     return img.convert('L').point(lambda v: 255 if v > _BLACK else 0)
+
+
+def _as_jpg(path: str) -> str:
+    """The same picture as a real .jpg file; raises when it is not a picture."""
+    jpg = os.path.splitext(path)[0] + '.jpg'
+    with Image.open(path) as img:
+        if min(img.size) < _SMALLEST:
+            raise ValueError(f'{img.width}x{img.height}')
+        made = None if img.format == 'JPEG' else img.convert('RGB')
+    if made:
+        made.save(jpg, 'JPEG', quality=92)
+    elif path != jpg:
+        os.replace(path, jpg)
+    return jpg
+
+
+class BlokiCoverPP(PostProcessor):
+    """Runs before the download of the media, right after yt-dlp has written the picture."""
+
+    def run(self, info):
+        moves = info.get('__files_to_move') or {}
+        for t in info.get('thumbnails') or []:
+            path = t.get('filepath')
+            if not path:
+                continue
+            final = moves.pop(path, None)
+            try:
+                t['filepath'] = _as_jpg(path)
+                if final:
+                    moves[t['filepath']] = os.path.splitext(final)[0] + '.jpg'
+            except Exception as e:
+                log.info('A borító nem használható: %s: %s', type(e).__name__, e)
+                del t['filepath']
+            if path != t.get('filepath') and os.path.exists(path):
+                os.remove(path)
+        return [], info
+
+
+postprocessors.value.setdefault(COVER_PP_KEY + 'PP', BlokiCoverPP)

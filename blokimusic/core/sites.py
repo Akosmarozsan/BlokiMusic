@@ -3,6 +3,7 @@
 - The items of a SoundCloud list come without titles, only with numbers: name_tracks() asks for them.
 - archive.org names the uploader by an e-mail address, and the only song of a web page is called 'Title (1)':
   TidyPP corrects these before a file name or a tag is made of them.
+- The address of a Videa cover ends in '.3'; yt-dlp takes that for a dangerous kind of file and stops the whole download (US-75).
 - site_name() is what the program calls a site; yt-dlp's names tell the parts of a site apart ('SoundcloudSet').
 """
 from __future__ import annotations
@@ -13,11 +14,13 @@ from urllib.parse import parse_qs, urlsplit
 
 import yt_dlp
 from yt_dlp.postprocessor.common import PostProcessor
+from yt_dlp.utils import determine_ext
 
 NAMES = {'Youtube': 'YouTube', 'Soundcloud': 'SoundCloud', 'Vimeo': 'Vimeo', 'TikTok': 'TikTok', 'Bandcamp': 'Bandcamp',
          'Twitter': 'X / Twitter', 'Facebook': 'Facebook', 'Instagram': 'Instagram', 'Twitch': 'Twitch',
          'Dailymotion': 'Dailymotion', 'ArchiveOrg': 'archive.org', 'Generic': 'Weboldal', 'HTML5MediaEmbed': 'Weboldal'}
 _EMAIL = re.compile(r'[^\s@]+@[^\s@]+\.[^\s@]+')
+_PICTURES = ('jpg', 'jpeg', 'png', 'webp', 'gif')
 _AT_ONCE = 50                # names asked from SoundCloud in one request, as its own page does
 
 
@@ -65,4 +68,7 @@ class TidyPP(PostProcessor):
         if (info.get('extractor_key') == 'HTML5MediaEmbed' and number == '1'
                 and f'generic {page}' in (info.get('_old_archive_ids') or [])):
             info['title'] = str(info.get('title') or '').removesuffix(' (1)')
+        for t in info.get('thumbnails') or []:
+            if (t.get('ext') or determine_ext(t.get('url'), 'jpg')).lower() not in _PICTURES:
+                t['ext'] = 'jpg'                 # what it really is, core/cover.py looks at
         return [], info
