@@ -3,6 +3,16 @@ import os
 import sys
 
 
+def qt_language(app) -> bool:
+    """Qt's own words (Yes and No, the menu of a text field) in the language of the program; False when they are missing."""
+    from PySide6.QtCore import QLibraryInfo, QTranslator
+
+    from .core import lang
+    words = QTranslator(app)
+    found = words.load(f'qtbase_{lang.current()}', QLibraryInfo.path(QLibraryInfo.LibraryPath.TranslationsPath))
+    return found and app.installTranslator(words)
+
+
 def self_test() -> int:
     """Imports every dependency, builds the main window off-screen, reads the settings, prints versions.
 
@@ -30,7 +40,7 @@ def self_test() -> int:
     app.setApplicationName('BlokiMusic')
     tmp = tempfile.mkdtemp()
     win = MainWindow(os.path.join(tmp, 's.json'), os.path.join(tmp, 'h.json'))
-    ok = images_ok() and win.stack.count() == 5
+    ok = images_ok() and win.stack.count() == 5 and qt_language(app)
     # US-41: the engine must be complete in the .exe too (Bandcamp needs curl_cffi, YouTube yt-dlp-ejs)
     feats = engine_features()
     # ...and the installed program carries deno, the JavaScript runtime YouTube needs (US-41)
@@ -103,6 +113,7 @@ def main() -> int:
     app = QApplication(sys.argv)
     app.setApplicationName('BlokiMusic')
     app.setWindowIcon(app_icon())
+    qt_language(app)
     win = MainWindow()
     win.show()
     QTimer.singleShot(0, win.first_start)

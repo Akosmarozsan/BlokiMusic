@@ -235,3 +235,22 @@ def test_history_made_in_hungarian_is_shown_in_english(app, tmp_path):
     finally:
         _close(win)
         lang.use('hu')
+
+
+def test_qt_speaks_the_language_of_the_program_too(app):
+    """Yes and No in a question, Copy in the menu of a text field."""
+    from blokimusic.__main__ import qt_language
+
+    def said(language):
+        lang.use(language)
+        before = set(app.children())
+        assert qt_language(app)
+        words, = set(app.children()) - before
+        try:
+            return [QCoreApplication.translate(*text) for text in (('QPlatformTheme', '&Yes'), ('QWidgetTextControl', '&Copy'))]
+        finally:
+            app.removeTranslator(words)
+            words.deleteLater()
+            lang.use('hu')
+    assert said('hu') == ['&Igen', '&Másolás']
+    assert said('en') == ['&Yes', '&Copy']
