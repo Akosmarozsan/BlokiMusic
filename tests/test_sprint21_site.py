@@ -138,6 +138,7 @@ def test_the_phone_header_fits_in_one_line(browser, site, path, width):  # noqa:
     parts = [page.locator(s).bounding_box() for s in ('.brand', '.lang', '.themes')]
     assert all(a['x'] + a['width'] <= b['x'] for a, b in zip(parts, parts[1:]))                # one line, nothing on top of another
     assert max(p['y'] for p in parts) < min(p['y'] + p['height'] for p in parts)
+    assert all(min(r.bounding_box()['width'], r.bounding_box()['height']) >= 40 for r in page.get_by_role('radio').all())
     assert parts[1]['height'] >= 44 and page.locator('.lang').inner_text() == ('HU' if path else 'EN')
     assert page.locator('.download').evaluate('e => e.scrollWidth <= e.clientWidth')
     shot(page, f'web_mobil_{"en" if path else "hu"}_{width}.png')
