@@ -42,7 +42,8 @@ def palette(theme: str) -> dict[str, str]:
 
 def qss(theme: str = 'dark') -> str:
     c = palette(theme)
-    up, down = (asset_path(f'chevron-{d}.svg').replace('\\', '/') for d in ('up', 'down'))
+    tick = 'white' if c is LIGHT else 'dark'            # on accent_line
+    up, down, check = (asset_path(f'{n}.svg').replace('\\', '/') for n in ('chevron-up', 'chevron-down', f'check-{tick}'))
     return f"""
 * {{ font-family: "Segoe UI", "Inter", "Helvetica Neue", Arial, sans-serif; font-size: 10.5pt; color: {c['text']}; }}
 QMainWindow, #root {{ background: {c['bg']}; }}
@@ -79,6 +80,7 @@ QLineEdit:focus, QComboBox:focus, QSpinBox:focus {{ border: 1px solid {c['accent
 QLineEdit#urlEdit {{ min-height: 46px; font-size: 11pt; background: {c['panel']}; }}
 QComboBox::drop-down {{ border: none; width: 32px; }}
 QComboBox::down-arrow {{ image: url("{down}"); width: 12px; height: 12px; }}
+QSpinBox {{ max-height: 40px; }}
 QSpinBox::up-button, QSpinBox::down-button {{ background: transparent; border: none; width: 30px; }}
 QSpinBox::up-button {{ subcontrol-position: top right; border-top-right-radius: 8px; padding-top: 4px; }}
 QSpinBox::down-button {{ subcontrol-position: bottom right; border-bottom-right-radius: 8px; padding-bottom: 4px; }}
@@ -122,6 +124,7 @@ QFrame#clipOffer {{ background: {c['panel']}; border: 1px solid {c['border']}; b
 QPushButton#segSmall {{ border: none; border-radius: 7px; min-height: 32px; padding: 0 14px; color: {c['text']}; }}
 QPushButton#segSmall:checked {{ background: {c['accent']}; color: {c['on_accent']}; font-weight: 700; }}
 QPushButton#segSmall:disabled {{ color: {c['muted']}; font-style: italic; }}
+QPushButton#segSmall:checked:disabled {{ background: {c['secondary']}; color: {c['text']}; font-style: normal; }}
 QPushButton#langChip {{ border: 1px solid {c['field_border']}; border-radius: 16px; min-height: 32px; padding: 0 14px;
     color: {c['nav']}; }}
 QPushButton#langChip:checked {{ border-color: {c['accent_line']}; background: {c['nav_active']}; color: {c['text']}; }}
@@ -134,7 +137,9 @@ QPushButton#seg:checked {{ background: {c['accent']}; color: {c['on_accent']}; f
 QCheckBox {{ spacing: 8px; }}
 QCheckBox::indicator {{ width: 18px; height: 18px; border-radius: 4px; border: 1px solid {c['field_border']};
     background: {c['field']}; }}
-QCheckBox::indicator:checked {{ background: {c['accent_line']}; border-color: {c['accent_line']}; }}
+QCheckBox::indicator:checked {{ background: {c['accent_line']}; border-color: {c['accent_line']}; image: url("{check}"); }}
+QCheckBox:disabled {{ color: {c['muted']}; }}
+QCheckBox::indicator:checked:disabled {{ background: {c['muted']}; border-color: {c['muted']}; }}
 QTableWidget {{ background: {c['panel']}; border: 1px solid {c['border']}; border-radius: 12px;
     gridline-color: transparent; alternate-background-color: {c['panel']}; }}
 QTableWidget::item {{ border-bottom: 1px solid {c['border']}; padding: 6px; }}
@@ -145,9 +150,14 @@ QListWidget#trackList::item {{ padding: 6px 8px; border-radius: 6px; }}
 QListWidget#trackList::item:hover {{ background: {c['nav_active']}; }}
 QListWidget#trackList::indicator {{ width: 18px; height: 18px; border-radius: 4px; border: 1px solid {c['field_border']};
     background: {c['panel']}; }}
-QListWidget#trackList::indicator:checked {{ background: {c['accent_line']}; border-color: {c['accent_line']}; }}
+QListWidget#trackList::indicator:checked {{ background: {c['accent_line']}; border-color: {c['accent_line']};
+    image: url("{check}"); }}
+QHeaderView {{ background: transparent; border: none; }}
 QHeaderView::section {{ background: {c['side']}; color: {c['muted']}; border: none;
-    border-bottom: 1px solid {c['border']}; padding: 10px 8px; font-size: 9pt; font-weight: 600; }}
+    border-bottom: 1px solid {c['border']}; padding: 10px 14px; font-size: 9pt; font-weight: 600; }}
+QHeaderView::section:first {{ border-top-left-radius: 11px; }}
+#queue QHeaderView::section:first {{ padding-left: 38px; }}
+QHeaderView::section:last {{ border-top-right-radius: 11px; }}
 QProgressBar {{ background: {c['border']}; border: none; border-radius: 4px; max-height: 8px; min-height: 8px; }}
 QProgressBar::chunk {{ background: {c['accent_line']}; border-radius: 4px; }}
 QProgressBar[state="done"]::chunk {{ background: {c['ok']}; }}

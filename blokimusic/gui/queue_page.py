@@ -10,13 +10,12 @@ from ..core.models import DownloadRequest, Mode, Status
 from ..core.quality import audio_text
 from ..core.queue import Task
 from .error_dialog import ErrorDialog
-from .widgets import Elided, label, open_folder, restyle
+from .widgets import CELL, Elided, label, open_folder, restyle
 
 ROW_HEIGHT = 64
 ITEMS, FORMAT, PROGRESS, ACTIONS = 1, 2, 3, 4                   # columns; the titles get what is left
 WIDTHS = {ITEMS: 128, FORMAT: 142, PROGRESS: 200, ACTIONS: 222}
 TIGHT = WIDTHS | {ITEMS: 126, PROGRESS: 138}                    # a playlist in a narrow window
-CELL = 12                 # px: what the theme keeps free beside the contents of a cell
 NARROW = 800              # px: below this the format column gives its place to the titles
 MOVABLE = (Status.QUEUED, Status.PAUSED)
 
@@ -248,10 +247,10 @@ class Row:
         restyle(self.bar, state={Status.DONE: 'proc' if holes else 'done', Status.PROCESSING: 'proc', Status.ERROR: 'err',
                                  Status.PAUSED: 'paused', Status.CANCELLED: 'paused'}.get(task.status, ''))
         self.percent.setText(f'{task.percent:.0f}%')
-        parts = []
+        speed = left = ''
         if task.status is Status.DOWNLOADING and not task.pausing:
-            parts = [fmt_speed(task.speed), f'még {fmt_eta(task.eta)}' if task.eta is not None else '']
-        self.speed.setText(' · '.join(p for p in parts if p))
+            speed, left = fmt_speed(task.speed), f'még {fmt_eta(task.eta)}' if task.eta is not None else ''
+        self.speed.setText(' · '.join(p for p in (speed, left) if p), left)     # the time matters more than the speed
         self.speed.setVisible(bool(self.speed.text()))
         self.handle.setVisible(task.status in MOVABLE)
 
@@ -313,6 +312,7 @@ class QueuePage(QWidget):
         head.addWidget(self.clear_btn, 0, Qt.AlignBottom)
         root.addLayout(head)
         self.table = t = QTableWidget(0, len(self.COLS))
+        t.setObjectName('queue')
         t.setHorizontalHeaderLabels(self.COLS)
         t.verticalHeader().hide()
         t.setShowGrid(False)
