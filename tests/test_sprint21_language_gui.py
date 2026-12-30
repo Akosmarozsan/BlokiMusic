@@ -247,11 +247,13 @@ def test_history_made_in_hungarian_is_shown_in_english(app, tmp_path):
     try:
         clip = tmp_path / 'clip.mp4'
         clip.write_bytes(b'x' * 1536)
+        win.history.add('Some list (2 / 5 elem)', 'x', 'YouTube', 'MP4 · Legjobb · felirat', [str(clip)])
         win.history.add('Clip', 'x', 'Weboldal', 'MP4 · Legjobb · felirat', [str(clip)])
         win.go(HISTORY)
         shown = ' '.join(w.text() for w in win.history_page.findChildren(QLabel))
         table = win.history_page.table
         shown += ' '.join(table.item(0, c).text() for c in range(table.columnCount()) if table.item(0, c))
+        assert 'Some list (2 of 5 items)' in shown and 'elem' not in shown
         assert 'Website' in shown and 'MP4 · Best · subtitles' in shown and '1.5 KB' in shown
         assert [i['title'] for i in win.history.search('website')] == ['Clip']
     finally:

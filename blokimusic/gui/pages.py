@@ -13,7 +13,7 @@ from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QComboBox, QFileDialog, 
 from ..core.engine import Engine
 from ..core.formats import video_note
 from ..core.info import suggested_tags
-from ..core.lang import LANGUAGES, current, day, subtitle_preference, tr, tr_parts
+from ..core.lang import LANGUAGES, current, day, subtitle_preference, tr, tr_parts, tr_title
 from ..core.links import ClipboardOffer, all_links, short_link
 from ..core.lists import KnownLists
 from ..core.models import AudioSource, DownloadRequest, MediaInfo, Mode, PlaylistEntry
@@ -943,8 +943,9 @@ class HistoryPage(QWidget):
         self.table.setRowCount(len(items))   # all at once: adding them one by one is slow in a long list
         for r, it in enumerate(items):
             form, size = tr_parts(it.get('format', '')), human_size(it.get('size', 0))
-            fill_row(self.table, r, (it.get('title', ''), tr(it.get('site', '')), form, size, when_text(it.get('time', 0))))
-            self.table.cellWidget(r, 0).setToolTip('\n'.join((it.get('title', ''), ' · '.join(t for t in (form, size) if t))))
+            title = tr_title(it.get('title', ''))
+            fill_row(self.table, r, (title, tr(it.get('site', '')), form, size, when_text(it.get('time', 0))))
+            self.table.cellWidget(r, 0).setToolTip('\n'.join((title, ' · '.join(t for t in (form, size) if t))))
             bw = QWidget()
             bl = QHBoxLayout(bw)
             bl.setContentsMargins(8, 0, 10, 0)
