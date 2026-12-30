@@ -8,7 +8,7 @@ from .audiopp import OWN_TAGS
 from .models import MediaInfo, PlaylistEntry
 from .playlist import is_playlist, item_key, list_key
 from .quality import audio_source
-from .sites import is_address, person
+from .sites import is_address, is_preview, person
 from .spotify import MARK
 from .subtitles import available_langs
 from .text import plain_commas
@@ -98,6 +98,7 @@ def parse_info(info: dict[str, Any], url: str) -> MediaInfo:
         subtitles=available_langs(info) if not is_pl else [],
         audio=(audio_source({'formats': fmts}) or audio_source(info)) if not is_pl else None,
         sound_from='YouTube' if spotify else '',
+        preview=bool(fmts) and all(map(is_preview, fmts)),
         missing=(spotify or {}).get('missing') or 0,
         list_key=list_key(info) if is_pl else '',
         tag_source={k: info[k] for k in _TAG_KEYS if info.get(k)},

@@ -21,7 +21,7 @@ from .files import move_into_place
 from .formats import VideoPreview, preview
 from .fragments import SIZE, PiecesPP, arrived, of_all, pieces_per_item
 from .info import parse_info, picture_size
-from .job import DownloadPaused, Job, release
+from .job import PREVIEW, DownloadPaused, Job, release
 from .log import log
 from . import audiopp, cover, finalpp, videopp  # noqa: F401  (registers our steps with yt-dlp before any download)
 from .models import DownloadRequest, DownloadResult, MediaInfo, Mode, Progress, Status
@@ -30,7 +30,7 @@ from .playlist import Item, ListProgress, is_playlist, one_list, playlist_fields
 from .postprocess import finish_file
 from .quality import audio_source
 from .settings import default_download_dir
-from .sites import TidyPP, name_tracks, site_name
+from .sites import TidyPP, is_preview, name_tracks, site_name
 from .spotify import Known, OwnFolderPP, open_ydl
 from .subtitles import SUB_EXTS
 from .system import find_deno, find_ffmpeg, js_runtimes
@@ -97,6 +97,8 @@ class _FinalFilePP(PostProcessor):
         path = info.get('filepath')
         if not (path and os.path.exists(path)):
             return [], info
+        if is_preview(info):
+            self._job.holes[self.position] = PREVIEW
         self._on_file(path, info, self._req)
         subs = subtitle_files(info, path) if self._req.subtitle_file else []
         cover_jpg = os.path.splitext(path)[0] + '.jpg'

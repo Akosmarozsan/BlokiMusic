@@ -5,6 +5,8 @@
   TidyPP corrects these before a file name or a tag is made of them.
 - The address of a Videa cover ends in '.3'; yt-dlp takes that for a dangerous kind of file and stops the whole download (US-75).
 - TikTok calls every sound that is no song 'original sound - NASA' (US-77).
+- SoundCloud gives a 30-second sample of the songs that need a subscription; yt-dlp takes it when there is nothing else,
+  and only the format's name tells (US-78).
 - site_name() is what the program calls a site; yt-dlp's names tell the parts of a site apart ('SoundcloudSet').
 """
 from __future__ import annotations
@@ -28,6 +30,10 @@ _AT_ONCE = 50                # names asked from SoundCloud in one request, as it
 
 def site_name(key: str) -> str:
     return next((name for start, name in NAMES.items() if key.startswith(start)), key or 'Weboldal')
+
+
+def is_preview(fmt: dict[str, Any]) -> bool:
+    return str(fmt.get('format_id')).endswith('_preview')
 
 
 def is_address(name: str) -> bool:

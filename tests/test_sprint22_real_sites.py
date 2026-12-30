@@ -13,8 +13,8 @@ from yt_dlp.utils import DownloadError, ExtractorError
 
 from blokimusic.core.engine import Engine
 from blokimusic.core.errors import friendly_error
-from blokimusic.core.info import tags_from_info
-from blokimusic.core.job import DownloadPaused, Job
+from blokimusic.core.info import parse_info, tags_from_info
+from blokimusic.core.job import PREVIEW, DownloadPaused, Job
 from blokimusic.core.lists import KnownLists
 from blokimusic.core.models import DownloadRequest, Mode, Status
 from blokimusic.core.queue import Task
@@ -319,3 +319,38 @@ def test_the_percentage_does_not_step_back_when_the_sound_goes_on_after_a_pause(
 ])
 def test_the_reason_is_told(raw, start):
     assert friendly_error(DownloadError(raw)).startswith(start)
+
+
+# ---------------------------------------------------------------- US-78: SoundCloud gives a sample of some songs only
+def _song_of(server, n: int, *formats: str) -> dict:
+    return {'id': str(n), 'title': f'{n}. dal', 'webpage_url': f'{server}/{n}', 'extractor': 'soundcloud', 'extractor_key': 'Soundcloud',
+            'formats': [{'format_id': f, 'url': f'{server}/song.m4a', 'ext': 'm4a', 'acodec': 'mp4a.40.2', 'vcodec': 'none',
+                         'preference': -10 if f.endswith('_preview') else None} for f in formats]}
+
+
+@pytest.mark.parametrize('formats, preview', [
+    (['http_mp3_1_0_preview', 'hls_opus_0_0_preview'], True), (['http_mp3_1_0'], False),
+    (['http_mp3_1_0_preview', 'http_aac_160k'], False), ([], False)])
+def test_the_analysis_knows_that_only_a_sample_is_on_offer(formats, preview):
+    assert parse_info(_song_of('https://x.test', 1, *formats), 'https://x.test').preview is preview
+
+
+@needs_ffmpeg
+def test_a_sample_is_not_a_whole_song(server, tmp_path):
+    def get(*formats):
+        job = Job()
+        job.info = _song_of(server, 1, *formats)
+        return Engine().download(DownloadRequest(url=server, output_dir=str(tmp_path), mode=Mode.AUDIO), job=job)
+    res = get('http_mp3_1_0_preview')
+    assert len(res.files) == 1 and res.incomplete == [('1. dal', PREVIEW)]
+    assert get('http_mp3_1_0_preview', 'http_aac_160k').incomplete == []
+
+
+@needs_ffmpeg
+def test_the_samples_of_a_list_are_told(server, tmp_path):
+    eng = Engine()
+    eng._analyse = lambda *a, **k: {
+        '_type': 'playlist', 'id': 'p', 'title': 'Lista', 'extractor_key': 'SoundcloudSet', 'extractor': 'soundcloud:set',
+        'webpage_url': server, 'entries': [_song_of(server, 1, 'http_aac_160k'), _song_of(server, 2, 'http_aac_160k_preview')]}
+    res = eng.download(DownloadRequest(url=server, output_dir=str(tmp_path), mode=Mode.AUDIO, playlist=True))
+    assert len(res.files) == 2 and res.incomplete == [('2. dal', PREVIEW)]

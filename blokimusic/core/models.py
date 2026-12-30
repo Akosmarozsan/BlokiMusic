@@ -105,6 +105,7 @@ class MediaInfo:
     subtitles: list[SubtitleLang] = field(default_factory=list)   # hu and en first
     audio: AudioSource | None = None    # the best sound on offer
     sound_from: str = ''                # the link names the songs only, their sound is from this site
+    preview: bool = False               # its site gives a short sample only (US-78)
     missing: int = 0                    # songs of the list that its site does not show
     list_key: str = ''                  # of a playlist: the same for every form of its link (US-71)
     tag_source: dict[str, Any] = field(default_factory=dict)   # what info.suggested_tags() works from
@@ -147,4 +148,4 @@ class DownloadResult:
     title: str = ''
     failed: list[tuple[str, str]] = field(default_factory=list)   # playlist items left out: (title, why)
     seen: ListSeen | None = None
-    incomplete: list[tuple[str, int]] = field(default_factory=list)   # US-58: (title, pieces its site did not give)
+    incomplete: list[tuple[str, int]] = field(default_factory=list)   # US-58: (title, pieces its site did not give or job.PREVIEW)
