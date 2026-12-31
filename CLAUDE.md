@@ -101,9 +101,7 @@ tests/             test_sprint<N>_<téma>.py – sprintenként
                    store.yml (Store-csomag építése és próbája; semmit nem küld be)
 .github/ISSUE_TEMPLATE/ hibabejelentes.yml (US-73, a hibabejelentő űrlap; a program gombjaira hivatkozik, ha átnevezed őket, itt is írd át)
 .signpath/         SignPath-aláírás konfigurációja
-.claude/skills/    három skill a telefonos apphoz: testing-setup, edge-to-edge, android-intent-security; változtatás nélkül innen:
-                   github.com/android/skills, c3391a1 (Apache-2.0). Frissítés előtt olvasd el az új változatot. A testing-setup
-                   Hilt- és JaCoCo-lépését hagyd ki (Ponytail); ha egy skill eltér ettől a fájltól, ez a fájl az érvényes
+.claude/skills/    kívülről hozott skillek, a tulajdonos választása (lásd: Skillek)
 ```
 
 Szabály: az üzleti logika a `core/`-ba kerül, és ott tesztelhető GUI nélkül; a `gui/` csak megjelenít és szálakat indít (`workers.py`).
@@ -124,6 +122,15 @@ Szabály: az üzleti logika a `core/`-ba kerül, és ott tesztelhető GUI nélk�
 4. **Definition of Done:** kód kész, tesztek zöldek, elfogadási feltételek ellenőrizve, GUI képernyőképen átnézve, README frissítve.
 5. **Egyszerűség:** egy kattintás, varázsló, értelmes alapértékek. A dizájn ne legyen sablonos (színek lent).
 6. **Git:** soha ne a `main`-re dolgozz; saját ágon, PR-ral. Commitüzenet magyarul is lehet.
+
+## Skillek
+
+A `.claude/skills/` mappában változtatás nélküli másolatok vannak (a licenc mindegyik mellett). Frissítés előtt olvasd el az új változatot. **Ha egy skill eltér ettől a fájltól vagy a projekt szabályaitól, ezek az érvényesek.**
+
+- `testing-setup`, `edge-to-edge`, `android-intent-security` (a telefonos apphoz): android/skills, `c3391a1`. A `testing-setup` Hilt- és JaCoCo-lépése kimarad.
+- `tdd`, `diagnosing-bugs`, `code-review`, `prototype`, `pr`, `grill-me`, `grilling`: mattpocock/skills, `558baad`, az `agents/` mappák nélkül. A `/setup-matt-pocock-skills` és a `codebase-design` nincs telepítve, nem is kell: a feladatok és az elfogadási feltételek a projekt `terv.md`-jében vannak. A `tdd`-nél ne kérdezd meg a tulajdonost, hol legyenek a tesztek.
+- `qt-testing`: talmolab/sleap, `c62a424`. A példái a sleap programról szólnak; itt `QT_QPA_PLATFORM=offscreen` kell hozzá, és a képek a `screens/` mappába menjenek (`output_dir`).
+- `qt-ui-design`: TheQtCompanyRnD/agent-skills, `6b14b70`. A színek és a méretek a Dizájn részből jönnek.
 
 ## Kiadás
 
