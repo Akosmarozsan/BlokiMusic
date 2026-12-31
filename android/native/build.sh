@@ -84,7 +84,7 @@ echo "$licence"
 [[ $licence == *'"LGPL '* ]] || { echo 'FFmpeg would not be LGPL' >&2; exit 1; }
 make -s -j"$jobs" ffmpeg ffprobe
 
-LDFLAGS=$page cmake_build "$work/quickjs" qjs_exe
+cmake_build "$work/quickjs" qjs_exe -DCMAKE_EXE_LINKER_FLAGS="$page"    # its toolchain file does not take LDFLAGS
 
 cp "$work/ffmpeg/ffmpeg" "$work/libffmpeg.so"
 cp "$work/ffmpeg/ffprobe" "$work/libffprobe.so"
