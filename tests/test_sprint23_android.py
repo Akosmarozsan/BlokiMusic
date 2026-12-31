@@ -3,8 +3,10 @@ import json
 import os
 import re
 import shutil
+import subprocess
 import sys
 import threading
+from types import SimpleNamespace
 from xml.etree import ElementTree
 
 import pytest
@@ -133,7 +135,7 @@ def test_the_warnings_of_the_script_lookup_are_kept(native, tmp_path, monkeypatc
     r = json.loads(proba.run(native, str(tmp_path)))
     assert r['ok'], r['detail']
     assert r['steps'][2]['name'] == 'scripts'
-    assert r['steps'][2]['detail'] == f'3 formátum\n{warning}'
+    assert r['steps'][2]['detail'] == f'3 formátum\na QuickJS nem futott\n{warning}'
     assert log.handlers == handlers
 
 
@@ -216,3 +218,183 @@ def test_the_test_tools_stay_out_of_the_app():
     script = read('android', 'app', 'build.gradle.kts')
     used = re.findall(r'(\w+)\("androidx\.[^"]+"\)', script)
     assert used and set(used) == {'androidTestImplementation'}
+
+
+# --- the fix round after the branch review: what the owner's one screenful must say --------------------------------
+
+def step_of(result, name):
+    return next(s['detail'] for s in result['steps'] if s['name'] == name)
+
+
+def qjs_run(native):
+    """One run of the installed yt-dlp's own QuickJS method, with the app's libqjs.so."""
+    from yt_dlp.extractor.youtube.jsc._builtin.quickjs import QuickJSJCP
+    provider = SimpleNamespace(
+        _QJS_MIN_RECOMMENDED=QuickJSJCP._QJS_MIN_RECOMMENDED, logger=SimpleNamespace(debug=log.debug),
+        runtime_info=SimpleNamespace(name='quickjs-ng', version_tuple=(0, 18, 0),
+                                     path=os.path.join(native, 'libqjs.so')))
+    return QuickJSJCP._run_js_runtime(provider, 'x')
+
+
+def complete_lookup(monkeypatch, does):
+    """The sample stands in for a YouTube link; `does` is what its complete lookup does before it answers."""
+    def analyse(self, url, playlist, cookies_browser, items=None, quick=None):
+        if quick is False:
+            does()
+            return {'formats': [{}, {}]}
+        return _analyse(self, url, playlist, cookies_browser, items, quick)
+    monkeypatch.setattr(proba, 'is_youtube', lambda link: True)
+    monkeypatch.setattr(Engine, '_analyse', analyse)
+
+
+@needs_ffmpeg
+def test_it_tells_whether_quickjs_ran(native, tmp_path, monkeypatch):
+    from yt_dlp.extractor.youtube.jsc._builtin.quickjs import QuickJSJCP
+    own = QuickJSJCP.__dict__['_run_js_runtime']       # a renamed method fails here
+    complete_lookup(monkeypatch, lambda: None)
+    assert step_of(json.loads(proba.run(native, str(tmp_path))), 'scripts') == '2 formátum\na QuickJS nem futott'
+
+    complete_lookup(monkeypatch, lambda: qjs_run(native))
+    detail = step_of(json.loads(proba.run(native, str(tmp_path))), 'scripts')
+    assert re.fullmatch(r'2 formátum\nQuickJS: 1 futás, \d+,\d mp', detail), detail
+    assert QuickJSJCP.__dict__['_run_js_runtime'] is own
+
+
+@needs_ffmpeg
+def test_a_quickjs_run_that_fails_is_counted_and_said(native, tmp_path, monkeypatch):
+    def twice():
+        qjs_run(native)
+        with open(os.path.join(native, 'libqjs.so'), 'r+') as f:     # still tells its version, then fails
+            script = f.read()
+            f.seek(0)
+            f.write(script.replace('#!/bin/sh\n', '#!/bin/sh\n[ "$1" = --script ] && exit 3\n'))
+        with pytest.raises(Exception, match='returncode: 3'):
+            qjs_run(native)
+    complete_lookup(monkeypatch, twice)
+    detail = step_of(json.loads(proba.run(native, str(tmp_path))), 'scripts')
+    assert re.search(r'\nQuickJS: 2 futás, \d+,\d mp, ebből 1 hibával$', detail), detail
+
+
+@needs_ffmpeg
+def test_the_mp3_is_read_back(native, tmp_path, monkeypatch):
+    detail = step_of(json.loads(proba.run(native, str(tmp_path))), 'download')
+    assert re.fullmatch(r'\d+,\d MB, 0:03, 320 kbps, borító: van', detail), detail
+
+    monkeypatch.setattr(proba, '_PAGE', re.sub(r'<meta property="og:image"[^>]*>| poster="[^"]*"', '', proba._PAGE))
+    detail = step_of(json.loads(proba.run(native, str(tmp_path))), 'download')
+    assert detail.endswith('320 kbps, borító: nincs'), detail
+
+
+@needs_ffmpeg
+def test_a_file_with_holes_is_said(native, tmp_path, monkeypatch):
+    download = Engine.download
+
+    def with_a_hole(self, req, *a, **kw):
+        result = download(self, req, *a, **kw)
+        result.incomplete = [('Próba Dal', 2)]
+        return result
+    monkeypatch.setattr(Engine, 'download', with_a_hole)
+    detail = step_of(json.loads(proba.run(native, str(tmp_path))), 'download')
+    assert detail.endswith('\nA fájl hiányos: az oldal nem adta oda az egészet.'), detail
+
+
+@needs_ffmpeg
+def test_a_list_is_not_downloaded(native, tmp_path, monkeypatch):
+    monkeypatch.setattr(proba, '_PAGE', proba._PAGE.replace('</body>', '<video src="/song.m4a?2"></video></body>'))
+    r = json.loads(proba.run(native, str(tmp_path)))
+    assert not r['ok'] and r['error'] == 'Ez egy lejátszási lista linkje. Egyetlen videó linkjét add meg.'
+    assert [s['name'] for s in r['steps']] == ['start', 'tools', 'lookup']
+    assert not (tmp_path / 'ki').exists()
+
+
+@needs_ffmpeg
+def test_what_the_core_logs_comes_back(native, tmp_path, monkeypatch):
+    def chatter():
+        for n in range(300):
+            log.info('sor %s', n)
+        log.warning('lásd: https://example.com/v?token=titok123')
+        log.debug('ez nem kell')
+    complete_lookup(monkeypatch, chatter)
+    before = log.level, list(log.handlers)
+    r = json.loads(proba.run(native, str(tmp_path)))
+    assert r['ok'], r['detail']
+    assert (log.level, log.handlers) == before
+    assert len(r['log']) == 200
+    assert all(re.match(r'\d+\.\d s  ', line) for line in r['log'])
+    text = '\n'.join(r['log'])
+    assert 'Elkészült: ' in text and 'Elemzés: ' in text      # INFO lines of the steps after the scripts one
+    assert 'token=…' in text and 'titok123' not in text and 'ez nem kell' not in text
+    assert 'lásd: ' in step_of(r, 'scripts')                  # a warning of that step is in its detail too
+
+
+@needs_ffmpeg
+def test_the_state_file_follows_the_run(native, tmp_path, monkeypatch):
+    seen = {}
+    state = tmp_path / 'allapot.json'
+    fetch_info = Engine.fetch_info
+
+    def look(self, *a, **kw):
+        seen['at start'] = json.loads(state.read_text(encoding='utf-8'))
+        log.info('menet közben')
+        seen['after a line'] = json.loads(state.read_text(encoding='utf-8'))
+        return fetch_info(self, *a, **kw)
+    monkeypatch.setattr(Engine, 'fetch_info', look)
+    r = json.loads(proba.run(native, str(tmp_path)))
+    assert r['ok'], r['detail']
+    assert seen['at start']['now'] == 'lookup' and not seen['at start']['ok']
+    assert [s['name'] for s in seen['at start']['steps']] == ['start', 'tools']
+    assert seen['after a line']['log'][-1].endswith('menet közben')
+    assert json.loads(state.read_text(encoding='utf-8')) == {**r, 'now': ''}
+    assert not (tmp_path / 'allapot.json.tmp').exists()
+
+
+@needs_ffmpeg
+def test_a_run_cut_short_leaves_what_it_knew(native, tmp_path, monkeypatch):
+    def killed(*a, **kw):
+        raise KeyboardInterrupt             # nothing in proba catches it, as nothing catches a kill
+    monkeypatch.setattr(Engine, 'download', killed)
+    with pytest.raises(KeyboardInterrupt):
+        proba.run(native, str(tmp_path))
+    state = json.loads((tmp_path / 'allapot.json').read_text(encoding='utf-8'))
+    assert state['now'] == 'download' and [s['name'] for s in state['steps']][:3] == ['start', 'tools', 'lookup']
+
+
+@needs_ffmpeg
+def test_a_state_file_that_cannot_be_written_does_not_stop_it(native, tmp_path):
+    (tmp_path / 'allapot.json').mkdir()
+    r = json.loads(proba.run(native, str(tmp_path)))
+    assert r['ok'], r['detail']
+
+
+def test_the_exit_code_is_always_told():
+    done = subprocess.CompletedProcess([], -11, '', 'x\n' * 20 + 'last words\n')
+    assert proba._last_lines(done).split('\n') == ['x'] * 9 + ['last words', 'exit code -11']
+    assert proba._last_lines(subprocess.CompletedProcess([], 1, '', '')) == 'exit code 1'
+
+
+@needs_ffmpeg
+def test_a_stuck_encoder_keeps_its_words(native, tmp_path, monkeypatch):
+    call = proba._call
+
+    def stuck(command):
+        if 'h264_mediacodec' in command:
+            raise subprocess.TimeoutExpired(command, 60, stderr=b'frame= 0\nOMX is waiting\xff\n')
+        return call(command)
+    monkeypatch.setattr(proba, '_call', stuck)
+    detail = step_of(json.loads(proba.run(native, str(tmp_path))), 'h264')
+    assert 'timed out after 60 seconds' in detail and detail.endswith('frame= 0\nOMX is waiting�')
+
+
+def test_the_workflow_wants_every_phone_test_to_have_run(tmp_path):
+    job = yaml.safe_load(read('.github', 'workflows', 'android.yml'))['jobs']['emulator']
+    script = next(s['run'] for s in job['steps'] if s.get('name') == 'Lefutott-e mindhárom teszt')
+    if os.name == 'nt':
+        pytest.skip('a Linux shell script')
+    (tmp_path / 'android').mkdir()
+
+    def passes(*ran):
+        (tmp_path / 'android' / 'proba.txt').write_text(''.join(f'--- {t}, API 36 ---\n{{}}\n' for t in ran))
+        return subprocess.run(['bash', '-e', '-c', script], cwd=tmp_path).returncode == 0
+
+    assert passes('screen', 'core', 'youtube')
+    assert not passes('screen', 'core') and not passes('core', 'youtube') and not passes()
