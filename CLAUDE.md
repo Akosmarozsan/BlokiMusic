@@ -101,6 +101,9 @@ tests/             test_sprint<N>_<téma>.py – sprintenként
                    store.yml (Store-csomag építése és próbája; semmit nem küld be)
 .github/ISSUE_TEMPLATE/ hibabejelentes.yml (US-73, a hibabejelentő űrlap; a program gombjaira hivatkozik, ha átnevezed őket, itt is írd át)
 .signpath/         SignPath-aláírás konfigurációja
+.claude/skills/    három skill a telefonos apphoz: testing-setup, edge-to-edge, android-intent-security; változtatás nélkül innen:
+                   github.com/android/skills, c3391a1 (Apache-2.0). Frissítés előtt olvasd el az új változatot. A testing-setup
+                   Hilt- és JaCoCo-lépését hagyd ki (Ponytail); ha egy skill eltér ettől a fájltól, ez a fájl az érvényes
 ```
 
 Szabály: az üzleti logika a `core/`-ba kerül, és ott tesztelhető GUI nélkül; a `gui/` csak megjelenít és szálakat indít (`workers.py`).
