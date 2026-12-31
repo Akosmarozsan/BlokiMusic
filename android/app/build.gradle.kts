@@ -25,7 +25,7 @@ android {
 
 // The core is not copied into the repository: the build takes it from the desktop program, without its windows.
 val coreDir = layout.buildDirectory.dir("core")
-val copyCore by tasks.registering(Sync::class) {
+val copyCore = tasks.register<Sync>("copyCore") {
     from(rootDir.parentFile) {
         include("blokimusic/__init__.py", "blokimusic/core/**")
         exclude("**/__pycache__/**")
