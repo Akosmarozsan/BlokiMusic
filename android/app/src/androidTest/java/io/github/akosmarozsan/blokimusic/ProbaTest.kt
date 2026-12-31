@@ -1,0 +1,106 @@
+package io.github.akosmarozsan.blokimusic
+
+import android.content.Intent
+import android.os.Build
+import android.util.Log
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.uiautomator.By
+import androidx.test.uiautomator.UiDevice
+import androidx.test.uiautomator.Until
+import com.chaquo.python.Python
+import com.chaquo.python.android.AndroidPlatform
+import org.json.JSONObject
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.FixMethodOrder
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.junit.runners.MethodSorters
+import java.io.File
+
+/** The trial on a virtual phone (US-82). By name order: the screen goes first, while Python is still cold, so its
+ *  run is long enough to turn the phone during it. */
+@RunWith(AndroidJUnit4::class)
+@FixMethodOrder(MethodSorters.NAME_ASCENDING)
+class ProbaTest {
+
+    private val instrumentation = InstrumentationRegistry.getInstrumentation()
+    private val app = instrumentation.targetContext
+    private val device = UiDevice.getInstance(instrumentation)
+
+    @Test
+    fun aTapMakesTheSampleWhileThePhoneIsTurned() {
+        val button = By.pkg(app.packageName).clazz("android.widget.Button")
+        val running = By.textStartsWith("Fut, ")
+        device.executeShellCommand("mkdir -p $SHOTS")
+        device.setOrientationNatural()
+        open()
+        shot("1-indulas")
+
+        device.findObject(button).click()
+        assertTrue("the run did not start", device.wait(Until.hasObject(running), 10_000))
+        device.setOrientationLeft()
+        device.waitForIdle()
+        assertTrue("the phone did not turn", device.displayWidth > device.displayHeight)
+        assertFalse("the run was over before the phone turned", device.findObject(button).isEnabled)
+        device.setOrientationNatural()
+
+        assertTrue("no result in 5 minutes", device.wait(Until.gone(running), 300_000))
+        // the last text on the screen is the result
+        val said = device.findObjects(By.pkg(app.packageName).clazz("android.widget.TextView")).last().text
+        log("screen", said)
+        assertTrue(said, said.startsWith("Sikerült."))
+        assertTrue(device.findObject(button).isEnabled)
+        shot("2-eredmeny")
+
+        if (Build.VERSION.SDK_INT >= 29) {       // DayNight exists from Android 10
+            device.executeShellCommand("cmd uimode night yes")
+            try {
+                open()                           // the theme is chosen when the screen is built
+                shot("3-eredmeny-sotet")
+            } finally {
+                device.executeShellCommand("cmd uimode night no")
+            }
+        }
+        device.unfreezeRotation()
+    }
+
+    @Test
+    fun theCoreMakesTheSample() {
+        if (!Python.isStarted()) Python.start(AndroidPlatform(app))
+        val answer = JSONObject(Python.getInstance().getModule("proba").callAttr(
+            "run", app.applicationInfo.nativeLibraryDir, File(app.filesDir, "proba-teszt").path, ""
+        ).toString())
+        log("core", answer.toString(2).replace("\\/", "/"))
+        assertTrue(answer.getString("error") + "\n" + answer.getString("detail"), answer.getBoolean("ok"))
+        val file = File(answer.getJSONArray("files").getString(0))
+        assertTrue("$file is missing or empty", file.length() > 0)
+    }
+
+    private fun open() {
+        app.startActivity(
+            Intent(app, ProbaActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+        )
+        assertNotNull(device.wait(Until.findObject(By.pkg(app.packageName).clazz("android.widget.Button")), 30_000))
+        device.waitForIdle()
+    }
+
+    /** Taken by the shell into a folder that stays after the app is removed; CI pulls it from there. */
+    private fun shot(name: String) {
+        device.waitForIdle()
+        device.executeShellCommand("screencap -p $SHOTS/api${Build.VERSION.SDK_INT}-$name.png")
+    }
+
+    /** Line by line and in pieces: Logcat cuts a line at about 4000 bytes. */
+    private fun log(from: String, text: String) {
+        Log.i("PROBA", "--- $from, API ${Build.VERSION.SDK_INT} ---")
+        text.lineSequence().flatMap { it.chunkedSequence(1000) }.forEach { Log.i("PROBA", it) }
+    }
+
+    private companion object {
+        const val SHOTS = "/data/local/tmp/kepek"
+    }
+}

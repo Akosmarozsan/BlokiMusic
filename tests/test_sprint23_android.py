@@ -196,3 +196,23 @@ def test_the_trial_has_its_own_id_and_versions():
     script = read('android', 'app', 'build.gradle.kts')
     assert re.search(r'applicationId = "[\w.]+\.proba"', script)
     assert re.search(r'\bminSdk = 24\b', script) and re.search(r'\btargetSdk = 36\b', script)
+
+
+def test_the_trial_runs_on_virtual_phones():
+    job = yaml.safe_load(read('.github', 'workflows', 'android.yml'))['jobs']['emulator']
+    assert job['needs'] == 'native' and job['strategy']['fail-fast'] is False and job['timeout-minutes']
+    assert [m['api'] for m in job['strategy']['matrix']['include']] == [24, 36]
+    runner = next(s['with'] for s in job['steps'] if s.get('uses') == 'reactivecircus/android-emulator-runner@v2')
+    assert runner['arch'] == 'x86_64' and 'connectedDebugAndroidTest -Pabi=x86_64' in runner['script']
+
+
+def test_the_phone_test_logs_the_answer_under_its_tag():
+    test = read('android', 'app', 'src', 'androidTest', 'java', 'io', 'github', 'akosmarozsan', 'blokimusic',
+                'ProbaTest.kt')
+    assert 'Log.i("PROBA"' in test
+
+
+def test_the_test_tools_stay_out_of_the_app():
+    script = read('android', 'app', 'build.gradle.kts')
+    used = re.findall(r'(\w+)\("androidx\.[^"]+"\)', script)
+    assert used and set(used) == {'androidTestImplementation'}

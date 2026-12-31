@@ -17,10 +17,18 @@ android {
         versionCode = 1
         versionName = "proba-1"
         ndk { abiFilters += abi }
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     // FFmpeg, ffprobe and QuickJS are programs under lib*.so names: they can only be started once unpacked.
     packaging { jniLibs { useLegacyPackaging = true } }
+}
+
+// Only for the test on a virtual phone (ProbaTest), nothing of it goes into the app.
+dependencies {
+    androidTestImplementation("androidx.test:runner:1.7.0")
+    androidTestImplementation("androidx.test.ext:junit:1.3.0")
+    androidTestImplementation("androidx.test.uiautomator:uiautomator:2.4.1")
 }
 
 // The core is not copied into the repository: the build takes it from the desktop program, without its windows.
