@@ -1,11 +1,13 @@
 """Sprint 23: the Android trial reuses the core; QuickJS is accepted as a JavaScript runtime (US-81)."""
 import json
 import os
+import re
 import shutil
 import sys
 import threading
 
 import pytest
+import yaml
 from mutagen.id3 import ID3
 
 from blokimusic.core.engine import Engine, _QuietLogger
@@ -132,3 +134,30 @@ def test_the_warnings_of_the_script_lookup_are_kept(native, tmp_path, monkeypatc
     assert r['steps'][2]['name'] == 'scripts'
     assert r['steps'][2]['detail'] == f'3 formátum\n{warning}'
     assert log.handlers == handlers
+
+
+def read(*parts):
+    with open(os.path.join(os.path.dirname(__file__), '..', *parts), encoding='utf-8') as f:
+        return f.read()
+
+
+def test_every_source_has_its_hash():
+    script = read('android', 'native', 'build.sh')
+    urls = re.findall(r'https://[^\s\'"]+', script)
+    assert len(urls) == 6 and re.findall(r'\b[0-9a-f]{64} +(https://[^\s\'"]+)', script) == urls
+
+
+def test_ffmpeg_stays_lgpl():
+    script = read('android', 'native', 'build.sh')
+    assert '--enable-gpl' not in script and '--enable-nonfree' not in script
+
+
+def test_the_android_workflow_only_reads():
+    text = read('.github', 'workflows', 'android.yml')
+    wf = yaml.safe_load(text)
+    on = wf.get('on', wf.get(True))             # YAML 1.1 reads the bare key as True
+    assert wf['permissions'] == {'contents': 'read'}
+    assert not any('permissions' in job for job in wf['jobs'].values())
+    assert 'secrets.' not in text and 'releases' not in text
+    assert 'push' not in on
+    assert {'android/**', 'blokimusic/core/**', '.github/workflows/android.yml'} <= set(on['pull_request']['paths'])

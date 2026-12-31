@@ -1,0 +1,57 @@
+name: Android
+
+# A telefonos próba-app (US-81, US-82). Csak az Androidot érintő PR-oknál és kézzel fut;
+# csak olvas, titkot nem használ, semmit nem tesz közzé.
+on:
+  pull_request:
+    paths:
+      - 'android/**'
+      - 'blokimusic/core/**'
+      - '.github/workflows/android.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Ugyanarra az ágra érkező újabb push leállítja a régi futást.
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  native:
+    name: FFmpeg és QuickJS (${{ matrix.abi }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        abi: [arm64-v8a, x86_64]
+    steps:
+      - uses: actions/checkout@v4
+
+      # A kész programok: amíg a build.sh nem változik, nem fordulnak újra.
+      - name: Gyorsítótár
+        id: cache
+        uses: actions/cache@v4
+        with:
+          path: android/app/src/main/jniLibs/${{ matrix.abi }}
+          key: native-${{ matrix.abi }}-${{ hashFiles('android/native/build.sh') }}
+
+      - name: nasm (az x86_64 assembly részéhez)
+        if: steps.cache.outputs.cache-hit != 'true' && matrix.abi == 'x86_64'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends nasm
+
+      - name: Fordítás és ellenőrzés
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: android/native/build.sh ${{ matrix.abi }} android/app/src/main/jniLibs/${{ matrix.abi }}
+
+      - name: Kész programok feltöltése
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-${{ matrix.abi }}
+          path: android/app/src/main/jniLibs/${{ matrix.abi }}
+          if-no-files-found: error
+          retention-days: 7
