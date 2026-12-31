@@ -8,9 +8,11 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.text.InputType
+import android.view.View
 import android.view.Window
 import android.view.WindowInsets
 import android.view.WindowInsetsController
+import android.view.inputmethod.InputMethodManager
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
@@ -56,12 +58,19 @@ class ProbaActivity : Activity() {
         }
         start = Button(this).apply {
             text = "Indítás"
-            setOnClickListener { run(link.text.toString()) }
+            setOnClickListener {
+                // a typed link's field lets go of the focus and the keyboard, see the column below
+                (parent as View).requestFocus()
+                getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(windowToken, 0)
+                run(link.text.toString())
+            }
         }
         result = TextView(this).apply { setTextIsSelectable(true) }
 
         val column = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
+            // or the link field has the focus, and turning the phone covers the screen with the keyboard
+            isFocusableInTouchMode = true
             val pad = (16 * resources.displayMetrics.density).toInt()
             setPadding(pad, pad, pad, pad)
             addView(heading)

@@ -2,6 +2,7 @@ package io.github.akosmarozsan.blokimusic
 
 import android.content.Intent
 import android.os.Build
+import android.os.SystemClock
 import android.util.Log
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -21,6 +22,7 @@ import org.junit.runner.RunWith
 import org.junit.runners.MethodSorters
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.util.regex.Pattern
 
 /** The trial on a virtual phone (US-82). By name order: the screen goes first, while Python is still cold, so its
  *  run is long enough to turn the phone during it. */
@@ -61,6 +63,8 @@ class ProbaTest {
             device.executeShellCommand("cmd uimode night yes")
             try {
                 open()                           // the theme is chosen when the screen is built
+                find(By.pkg(app.packageName).text(Pattern.compile("Sikerült\\..*", Pattern.DOTALL)))
+                SystemClock.sleep(3_000)         // the system's splash screen may still be over it
                 shot("3-eredmeny-sotet")
             } finally {
                 device.executeShellCommand("cmd uimode night no")
