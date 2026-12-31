@@ -6,18 +6,20 @@ import android.util.Log
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
+import androidx.test.uiautomator.BySelector
 import androidx.test.uiautomator.UiDevice
+import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
 import com.chaquo.python.Python
 import com.chaquo.python.android.AndroidPlatform
 import org.json.JSONObject
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.FixMethodOrder
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.junit.runners.MethodSorters
+import java.io.ByteArrayOutputStream
 import java.io.File
 
 /** The trial on a virtual phone (US-82). By name order: the screen goes first, while Python is still cold, so its
@@ -39,12 +41,12 @@ class ProbaTest {
         open()
         shot("1-indulas")
 
-        device.findObject(button).click()
+        find(button).click()
         assertTrue("the run did not start", device.wait(Until.hasObject(running), 10_000))
         device.setOrientationLeft()
         device.waitForIdle()
         assertTrue("the phone did not turn", device.displayWidth > device.displayHeight)
-        assertFalse("the run was over before the phone turned", device.findObject(button).isEnabled)
+        assertFalse("the run was over before the phone turned", find(button).isEnabled)
         device.setOrientationNatural()
 
         assertTrue("no result in 5 minutes", device.wait(Until.gone(running), 300_000))
@@ -52,7 +54,7 @@ class ProbaTest {
         val said = device.findObjects(By.pkg(app.packageName).clazz("android.widget.TextView")).last().text
         log("screen", said)
         assertTrue(said, said.startsWith("Sikerült."))
-        assertTrue(device.findObject(button).isEnabled)
+        assertTrue(find(button).isEnabled)
         shot("2-eredmeny")
 
         if (Build.VERSION.SDK_INT >= 29) {       // DayNight exists from Android 10
@@ -84,8 +86,15 @@ class ProbaTest {
             Intent(app, ProbaActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
         )
-        assertNotNull(device.wait(Until.findObject(By.pkg(app.packageName).clazz("android.widget.Button")), 30_000))
+        find(By.pkg(app.packageName).clazz("android.widget.Button"))
         device.waitForIdle()
+    }
+
+    /** Waits for it: after a turn or a new screen it is not there at once. */
+    private fun find(what: BySelector): UiObject2 = device.wait(Until.findObject(what), 30_000) ?: run {
+        val tree = ByteArrayOutputStream().also { device.dumpWindowHierarchy(it) }.toString()
+        log("not found", tree.replace("><", ">\n<"))
+        throw AssertionError("not on the screen: $what")
     }
 
     /** Taken by the shell into a folder that stays after the app is removed; CI pulls it from there. */
