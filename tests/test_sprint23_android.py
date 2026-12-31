@@ -5,6 +5,7 @@ import re
 import shutil
 import sys
 import threading
+from xml.etree import ElementTree
 
 import pytest
 import yaml
@@ -161,3 +162,37 @@ def test_the_android_workflow_only_reads():
     assert 'secrets.' not in text and 'releases' not in text
     assert 'push' not in on
     assert {'android/**', 'blokimusic/core/**', '.github/workflows/android.yml'} <= set(on['pull_request']['paths'])
+
+
+ANDROID_NS = '{http://schemas.android.com/apk/res/android}'
+
+
+def manifest():
+    return ElementTree.fromstring(read('android', 'app', 'src', 'main', 'AndroidManifest.xml'))
+
+
+def test_the_phone_gets_the_same_minimum_versions():
+    asked = re.findall(r'install\("([^"]+)"\)', read('android', 'app', 'build.gradle.kts'))
+    wanted = dict(re.findall(r'^([\w-]+)(?:\[.*\])?>=(\S+)$', read('requirements.txt'), re.M))
+    del wanted['PySide6']                               # the desktop's window
+    assert dict(re.fullmatch(r'([\w-]+)(?:\[.*\])?>=(\S+)', r).groups() for r in asked) == wanted
+
+
+def test_the_app_asks_only_for_the_internet():
+    root = manifest()
+    assert [p.get(ANDROID_NS + 'name') for p in root.iter('uses-permission')] == ['android.permission.INTERNET']
+    assert root.find('application').get(ANDROID_NS + 'allowBackup') == 'false'
+    exported = [e for e in root.find('application') if e.get(ANDROID_NS + 'exported') == 'true']
+    assert [e.get(ANDROID_NS + 'name') for e in exported] == ['.ProbaActivity']
+    assert exported[0].find('intent-filter/category').get(ANDROID_NS + 'name') == 'android.intent.category.LAUNCHER'
+
+
+def test_turning_the_phone_does_not_restart_the_screen():
+    activity = manifest().find('application/activity')
+    assert {'orientation', 'screenSize'} <= set(activity.get(ANDROID_NS + 'configChanges').split('|'))
+
+
+def test_the_trial_has_its_own_id_and_versions():
+    script = read('android', 'app', 'build.gradle.kts')
+    assert re.search(r'applicationId = "[\w.]+\.proba"', script)
+    assert re.search(r'\bminSdk = 24\b', script) and re.search(r'\btargetSdk = 36\b', script)
