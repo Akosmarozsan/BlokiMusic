@@ -52,9 +52,12 @@ def find_deno() -> str | None:
     return shutil.which('deno')
 
 
-def js_runtimes(deno_path: str | None) -> dict[str, dict[str, str]]:
-    """yt-dlp's js_runtimes option: the deno we found, or yt-dlp's own default lookup."""
-    return {'deno': {'path': deno_path}} if deno_path else {'deno': {}}
+def js_runtimes(path: str | None) -> dict[str, dict[str, str]]:
+    """yt-dlp's js_runtimes option: the runtime we found, or yt-dlp's own default lookup.
+    The runtime is told by the file name: a name containing 'qjs' is QuickJS (Android ships it as
+    libqjs.so), anything else is deno."""
+    name = 'quickjs' if path and 'qjs' in os.path.basename(path) else 'deno'
+    return {name: {'path': path}} if path else {name: {}}
 
 
 def deno_version(deno_path: str | None) -> str | None:

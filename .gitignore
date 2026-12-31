@@ -7,3 +7,4 @@ dist/
 *.spec
 screens/
 .blokimusic-*/
+android/app/src/main/jniLibs/

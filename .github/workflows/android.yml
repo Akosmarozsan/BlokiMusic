@@ -1,0 +1,228 @@
+name: Android
+
+# A telefonos próba-app (US-81, US-82). Csak az Androidot érintő PR-oknál és kézzel fut;
+# csak olvas, titkot nem használ, semmit nem tesz közzé.
+on:
+  pull_request:
+    paths:
+      - 'android/**'
+      - 'blokimusic/core/**'
+      - '.github/workflows/android.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Ugyanarra az ágra érkező újabb push leállítja a régi futást.
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  native:
+    name: FFmpeg és QuickJS (${{ matrix.abi }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        abi: [arm64-v8a, x86_64]
+    steps:
+      - uses: actions/checkout@v4
+
+      # A kész programok: amíg a build.sh nem változik, nem fordulnak újra.
+      - name: Gyorsítótár
+        id: cache
+        uses: actions/cache@v4
+        with:
+          path: android/app/src/main/jniLibs/${{ matrix.abi }}
+          key: native-${{ matrix.abi }}-${{ hashFiles('android/native/build.sh') }}
+
+      - name: nasm (az x86_64 assembly részéhez)
+        if: steps.cache.outputs.cache-hit != 'true' && matrix.abi == 'x86_64'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends nasm
+
+      - name: Fordítás és ellenőrzés
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: android/native/build.sh ${{ matrix.abi }} android/app/src/main/jniLibs/${{ matrix.abi }}
+
+      - name: Kész programok feltöltése
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-${{ matrix.abi }}
+          path: android/app/src/main/jniLibs/${{ matrix.abi }}
+          if-no-files-found: error
+          retention-days: 7
+
+  app:
+    name: Próba-app, APK (${{ matrix.abi }})
+    needs: native
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        abi: [arm64-v8a, x86_64]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      # A Chaquopy ezzel telepíti és fordítja a Python-csomagokat.
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+
+      - name: FFmpeg és QuickJS a native feladatból
+        uses: actions/download-artifact@v8
+        with:
+          name: native-${{ matrix.abi }}
+          path: android/app/src/main/jniLibs/${{ matrix.abi }}
+
+      - name: APK építése
+        working-directory: android
+        run: ./gradlew assembleDebug -Pabi=${{ matrix.abi }} --no-daemon
+
+      - name: Az APK mérete és a 10 legnagyobb fájlja
+        run: |
+          python - android/app/build/outputs/apk/debug/app-debug.apk <<'EOF' | tee -a "$GITHUB_STEP_SUMMARY"
+          import os, sys, zipfile
+          apk = sys.argv[1]
+          print(f'APK: {os.path.getsize(apk) / 1e6:.1f} MB\n')
+          print('| Fájl | Az APK-ban | Kicsomagolva |\n| --- | ---: | ---: |')
+          for f in sorted(zipfile.ZipFile(apk).infolist(), key=lambda f: -f.compress_size)[:10]:
+              print(f'| {f.filename} | {f.compress_size / 1e6:.2f} MB | {f.file_size / 1e6:.2f} MB |')
+          EOF
+
+      # A mag csak építéskor kerül be: ha kimaradna, az APK attól még elkészülne.
+      - name: Mi van az APK-ban
+        run: |
+          apk=android/app/build/outputs/apk/debug/app-debug.apk
+          python - "$apk" ${{ matrix.abi }} <<'EOF'
+          import io, sys, zipfile
+          apk, abi = zipfile.ZipFile(sys.argv[1]), sys.argv[2]
+          libs = [n for n in apk.namelist() if n.startswith('lib/')]
+          app = zipfile.ZipFile(io.BytesIO(apk.read('assets/chaquopy/app.imy'))).namelist()
+          print(*libs, *app, sep='\n')
+          assert all(n.startswith(f'lib/{abi}/') for n in libs), 'idegen ABI'
+          assert {f'lib/{abi}/lib{p}.so' for p in ('ffmpeg', 'ffprobe', 'qjs')} <= set(libs), 'hiányzó program'
+          modules = {n.rsplit('.', 1)[0] for n in app}
+          assert {'proba', 'blokimusic/__init__', 'blokimusic/core/engine'} <= modules, 'hiányzó Python-kód'
+          assert not any(n.startswith('blokimusic/gui/') for n in app), 'bekerült a felület'
+          EOF
+          aapt2=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -1)
+          "$aapt2" dump badging "$apk"
+          "$aapt2" dump xmltree --file AndroidManifest.xml "$apk" | grep -E 'extractNativeLibs.*(true|0xffffffff)'
+
+      - name: APK feltöltése
+        if: matrix.abi == 'arm64-v8a'
+        uses: actions/upload-artifact@v4
+        with:
+          name: BlokiMusic-proba
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 30
+
+  emulator:
+    name: Próba virtuális telefonon (API ${{ matrix.api }})
+    needs: native
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - api: 24
+            target: default
+          # Android 16, mint a tulajdonos telefonja, 4 KB-os lapokkal, mint azon. 16 KB-os lapokon a Chaquopy
+          # Pillow-jának libjpeg könyvtára nem töltődik be.
+          - api: 36
+            target: google_apis
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+
+      - name: FFmpeg és QuickJS a native feladatból
+        uses: actions/download-artifact@v8
+        with:
+          name: native-x86_64
+          path: android/app/src/main/jniLibs/x86_64
+
+      # Még a telefon indítása előtt, hogy ne egyszerre terheljék a gépet.
+      - name: Az app és a tesztje
+        working-directory: android
+        run: |
+          ./gradlew assembleDebug assembleDebugAndroidTest -Pabi=x86_64 --no-daemon
+          ./gradlew app:dependencies --configuration debugAndroidTestRuntimeClasspath -Pabi=x86_64 --no-daemon -q | grep -E '^.--- androidx'
+
+      - name: KVM a virtuális telefonhoz
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      # A script minden sora külön shell, ezért ami a bukás után is kell, egy sorban van a teszttel.
+      - name: Tesztek a virtuális telefonon
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: ${{ matrix.target }}
+          arch: x86_64
+          profile: pixel_6
+          working-directory: android
+          script: |
+            adb logcat -G 16M
+            adb logcat -c
+            ./gradlew connectedDebugAndroidTest -Pabi=x86_64 --no-daemon; r=$?; adb logcat -d > logcat.txt; adb logcat -d -v raw -s PROBA:I > proba.txt; adb pull /data/local/tmp/kepek kepernyokepek; ls -l kepernyokepek; exit $r
+
+      - name: A PROBA sorok az összefoglalóba
+        if: always()
+        run: |
+          {
+            echo '### API ${{ matrix.api }}'
+            echo '```'
+            cat android/proba.txt || echo 'Nincs PROBA sor.'
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+
+      # Zöld gradle mellett is kiderüljön, ha valamelyik teszt nem futott le.
+      - name: Lefutott-e mindhárom teszt
+        run: |
+          for t in screen core youtube; do
+            grep -q -- "^--- $t, API " android/proba.txt || { echo "Hiányzik a PROBA sorok közül: $t"; exit 1; }
+          done
+
+      - name: Mi történt a telefonon
+        if: failure()
+        run: grep -E ' [VDIWEF] (TestRunner|AndroidRuntime|python\.[a-z]+|DEBUG|linker) *:' android/logcat.txt | tail -400
+
+      - name: Képernyőképek feltöltése
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: kepernyokepek-${{ matrix.api }}
+          path: android/kepernyokepek
+          retention-days: 7
+
+      - name: A teljes telefonnapló feltöltése
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: logcat-${{ matrix.api }}
+          path: android/logcat.txt
+          retention-days: 7
