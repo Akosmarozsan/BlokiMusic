@@ -8,8 +8,9 @@ import threading
 import pytest
 from mutagen.id3 import ID3
 
-from blokimusic.core.engine import Engine
+from blokimusic.core.engine import Engine, _QuietLogger
 from blokimusic.core.errors import BlokiMusicError
+from blokimusic.core.log import log
 from blokimusic.core.system import js_runtimes
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'android', 'app', 'src', 'main', 'python'))
@@ -104,3 +105,30 @@ def test_an_unexpected_failure_is_a_sentence_too(native, tmp_path, monkeypatch):
     assert [s['name'] for s in r['steps']] == ['start', 'tools', 'lookup']
     assert r['steps'][-1]['seconds'] >= 0 and r['steps'][-1]['detail'] == 'boom'
     assert not [t for t in threading.enumerate() if t.name == 'sample-server']
+
+
+@needs_ffmpeg
+def test_the_encoder_failure_says_why(native, tmp_path):
+    r = json.loads(proba.run(native, str(tmp_path)))       # only an Android build of FFmpeg has this encoder
+    assert r['steps'][-1]['name'] == 'h264'
+    assert "Unknown encoder 'h264_mediacodec'" in r['steps'][-1]['detail']      # FFmpeg says more after this line
+
+
+@needs_ffmpeg
+def test_the_warnings_of_the_script_lookup_are_kept(native, tmp_path, monkeypatch):
+    warning = 'n challenge solving failed: Some formats may be missing'
+
+    def warn_when_not_quick(self, url, playlist, cookies_browser, items=None, quick=None):
+        if quick is False:
+            _QuietLogger().warning(warning)                 # as yt-dlp does: it warns and gives the rest
+            return {'formats': [{}, {}, {}]}
+        return _analyse(self, url, playlist, cookies_browser, items, quick)
+
+    monkeypatch.setattr(proba, 'is_youtube', lambda link: True)
+    monkeypatch.setattr(Engine, '_analyse', warn_when_not_quick)
+    handlers = list(log.handlers)
+    r = json.loads(proba.run(native, str(tmp_path)))
+    assert r['ok'], r['detail']
+    assert r['steps'][2]['name'] == 'scripts'
+    assert r['steps'][2]['detail'] == f'3 formátum\n{warning}'
+    assert log.handlers == handlers

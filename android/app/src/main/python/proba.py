@@ -10,6 +10,7 @@ from __future__ import annotations
 import functools
 import http.server
 import json
+import logging
 import os
 import platform
 import re
@@ -54,6 +55,7 @@ def _trial(native_dir: str, work_dir: str, link: str, result: dict) -> None:
         from blokimusic.core import lang
         from blokimusic.core.engine import Engine
         from blokimusic.core.errors import BlokiMusicError
+        from blokimusic.core.log import log
         from blokimusic.core.models import DownloadRequest, Mode
         lang.use('hu')
         step['detail'] = f'yt-dlp {yt_dlp.version.__version__}, Python {platform.python_version()}'
@@ -69,7 +71,7 @@ def _trial(native_dir: str, work_dir: str, link: str, result: dict) -> None:
             try:
                 done = _call([path, switch])
                 line = next((s for s in (done.stdout + done.stderr).splitlines() if re.search(r'\bversion \d', s)), '')
-                said = '' if line and (done.returncode == 0 or path == qjs) else _last_line(done)
+                said = '' if line and (done.returncode == 0 or path == qjs) else _last_lines(done)
             except (OSError, subprocess.SubprocessError) as e:
                 said = str(e)
             if said:
@@ -82,12 +84,13 @@ def _trial(native_dir: str, work_dir: str, link: str, result: dict) -> None:
     with nullcontext(link) if link else _sample(ffmpeg, os.path.join(work_dir, 'minta')) as url:
         if is_youtube(url):
             # before the lookup: that one starts a complete analysis in the background, which would skew the time
-            with _step(steps, 'scripts') as step:
+            with _step(steps, 'scripts') as step, _warnings(log) as warned:
                 try:
                     info = engine._analyse(url, False, None, quick=False)
                     step['detail'] = f'{len(info.get("formats") or [])} formátum'
                 except Exception as e:           # the trial goes on: the quick lookup may still work
                     step['detail'] = f'{e}\n{getattr(e, "detail", "")}'.strip()
+                step['detail'] = '\n'.join([step['detail'], *warned])
         with _step(steps, 'lookup') as step:
             info = engine.fetch_info(url, playlist=False)
             step['detail'] = f'{info.title}, {info.duration_text or "ismeretlen hossz"}'
@@ -102,7 +105,7 @@ def _trial(native_dir: str, work_dir: str, link: str, result: dict) -> None:
         try:
             done = _call([ffmpeg, '-hide_banner', '-y', '-f', 'lavfi', '-i', 'testsrc2=size=1280x720:rate=25:duration=2',
                           '-c:v', 'h264_mediacodec', video])
-            step['detail'] = 'rendben' if done.returncode == 0 else _last_line(done)
+            step['detail'] = 'rendben' if done.returncode == 0 else _last_lines(done)
         except (OSError, subprocess.SubprocessError) as e:
             step['detail'] = str(e)
         finally:
@@ -125,15 +128,29 @@ def _step(steps: list, name: str):
         steps.append(step)
 
 
+@contextmanager
+def _warnings(log: logging.Logger):
+    """What the core warns about meanwhile. yt-dlp does not fail when QuickJS cannot solve YouTube's puzzle, it only
+    warns and leaves formats out, and the app has no log file."""
+    said: list[str] = []
+    handler = logging.Handler(logging.WARNING)
+    handler.emit = lambda record: said.append(record.getMessage())
+    log.addHandler(handler)
+    try:
+        yield said
+    finally:
+        log.removeHandler(handler)
+
+
 def _call(command: list[str]) -> subprocess.CompletedProcess:
     return subprocess.run(command, stdin=subprocess.DEVNULL, capture_output=True, text=True, errors='replace',
                           timeout=60)
 
 
-def _last_line(done: subprocess.CompletedProcess) -> str:
-    """What a program said last, or else the code it ended with."""
+def _last_lines(done: subprocess.CompletedProcess) -> str:
+    """What a program said last (the cause is often a few lines above the end), or else the code it ended with."""
     lines = [s.strip() for s in (done.stdout + done.stderr).splitlines() if s.strip()]
-    return lines[-1] if lines else f'exit code {done.returncode}'
+    return '\n'.join(lines[-10:]) if lines else f'exit code {done.returncode}'
 
 
 class _Quiet(http.server.SimpleHTTPRequestHandler):
@@ -152,7 +169,7 @@ def _sample(ffmpeg: str, folder: str):
                   'cover.jpg']):
         done = _call([ffmpeg, '-y', *made[:-1], os.path.join(folder, made[-1])])
         if done.returncode:
-            raise BlokiMusicError('Nem sikerült elkészíteni a próbamintát.', _last_line(done))
+            raise BlokiMusicError('Nem sikerült elkészíteni a próbamintát.', _last_lines(done))
     with open(os.path.join(folder, 'page.html'), 'w', encoding='utf-8') as f:
         f.write(_PAGE)
     server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(_Quiet, directory=folder))
