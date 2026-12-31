@@ -100,6 +100,26 @@ jobs:
               print(f'| {f.filename} | {f.compress_size / 1e6:.2f} MB | {f.file_size / 1e6:.2f} MB |')
           EOF
 
+      # A mag csak építéskor kerül be: ha kimaradna, az APK attól még elkészülne.
+      - name: Mi van az APK-ban
+        run: |
+          apk=android/app/build/outputs/apk/debug/app-debug.apk
+          python - "$apk" ${{ matrix.abi }} <<'EOF'
+          import io, sys, zipfile
+          apk, abi = zipfile.ZipFile(sys.argv[1]), sys.argv[2]
+          libs = [n for n in apk.namelist() if n.startswith('lib/')]
+          app = zipfile.ZipFile(io.BytesIO(apk.read('assets/chaquopy/app.imy'))).namelist()
+          print(*libs, *app, sep='\n')
+          assert all(n.startswith(f'lib/{abi}/') for n in libs), 'idegen ABI'
+          assert {f'lib/{abi}/lib{p}.so' for p in ('ffmpeg', 'ffprobe', 'qjs')} <= set(libs), 'hiányzó program'
+          modules = {n.rsplit('.', 1)[0] for n in app}
+          assert {'proba', 'blokimusic/__init__', 'blokimusic/core/engine'} <= modules, 'hiányzó Python-kód'
+          assert not any(n.startswith('blokimusic/gui/') for n in app), 'bekerült a felület'
+          EOF
+          aapt2=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -1)
+          "$aapt2" dump badging "$apk" | grep -E "^(package|sdkVersion|targetSdkVersion|uses-permission|native-code|application-label:)"
+          "$aapt2" dump xmltree --file AndroidManifest.xml "$apk" | grep -E 'extractNativeLibs.*(true|0xffffffff)'
+
       - name: APK feltöltése
         if: matrix.abi == 'arm64-v8a'
         uses: actions/upload-artifact@v4
