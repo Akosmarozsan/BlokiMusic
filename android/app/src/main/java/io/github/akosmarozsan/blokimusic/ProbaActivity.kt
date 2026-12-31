@@ -84,7 +84,7 @@ class ProbaActivity : Activity() {
 
     /** From Android 15 the window reaches under the bars, the camera hole and the keyboard. */
     private fun keepClearOfSystemBars() {
-        if (Build.VERSION.SDK_INT < 30) return
+        if (Build.VERSION.SDK_INT < 35) return     // below that the system keeps the window clear itself
         root.setOnApplyWindowInsetsListener { view, insets ->
             val taken = insets.getInsets(
                 WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout() or WindowInsets.Type.ime()
