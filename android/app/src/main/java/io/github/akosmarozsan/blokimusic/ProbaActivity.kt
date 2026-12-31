@@ -32,7 +32,11 @@ class ProbaActivity : Activity() {
         var running = false
         var said = ""
         var screen: ProbaActivity? = null
+        const val RUNNING = "Fut, ez pár percig is eltarthat. Addig ne lépj ki az appból."
     }
+
+    private val main = Handler(Looper.getMainLooper())
+    private val tick = Runnable { show() }
 
     private lateinit var root: ScrollView
     private lateinit var start: Button
@@ -81,9 +85,17 @@ class ProbaActivity : Activity() {
         root = ScrollView(this).apply { addView(column) }
         setContentView(root)
         keepClearOfSystemBars()
+    }
 
-        screen = this
+    override fun onResume() {
+        super.onResume()
+        screen = this          // here: a second copy of the screen takes it over, and gives it back on its way out
         show()
+    }
+
+    override fun onPause() {
+        main.removeCallbacks(tick)
+        super.onPause()
     }
 
     override fun onDestroy() {
@@ -113,17 +125,55 @@ class ProbaActivity : Activity() {
     private fun show() {
         start.isEnabled = !running
         root.keepScreenOn = running
-        result.text = if (running) "Fut, ez pár percig is eltarthat…" else said
+        main.removeCallbacks(tick)
+        val text = if (running) {
+            main.postDelayed(tick, 1000)
+            saved()?.let { RUNNING + "\n\n" + report(it) } ?: RUNNING
+        } else {
+            if (said.isEmpty()) said = lastRun()
+            said
+        }
+        // setting it again would drop what is being selected
+        if (result.text.toString() != text) result.text = text
+    }
+
+    /** What proba.py has written so far, see allapot.json there. */
+    private fun state() = File(filesDir, "proba/allapot.json")
+
+    private fun saved(): JSONObject? = try {
+        JSONObject(state().readText())
+    } catch (e: Exception) {
+        null               // none yet
+    }
+
+    /** The last run of an app that Android has ended since. */
+    private fun lastRun(): String {
+        val answer = saved() ?: return ""
+        if (answer.optString("now").isNotEmpty()) return "Az előző próba félbeszakadt.\n\n" + report(answer)
+        answer.remove("now")
+        return outcome(answer)
+    }
+
+    private fun outcome(answer: JSONObject): String =
+        (if (answer.getBoolean("ok")) "Sikerült." else answer.getString("error")) + "\n\n" + report(answer)
+
+    /** Which app on which phone, and the JSON. */
+    private fun report(answer: JSONObject): String {
+        val version = packageManager.getPackageInfo(packageName, 0).versionName
+        // Android's JSON writes / as \/, which would spoil every path and link in a copied result
+        return "BlokiMusic próba $version, Android ${Build.VERSION.RELEASE}, ${Build.MODEL}\n" +
+            answer.toString(2).replace("\\/", "/")
     }
 
     private fun run(link: String) {
         if (running) return
         running = true
+        state().delete()       // or the one before would be shown as this one's news
         show()
         val app = applicationContext
         thread {
             val answer = trial(app, link)
-            Handler(Looper.getMainLooper()).post {
+            main.post {
                 said = answer
                 running = false
                 screen?.show()
@@ -137,10 +187,7 @@ class ProbaActivity : Activity() {
         val json = Python.getInstance().getModule("proba").callAttr(
             "run", app.applicationInfo.nativeLibraryDir, File(app.filesDir, "proba").path, link
         ).toString()
-        val answer = JSONObject(json)
-        val first = if (answer.getBoolean("ok")) "Sikerült." else answer.getString("error")
-        // Android's JSON writes / as \/, which would spoil every path and link in a copied result
-        first + "\n\n" + answer.toString(2).replace("\\/", "/")
+        outcome(JSONObject(json))
     } catch (e: Throwable) {
         "Nem indult el a Python.\n\n" + e.stackTraceToString()
     }

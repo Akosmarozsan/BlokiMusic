@@ -200,6 +200,13 @@ jobs:
             echo '```'
           } | tee -a "$GITHUB_STEP_SUMMARY"
 
+      # Zöld gradle mellett is kiderüljön, ha valamelyik teszt nem futott le.
+      - name: Lefutott-e mindhárom teszt
+        run: |
+          for t in screen core youtube; do
+            grep -q -- "^--- $t, API " android/proba.txt || { echo "Hiányzik a PROBA sorok közül: $t"; exit 1; }
+          done
+
       - name: Mi történt a telefonon
         if: failure()
         run: grep -E ' [VDIWEF] (TestRunner|AndroidRuntime|python\.[a-z]+|DEBUG|linker) *:' android/logcat.txt | tail -400

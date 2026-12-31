@@ -23,6 +23,7 @@ import org.junit.runners.MethodSorters
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.regex.Pattern
+import kotlin.concurrent.thread
 
 /** The trial on a virtual phone (US-82). By name order: the screen goes first, while Python is still cold, so its
  *  run is long enough to turn the phone during it. */
@@ -83,6 +84,26 @@ class ProbaTest {
         assertTrue(answer.getString("error") + "\n" + answer.getString("detail"), answer.getBoolean("ok"))
         val file = File(answer.getJSONArray("files").getString(0))
         assertTrue("$file is missing or empty", file.length() > 0)
+    }
+
+    /** HTTPS and a script in QuickJS, on the phone. What YouTube answers is only logged: it may take GitHub's
+     *  addresses for a robot, and a slow line is no fault of the app. Last by name. */
+    @Test
+    fun youTubeIsTried() {
+        if (!Python.isStarted()) Python.start(AndroidPlatform(app))
+        val folder = File(app.filesDir, "proba-youtube")
+        var answer: String? = null
+        val trial = thread {
+            answer = Python.getInstance().getModule("proba").callAttr(
+                "run", app.applicationInfo.nativeLibraryDir, folder.path,
+                "https://www.youtube.com/watch?v=aqz-KE-bpKQ"       // Big Buck Bunny, Blender Foundation, CC, 10 min
+            ).toString()
+        }
+        trial.join(6 * 60_000L)
+        val state = File(folder, "allapot.json")
+        val said = JSONObject(answer ?: if (state.exists()) state.readText() else "{}")
+        log("youtube", said.toString(2).replace("\\/", "/"))
+        assertFalse(said.optString("detail"), said.optString("error") == "A próba váratlan hibával leállt.")
     }
 
     private fun open() {
