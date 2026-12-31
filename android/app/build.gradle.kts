@@ -42,8 +42,9 @@ chaquopy {
         version = "3.13"
         buildPython("python3.13")
         pip {
-            // the minimums of the root requirements.txt (a test compares them)
-            install("yt-dlp[default,curl-cffi]>=2026.12.12")
+            // the minimums of the root requirements.txt (a test compares them), without curl-cffi:
+            // it needs cffi 2, and that has no Android wheel
+            install("yt-dlp[default]>=2026.12.12")
             install("mutagen>=1.47")
             install("Pillow>=10.0")
         }

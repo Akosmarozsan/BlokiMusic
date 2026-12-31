@@ -85,9 +85,6 @@ jobs:
           name: native-${{ matrix.abi }}
           path: android/app/src/main/jniLibs/${{ matrix.abi }}
 
-      - name: A Gradle ellenőrzőösszege (ideiglenes)
-        run: curl -sSfL https://services.gradle.org/distributions/gradle-9.6.0-bin.zip.sha256
-
       - name: APK építése
         working-directory: android
         run: ./gradlew assembleDebug -Pabi=${{ matrix.abi }} --no-daemon
