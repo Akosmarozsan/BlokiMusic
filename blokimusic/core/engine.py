@@ -638,10 +638,13 @@ class Engine:
                 log.info('Megszakítva: %s', req.url)
                 emit(Progress(Status.CANCELLED, 0.0))
             raise failure
+        info = job.info
         job.discard()
+        if result.failed:
+            job.info = info                      # for DownloadQueue.fetch_left_out(): the same songs at the same places
         log.info('Kész: %s', ', '.join(result.files))
-        for title, why in result.failed:
-            log.warning('Kimaradt a listából: %s: %s', title, why)
+        for x in result.failed:
+            log.warning('Kimaradt a listából: %s: %s', x.title, x.why)
         emit(Progress(Status.DONE, 100.0))
         return result
 
@@ -786,9 +789,12 @@ class Engine:
         left = [i for i in items if i.index not in job.finished and i.index not in job.failed]
         if left:                                 # only a pause stops the workers before the end
             raise DownloadPaused
+        failed = [job.failed[i] for i in sorted(job.failed)]
         if not job.files:
-            raise BlokiMusicError(job.failed[min(job.failed)][1])
-        return DownloadResult(job.files, info.get('title') or '', [job.failed[i] for i in sorted(job.failed)],
+            nothing = BlokiMusicError(failed[0].why)
+            nothing.failed = failed
+            raise nothing
+        return DownloadResult(job.files, info.get('title') or '', failed,
                               what_was_seen(info, items, job.finished),
                               [(i.title, job.holes[i.index]) for i in items if i.index in job.finished and job.holes.get(i.index)])
 
@@ -818,7 +824,7 @@ class Engine:
                 shown = cause_of(None, d.logger.errors, failed_output())
             except NotDelivered as e:
                 files = e.files
-                job.failed[item.index] = (item.title, e.message)
+                job.failed[item.index] = item.left_out(e.message)
                 log.error('Nem sikerült átmásolni: %s: %s [%s]', item.title, e.message, e.detail)
                 release(e)
                 break
@@ -856,7 +862,7 @@ class Engine:
                     files = [kept]
                     message = tr('Az átalakítás nem sikerült, az eredeti fájl megmaradt.')
                 busy = not files and too_busy(error)
-                job.failed[item.index] = (item.title, message)
+                job.failed[item.index] = item.left_out(message)
                 break
         if files:
             job.finish(item.index, files)

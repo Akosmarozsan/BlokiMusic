@@ -14,7 +14,7 @@ import itertools
 import sys
 import threading
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Callable
 
 from yt_dlp.utils import DownloadCancelled
@@ -23,8 +23,9 @@ from .conversion import converting_enough
 from .engine import COPYING, Engine
 from .errors import BlokiMusicError, explain
 from .job import DownloadPaused, Job
+from .lang import tr
 from .log import log
-from .models import AudioSource, DownloadRequest, ListSeen, Mode, Progress, Status
+from .models import AudioSource, DownloadRequest, LeftOut, ListSeen, Mode, Progress, Status
 from .pace import CONNECTIONS, Pace
 from .quality import audio_kbps
 from .youtube import sound_from_youtube
@@ -57,7 +58,7 @@ class Task:
     playlist_done: int = 0          # finished items of a playlist
     playlist_active: int = 0        # items of a playlist downloading right now
     playlist_failed: int = 0        # finished items that were left out (their reasons: `skipped`, at the end)
-    skipped: list[tuple[str, str]] = field(default_factory=list)   # playlist items left out: (title, why)
+    skipped: list[LeftOut] = field(default_factory=list)           # playlist items left out
     incomplete: list[tuple[str, int]] = field(default_factory=list)   # what has holes in it: (title, pieces) (US-58)
     seen: ListSeen | None = None    # of a finished playlist: what of it is here now (US-71)
     retry: int = 0                  # automatic retries so far (US-43)
@@ -74,6 +75,10 @@ class Task:
     @property
     def finished(self) -> bool:
         return self.status in (Status.DONE, Status.ERROR, Status.CANCELLED)
+
+    @property
+    def can_fetch_left_out(self) -> bool:
+        return self.status is Status.DONE and bool(self.skipped and self.job.info)
 
     @property
     def running(self) -> bool:
@@ -166,11 +171,12 @@ class DownloadQueue:
         self._pump()
 
     def add(self, request: DownloadRequest, title: str = '', count: int | None = None, site: str = '',
-            source: AudioSource | None = None) -> Task:
-        """Known from the analysis: `count`, how many items a playlist has; `source`, the sound of a single link."""
+            source: AudioSource | None = None, info: dict | None = None) -> Task:
+        """Known from the analysis: `count`, how many items a playlist has; `source`, the sound of a single link;
+        `info`, the playlist itself."""
         task = Task(request=request, title=title or request.url, site=site, playlist_count=count, source=source)
         if request.playlist_items:
-            task.job.info = self.engine.picked_list(request)
+            task.job.info = info or self.engine.picked_list(request)
         with self._lock:
             self._tasks.append(task)
         self._tell(task)
@@ -274,6 +280,19 @@ class DownloadQueue:
         self._tell(task)
         self._pump()
         return True
+
+    def fetch_left_out(self, task_id: int) -> Task | None:
+        """US-103: what a finished playlist had to leave out, once more, as a download of its own: cancelling that
+        does not touch the songs that are here already."""
+        with self._lock:
+            task = self._find(task_id)
+            if not task or not task.can_fetch_left_out:
+                return None
+            info, task.job.info = task.job.info, None       # only once
+        wanted = [x.index for x in task.skipped]
+        title = tr('{title} ({picked} / {n} elem)', title=info.get('title') or task.title, picked=len(wanted),
+                   n=len(info.get('entries') or []))
+        return self.add(replace(task.request, playlist=True, playlist_items=wanted), title, len(wanted), task.site, info=info)
 
     def cancel_all(self) -> None:
         for t in self.tasks:
@@ -464,7 +483,7 @@ class DownloadQueue:
                 if not isinstance(e, BlokiMusicError):
                     log.exception('Váratlan hiba letöltés közben')
                 shown = explain(e)
-                task.error, task.detail = str(shown), shown.detail
+                task.error, task.detail, task.skipped = str(shown), shown.detail, list(shown.failed)
         with self._lock:
             if status in (Status.PAUSED, Status.QUEUED):    # cancelled, paused or continued while it was stopping
                 status = (Status.CANCELLED if task.cancel_event.is_set() else

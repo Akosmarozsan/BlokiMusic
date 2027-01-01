@@ -142,10 +142,23 @@ class ListSeen:
     passed: list[str]               # ...and of those the user did not want
 
 
+@dataclass(frozen=True)
+class LeftOut:
+    """One that is not there in the end, and why (US-103)."""
+    title: str
+    why: str
+    index: int = 0                  # its position in the list; 0: it is in none
+    url: str = ''
+
+    def __str__(self) -> str:
+        place = f'{self.index}. ' if self.index else ''
+        return f'{place}{self.title}: {self.why}' + (f'\n{self.url}' if self.url else '')
+
+
 @dataclass
 class DownloadResult:
     files: list[str]
     title: str = ''
-    failed: list[tuple[str, str]] = field(default_factory=list)   # playlist items left out: (title, why)
+    failed: list[LeftOut] = field(default_factory=list)     # playlist items left out
     seen: ListSeen | None = None
     incomplete: list[tuple[str, int]] = field(default_factory=list)   # US-58: (title, pieces its site did not give or job.PREVIEW)

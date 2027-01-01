@@ -11,7 +11,7 @@ from PySide6.QtWidgets import QApplication  # noqa: E402
 
 from blokimusic.core.info import parse_info  # noqa: E402
 from blokimusic.core.job import PREVIEW  # noqa: E402
-from blokimusic.core.models import DownloadRequest, Status  # noqa: E402
+from blokimusic.core.models import DownloadRequest, LeftOut, Status  # noqa: E402
 from blokimusic.core.queue import Task  # noqa: E402
 from blokimusic.core.settings import Settings  # noqa: E402
 from blokimusic.gui.main_window import MainWindow  # noqa: E402
@@ -73,7 +73,7 @@ def _finished(playlist=False, **kw):
 @pytest.mark.parametrize('task, text', [
     (_finished(incomplete=[('Egy dal', PREVIEW)]), 'Kész, de csak előzetes'),
     (_finished(True, incomplete=[('1. dal', PREVIEW), ('2. dal', PREVIEW)]), 'Kész, 2 csak előzetes'),
-    (_finished(True, incomplete=[('1. dal', PREVIEW), ('2. dal', 3)], skipped=[('3. dal', 'Nincs meg.')]),
+    (_finished(True, incomplete=[('1. dal', PREVIEW), ('2. dal', 3)], skipped=[LeftOut('3. dal', 'Nincs meg.')]),
      'Kész, 1 hiányos, 1 csak előzetes, 1 kimaradt')])
 def test_the_row_says_that_only_a_sample_came(win, task, text):
     win.go(QUEUE)

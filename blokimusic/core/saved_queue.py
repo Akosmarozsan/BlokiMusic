@@ -20,7 +20,7 @@ from typing import IO, Any
 
 from . import drive
 from .job import FOLDER_PREFIX, RUNNING, Job, delete, traces
-from .models import AudioSource, DownloadRequest, Mode, Status
+from .models import AudioSource, DownloadRequest, LeftOut, Mode, Status
 from .playlist import is_playlist
 from .presets import AUDIO_FORMATS, VIDEO_FORMATS
 from .queue import Task
@@ -70,7 +70,13 @@ def _to_dict(task: Task) -> dict[str, Any]:
             'source': asdict(task.source) if task.source else None, 'request': asdict(task.request),
             'folder': job.folder, 'finished': dict(job.finished),
             'percents': dict(job.percents), 'quick': dict(job.quick), 'list': _small_list(job.info),
-            'ready': dict(job.ready), 'cramped': job.cramped, 'holes': dict(job.holes)}
+            'ready': dict(job.ready), 'cramped': job.cramped, 'holes': dict(job.holes),
+            'error': task.error, 'detail': task.detail, 'left_out': [asdict(x) for x in task.skipped]}
+
+
+def _stays(task: Task) -> bool:
+    """One that failed is kept too, until it is cleared or tried again: who was not there saw nothing of it (US-104)."""
+    return not task.finished or task.status is Status.ERROR
 
 
 def _inside(path: Any, folder: str) -> bool:
@@ -143,6 +149,10 @@ def _to_task(raw: dict[str, Any], leftover: list[str]) -> Task:
                            / max(1, task.playlist_count or 1))
     elif job.folder:
         task.percent = float(raw.get('percent') or 0.0)
+    if raw.get('error'):
+        task.status, task.error, task.detail = Status.ERROR, str(raw['error']), str(raw.get('detail') or '')
+        task.skipped = [LeftOut(**x) for x in raw.get('left_out') or []]
+        job.pause.clear()
     return task
 
 
@@ -207,7 +217,7 @@ class SavedQueue:
         with self._writing:
             if not self.ours:
                 return False
-            tasks = [t for t in tasks if not t.finished]
+            tasks = [t for t in tasks if _stays(t)]
             left = [_to_dict(t) for t in tasks]
             try:
                 if left or self.leftover:
@@ -230,7 +240,7 @@ class SavedQueue:
 
     def changed(self) -> None:
         self._changed.set()
-        if self._tasks and self._written - {t.id for t in self._tasks() if not t.finished}:
+        if self._tasks and self._written - {t.id for t in self._tasks() if _stays(t)}:
             self._hurry.set()                    # a download has ended: it must not come back after a power cut
 
     def _keep_saving(self) -> None:

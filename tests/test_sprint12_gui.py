@@ -15,7 +15,7 @@ from yt_dlp.utils import DownloadCancelled  # noqa: E402
 
 from blokimusic.core.engine import Engine  # noqa: E402
 from blokimusic.core.job import DownloadPaused  # noqa: E402
-from blokimusic.core.models import DownloadRequest, DownloadResult, Progress, Status  # noqa: E402
+from blokimusic.core.models import DownloadRequest, DownloadResult, LeftOut, Progress, Status  # noqa: E402
 from blokimusic.core.queue import Task  # noqa: E402
 from blokimusic.core.settings import Settings  # noqa: E402
 from blokimusic.gui.main_window import MainWindow  # noqa: E402
@@ -105,7 +105,7 @@ def test_the_second_line_says_what_is_going_on(app, tmp_path):
     assert state_text(t) == 'Szüneteltetés…'
     t.status = Status.PAUSED
     assert state_text(t) == 'Szünetel'
-    t.status, t.skipped = Status.DONE, [('Hiányzó dal', 'A tartalom nem található (404).')]
+    t.status, t.skipped = Status.DONE, [LeftOut('Hiányzó dal', 'A tartalom nem található (404).')]
     assert state_text(t) == 'Kész, 1 elem kimaradt'
     page = QueuePage()
     page.update_task(t)

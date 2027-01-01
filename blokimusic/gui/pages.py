@@ -16,7 +16,7 @@ from ..core.info import suggested_tags
 from ..core.lang import LANGUAGES, current, day, subtitle_preference, tr, tr_parts, tr_title
 from ..core.links import ClipboardOffer, all_links, short_link
 from ..core.lists import KnownLists
-from ..core.models import AudioSource, DownloadRequest, MediaInfo, Mode, PlaylistEntry
+from ..core.models import AudioSource, DownloadRequest, LeftOut, MediaInfo, Mode, PlaylistEntry
 from ..core.pace import TOP, YOUTUBE
 from ..core.presets import AUDIO_BITRATES, AUDIO_FORMATS, VIDEO_FORMATS, nearest_quality, qualities_for
 from ..core.quality import quality_note
@@ -29,6 +29,7 @@ from ..core.system import store_app
 from ..core.tagger import prepare_cover
 from .error_dialog import LOG_TIP, ErrorDialog, open_log
 from .flow_layout import FlowLayout
+from .left_out_dialog import LeftOutDialog
 from .notices import ClipboardBar, SpotifyBar, UndoBar
 from .queue_page import QueuePage  # noqa: F401  (the main window takes it from here)
 from .tag_fields import TagFields
@@ -959,6 +960,14 @@ class HistoryPage(QWidget):
             btn.setEnabled(bool(files))
             btn.clicked.connect(lambda _=False, f=files: open_folder(f[0]))
             bl.addWidget(btn)
+            if left_out := [LeftOut(**x) for x in it.get('left_out') or []]:
+                lost = QPushButton(tr('{count} kimaradt', count=len(left_out)))
+                lost.setObjectName('small')
+                lost.setToolTip(tr('Mely elemek nem jöttek le, és miért'))
+                lost.clicked.connect(lambda _=False, x=left_out, t=title: LeftOutDialog(
+                    tr('{n} elem nem jött le', n=len(x)), x, t, parent=self).exec())
+                bl.addWidget(lost)
+            bl.addStretch(1)
             self.table.setCellWidget(r, 5, bw)
         fit_columns(self.table, self.WIDTHS)
         self.empty.setText(tr('Nincs találat erre: „{words}”.', words=self.search.text().strip()) if self.history.items

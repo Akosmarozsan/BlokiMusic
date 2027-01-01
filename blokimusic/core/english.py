@@ -457,6 +457,50 @@ EN: dict[str | tuple[str, str], str | tuple[str, str]] = {
     '{n} lista már a sorban van.': ('{n} playlist is in the queue already.', '{n} playlists are in the queue already.'),
     'Nem sikerült megnézni: {titles}.': 'Could not be checked: {titles}.',
 
+    # ---- left_out_dialog.py
+    'Ami kimaradt': 'What was left out',
+    'Kimaradtak': 'Left out',
+    'Mely elemek nem jöttek le, és miért': 'Which items were not downloaded, and why',
+    '{n} elem nem jött le': ('{n} item was not downloaded', '{n} items were not downloaded'),
+    'Az egész lista a vágólapra kerül, a linkekkel együtt': 'Copies the whole list, with the links',
+    'Ezek újra': 'Retry these',
+    'Csak ezeket próbálja meg letölteni még egyszer': 'Tries to download only these once more',
+
+    # ---- convert_page.py, shrink.py
+    'Konverter': 'Converter',
+    'Kisebb fájlt készít a már letöltött zenékből.': 'Makes the music you have already downloaded smaller.',
+    'Mappa:': 'Folder:',
+    'Zenék mappája': 'Music folder',
+    'Borítókép törlése': 'Remove the cover',
+    'Adatok törlése (cím, előadó, album, év…)': 'Remove the tags (title, artist, album, year…)',
+    'Hangminőség': 'Sound quality',
+    'Nem változik': 'Unchanged',
+    'Az adatok nélkül a lejátszó csak a fájl nevét mutatja. A hang nem változik.':
+        'Without the tags your player shows only the file name. The sound stays the same.',
+    'Az adatok megmaradnak: a lejátszó továbbra is mutatja a címet és az előadót.':
+        'The tags are kept: your player still shows the title and the artist.',
+    'A kisebb hangminőség nem hozható vissza. A FLAC- és WAV-fájlokból MP3 lesz.':
+        'Lower quality cannot be undone. FLAC and WAV files become MP3.',
+    'Keresés a zenék között…': 'Search your music…',
+    'Keresés a zenék között': 'Search your music',
+    'Zenék': 'Music',
+    'kép: {size}': 'cover: {size}',
+    'nincs kép': 'no cover',
+    '{n} zene: {before} helyett kb. {after}': ('{n} song: about {after} instead of {before}', '{n} songs: about {after} instead of {before}'),
+    'Kb. {size} szabadul fel ({percent}%).': 'Frees about {size} ({percent}%).',
+    'Itt nincs mit kisebbre venni.': 'There is nothing to make smaller here.',
+    'Konvertálás': 'Convert',
+    'a borítókép': 'the cover',
+    'az adatok': 'the tags',
+    'az eredeti hangminőség': 'the original sound quality',
+    '{n} zenéből végleg eltűnik: {what}. Ezt nem lehet visszavonni.\n\nMehet?':
+        ('{n} song will lose for good: {what}. This cannot be undone.\n\nGo ahead?',
+         '{n} songs will lose for good: {what}. This cannot be undone.\n\nGo ahead?'),
+    'Kész: {n} zene kisebb lett': ('Done: {n} song is smaller now', 'Done: {n} songs are smaller now'),
+    '{size} szabadult fel.': '{size} freed.',
+    '{n} fájl nem lett kisebb': ('{n} file was not made smaller', '{n} files were not made smaller'),
+    'Ez a fájl sérült, vagy nem zene.': 'This file is damaged, or it is not music.',
+
     # ---- pages.py: Előzmények
     'A befejezett letöltések listája, a legújabb elöl.': 'Your finished downloads, the newest first.',
     'Keresés cím vagy forrás szerint': 'Search by title or source',

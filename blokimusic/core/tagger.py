@@ -6,17 +6,19 @@ import io
 import os
 from collections.abc import Iterable
 
+import mutagen
 from PIL import Image
 from mutagen.flac import FLAC, Picture
 from mutagen.id3 import APIC, COMM, ID3, TALB, TCON, TDRC, TIT2, TPE1, TPE2, TRCK, WOAS, ID3NoHeaderError
 from mutagen.mp4 import MP4, MP4Cover
 from mutagen.oggopus import OggOpus
 from mutagen.oggvorbis import OggVorbis
-from mutagen.wave import WAVE
+from mutagen.wave import WAVE, _WaveFile
 
 from .cover import trim_bars
 
 COVER_MAX = 1200
+_PICTURES = ('APIC', 'covr', 'metadata_block_picture', 'coverart')     # what a cover is called in the tags of each format
 
 
 def prepare_cover(data_or_path: bytes | str, square: bool = True, max_size: int = COVER_MAX) -> bytes:
@@ -179,3 +181,57 @@ def read_tags(path: str) -> tuple[dict[str, str], bytes | None]:
         if 'METADATA_BLOCK_PICTURE' in f:
             cover = Picture(base64.b64decode(f['METADATA_BLOCK_PICTURE'][0])).data
     return tags, cover
+
+
+def _opened(path: str) -> mutagen.FileType:
+    f = mutagen.File(path)
+    if f is None:
+        raise mutagen.MutagenError(f'not a music file: {path}')
+    return f
+
+
+def _info_chunk(path: str, remove: bool = False) -> bool:
+    """A WAV may have a second set of tags, which FFmpeg writes and mutagen does not show."""
+    with open(path, 'r+b' if remove else 'rb') as f:
+        riff = _WaveFile(f)
+        there = 'LIST' in riff
+        if there and remove:
+            riff.delete_chunk('LIST')
+    return there
+
+
+def extras(path: str) -> tuple[int, bool]:
+    """What a music file holds besides the sound: (bytes of its pictures, has it any other data)."""
+    f = _opened(path)
+    size = sum(len(p.data) for p in getattr(f, 'pictures', []))
+    tagged = isinstance(f, WAVE) and _info_chunk(path)
+    for key, value in (f.tags or {}).items():
+        if not key.startswith(_PICTURES):
+            tagged = True
+        elif isinstance(value, APIC):
+            size += len(value.data)
+        else:                                    # a list: pictures (M4A) or their text (OGG, OPUS)
+            size += sum(len(v) for v in value)
+    return size, tagged
+
+
+def strip_tags(path: str, cover: bool = True, tags: bool = True) -> None:
+    """Takes the pictures and/or all the other data out of the file, the room they had too. The sound stays as it is."""
+    f = _opened(path)
+    save = {}
+    if isinstance(f.tags, ID3):
+        if f.tags.version[1] == 3:               # written back as it was: without this its year would get lost
+            f, save = type(f)(path, translate=False), {'v2_version': 3}
+    for key in list(f.tags.keys() if f.tags else ()):
+        if cover if key.startswith(_PICTURES) else tags:
+            del f.tags[key]
+    if isinstance(f, FLAC):
+        if cover:
+            f.clear_pictures()
+        f.save(padding=lambda info: 0)
+    elif f.tags:
+        f.save(padding=lambda info: 0, **save)
+    if f.tags is not None and not f.tags:
+        f.delete()
+    if tags and isinstance(f, WAVE):
+        _info_chunk(path, remove=True)

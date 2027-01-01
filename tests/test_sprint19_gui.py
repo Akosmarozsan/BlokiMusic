@@ -17,7 +17,7 @@ from range_server import RangeServer, write_feed  # noqa: E402
 from test_sprint8_blokimusic import contrast  # noqa: E402
 from blokimusic.core.info import parse_info  # noqa: E402
 from blokimusic.core.links import ClipboardOffer  # noqa: E402
-from blokimusic.core.models import DownloadRequest, ListSeen, Mode, PlaylistEntry, Status  # noqa: E402
+from blokimusic.core.models import DownloadRequest, LeftOut, ListSeen, Mode, PlaylistEntry, Status  # noqa: E402
 from blokimusic.core.queue import Task  # noqa: E402
 from blokimusic.core.settings import Settings  # noqa: E402
 from blokimusic.gui import main_window  # noqa: E402
@@ -379,14 +379,14 @@ def _button(win, row, name):
 
 def test_the_menu_has_the_page_where_it_was_drawn(win):
     shown = sorted(win.nav_buttons, key=lambda b: b.mapTo(win, b.rect().topLeft()).y())
-    assert [b.text() for b in shown] == ['Letöltés', 'Sor', 'Listák', 'Előzmények', 'Beállítások']
+    assert [b.text() for b in shown] == ['Letöltés', 'Sor', 'Listák', 'Konverter', 'Előzmények', 'Beállítások']
     shown[2].click()
     assert win.stack.currentWidget() is win.lists_page and shown[2].isChecked()
     b, order = win.nav_buttons[QUEUE], []
     for _ in range(3):
         order.append(b.text())
         b = b.nextInFocusChain()
-    assert order == ['Sor', 'Listák', 'Előzmények']                      # with the Tab key too
+    assert order == ['Sor', 'Listák', 'Konverter']                      # with the Tab key too
 
 
 def test_the_page_shows_what_is_known(win):
@@ -550,9 +550,9 @@ def _finished(**kw):
 @pytest.mark.parametrize('task, text, style, bar', [
     (_finished(), 'Kész', 'muted', 'done'),
     (_finished(incomplete=[('Közvetítés', 2)]), 'Kész, de hiányos', 'warnText', 'proc'),
-    (_finished(playlist=True, skipped=[('7. rész', 'Nincs meg.')]), 'Kész, 1 elem kimaradt', 'muted', 'done'),
+    (_finished(playlist=True, skipped=[LeftOut('7. rész', 'Nincs meg.')]), 'Kész, 1 elem kimaradt', 'muted', 'done'),
     (_finished(playlist=True, incomplete=[('9. rész', 1), ('11. rész', 3)]), 'Kész, 2 hiányos', 'warnText', 'proc'),
-    (_finished(playlist=True, incomplete=[('9. rész', 1)], skipped=[('7. rész', 'Nincs meg.')]), 'Kész, 1 hiányos, 1 kimaradt', 'warnText', 'proc')])
+    (_finished(playlist=True, incomplete=[('9. rész', 1)], skipped=[LeftOut('7. rész', 'Nincs meg.')]), 'Kész, 1 hiányos, 1 kimaradt', 'warnText', 'proc')])
 def test_the_row_says_what_is_missing(win, task, text, style, bar):
     win.go(QUEUE)
     win.queue_page.update_task(task)
@@ -560,7 +560,7 @@ def test_the_row_says_what_is_missing(win, task, text, style, bar):
     assert row.sub.text().split(' · ')[0] == text and row.sub.objectName() == style and row.bar.property('state') == bar
     tip = row.sub.toolTip()
     assert all(f'{title}: {n} darab hiányzik' in tip for title, n in task.incomplete)
-    assert all(f'{title}: {why}' in tip for title, why in task.skipped)
+    assert all(str(x) in tip for x in task.skipped)
 
 
 @pytest.mark.parametrize('name', [key for _, key in THEMES])

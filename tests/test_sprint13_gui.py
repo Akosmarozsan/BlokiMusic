@@ -8,7 +8,7 @@ os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 pytest.importorskip('PySide6')
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
-from blokimusic.core.models import DownloadRequest, Mode, Status  # noqa: E402
+from blokimusic.core.models import DownloadRequest, LeftOut, Mode, Status  # noqa: E402
 from blokimusic.core.queue import Task  # noqa: E402
 from blokimusic.core.settings import Settings  # noqa: E402
 from blokimusic.gui.main_window import MainWindow  # noqa: E402
@@ -57,7 +57,7 @@ def _album(tmp_path, status=Status.DOWNLOADING, **state) -> Task:
     (dict(playlist_done=5, playlist_failed=1), ('4 / 12 kész', '6 töltődik most')),
     (dict(status=Status.PAUSED, playlist_active=0), ('4 / 12 kész', '')),
     (dict(status=Status.DONE, playlist_done=12, playlist_active=0, playlist_failed=1,
-          skipped=[('Törölt dal', 'nem elérhető')]), ('11 / 12 kész', '1 kimaradt')),
+          skipped=[LeftOut('Törölt dal', 'nem elérhető')]), ('11 / 12 kész', '1 kimaradt')),
     (dict(playlist_count=None, playlist_done=0, playlist_active=0), ('', '')),
 ])
 def test_what_the_column_says(app, tmp_path, state, texts):
@@ -131,7 +131,7 @@ def test_screenshots(win, tmp_path, theme):
     for t in (_album(tmp_path, speed=14.2 * 1048576, eta=38), _task(tmp_path, Status.DOWNLOADING, LONG, percent=62.0, speed=8e6, eta=41),
               _album(tmp_path, Status.PAUSED, playlist_count=30, playlist_done=8, playlist_active=0),
               _album(tmp_path, Status.QUEUED, playlist_done=0, playlist_active=0, percent=0.0),
-              _album(tmp_path, Status.DONE, playlist_done=12, playlist_active=0, percent=100.0, skipped=[('a', 'b')])):
+              _album(tmp_path, Status.DONE, playlist_done=12, playlist_active=0, percent=100.0, skipped=[LeftOut('a', 'b')])):
         win.queue_page.update_task(t)
     out = os.environ.get('BLOKI_SHOTS') or str(tmp_path)
     for w in (1280, 980):

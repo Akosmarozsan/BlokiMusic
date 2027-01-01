@@ -14,6 +14,7 @@ from typing import Any, Protocol
 
 from yt_dlp.utils import DownloadCancelled
 
+from .models import LeftOut
 
 TRIM = 1024      # bytes
 FOLDER_PREFIX = '.blokimusic-'
@@ -51,7 +52,7 @@ class Job:
 
     `folder`    the hidden temp folder with the half-finished files
     `finished`  position -> files already in the download folder (position 0: not a playlist)
-    `failed`    position -> (title, message) of the playlist items that could not be downloaded
+    `failed`    position -> the playlist item that could not be downloaded, and why
     `percents`  how far the half-finished items of a playlist are (ListProgress keeps it); 0: not a playlist
     `quick`     position -> in which way its streams were looked up (US-57): the two ways may choose different
                 streams, and the half-finished file goes on with its own one only
@@ -69,7 +70,7 @@ class Job:
         self.leave = threading.Event()
         self.folder: str | None = None
         self.finished: dict[int, list[str]] = {}
-        self.failed: dict[int, tuple[str, str]] = {}
+        self.failed: dict[int, LeftOut] = {}
         self.percents: dict[int, float] = {}
         self.quick: dict[int, bool] = {}
         self.holes: dict[int, int] = {}

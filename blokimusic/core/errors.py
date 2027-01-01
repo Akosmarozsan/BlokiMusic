@@ -11,6 +11,7 @@ import re
 from yt_dlp.utils import GeoRestrictedError
 
 from .lang import tr
+from .models import LeftOut
 from .spotify import CHANGED, NOT_FOUND, NOT_SHOWN, NOTHING, OTHER_KIND
 
 
@@ -18,6 +19,7 @@ class BlokiMusicError(Exception):
     """Error with a message that can be shown to the user as-is (already in the user's language)."""
 
     busy = False            # the site was too busy: it may work when fewer downloads are running (US-64)
+    failed: list[LeftOut] = []      # when nothing came of a playlist: each of its items (US-103)
 
     def __init__(self, message: str = '', detail: str = '') -> None:
         super().__init__(message)

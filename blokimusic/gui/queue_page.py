@@ -12,6 +12,7 @@ from ..core.models import DownloadRequest, Mode, Status
 from ..core.quality import audio_text
 from ..core.queue import Task
 from .error_dialog import ErrorDialog
+from .left_out_dialog import LeftOutDialog
 from .widgets import CELL, Elided, label, open_folder, restyle
 
 ROW_HEIGHT = 64
@@ -219,10 +220,9 @@ class Row:
         self.pause.setFixedWidth(102)
         self.main.setFixedWidth(82)
         al.addStretch(1)
-        self.detail = QPushButton(tr('Részletek'))     # on a failed row, where the others have Szünet
+        self.detail = QPushButton()                    # on a row that lacks something, where the others have Szünet
         self.detail.setObjectName('small')
         self.detail.setFixedWidth(102)
-        self.detail.setToolTip(tr('Az eredeti hibaüzenet és a napló'))
         al.addWidget(self.pause)
         al.addWidget(self.detail)
         al.addWidget(self.main)
@@ -245,7 +245,7 @@ class Row:
         # the reason of an error matters more than the URL; else the status first, so it always shows
         self.sub.setText(tr('Hiba: {reason}', reason=task.error) if failed
                          else f'{state_text(task, place)} · {task.request.url[:60]}')
-        left_out = '\n'.join(f'{title}: {why}' for title, why in task.skipped[:15])
+        left_out = '\n'.join(f'{x.title}: {x.why}' for x in task.skipped[:15])
         holes = '\n'.join(tr('{title}: {n} darab hiányzik', title=title, n=n) for title, n in task.incomplete[:15] if n != PREVIEW)
         samples = '\n'.join(title for title, n in task.incomplete[:15] if n == PREVIEW)
         self.sub.setToolTip(task.error or '\n\n'.join(filter(None, (
@@ -266,7 +266,9 @@ class Row:
 
         stopped = task.pausing or task.status is Status.PAUSED
         self.pause.setVisible(not task.finished)
-        self.detail.setVisible(failed and bool(task.detail))
+        self.detail.setText(tr('Kimaradtak') if task.skipped else tr('Részletek'))
+        self.detail.setToolTip(tr('Mely elemek nem jöttek le, és miért') if task.skipped else tr('Az eredeti hibaüzenet és a napló'))
+        self.detail.setVisible(bool(task.skipped) and task.finished or failed and bool(task.detail))
         self.pause.setText(tr('Folytatás') if stopped else tr('Szünet'))
         self.pause.setToolTip(tr('Onnan folytatja, ahol abbahagyta') if stopped
                               else tr('A letöltés megáll, a félkész fájl megmarad'))
@@ -284,6 +286,7 @@ class Row:
 class QueuePage(QWidget):
     cancel_requested = Signal(int)
     retry_requested = Signal(int)          # US-43: "Újra" on a failed or cancelled row
+    left_out_wanted = Signal(int)          # US-103: once more what a playlist had to leave out
     clear_requested = Signal()
     pause_requested = Signal(int)
     resume_requested = Signal(int)
@@ -414,7 +417,10 @@ class QueuePage(QWidget):
 
     def _show_details(self, tid: int) -> None:
         task = self.tasks.get(tid)
-        if task:
+        if task and task.skipped:
+            LeftOutDialog(tr('{n} elem nem jött le', n=len(task.skipped)), task.skipped, task.title,
+                          (lambda: self.left_out_wanted.emit(tid)) if task.can_fetch_left_out else None, self).exec()
+        elif task:
             ErrorDialog(task.error, task.detail, task.title, self).exec()
 
     # ---- pause

@@ -172,6 +172,7 @@ QMenu::item:disabled {{ color: {c['muted']}; }}
 QScrollArea {{ border: none; background: transparent; }}
 QScrollArea > QWidget > QWidget {{ background: transparent; }}
 QDialog#setupDialog {{ background: {c['side']}; }}
+QScrollArea#leftOutList {{ background: {c['panel']}; border: 1px solid {c['border']}; border-radius: 12px; }}
 QLabel#brandIcon {{ color: {c['accent_line']}; font-size: 22pt; font-weight: 700; }}
 QLabel#step {{ background: {c['panel']}; color: {c['muted']}; border-radius: 8px; padding: 8px 12px; font-size: 9.5pt; }}
 QLabel#step[state="now"] {{ background: {c['nav_active']}; color: {c['text']}; font-weight: 600; }}

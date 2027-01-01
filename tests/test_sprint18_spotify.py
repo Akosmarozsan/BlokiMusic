@@ -346,8 +346,9 @@ def test_an_artists_popular_songs(net):
 def test_a_song_without_a_recording_is_left_out_of_the_list(net, tmp_path):
     links = [net.song('Megvan', 'Előadó'), net.song('Sehol', 'Ismeretlen', youtube=False), net.song('Ez is', 'Előadó')]
     result = Engine().download(_req(net.list('playlist', 'Lista', links), tmp_path / 'ki', playlist=True))
-    assert len(result.files) == 2 and [t for t, _ in result.failed] == ['Sehol']
-    assert 'nem találtunk biztosan' in result.failed[0][1]
+    assert len(result.files) == 2 and [(x.title, x.index) for x in result.failed] == [('Ismeretlen – Sehol', 2)]
+    assert 'nem találtunk biztosan' in result.failed[0].why
+    assert result.failed[0].url == links[1].split('#')[0]              # the song's own page, without what the program put behind it
 
 
 def test_the_names_hold_every_sign(net, tmp_path):

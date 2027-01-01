@@ -100,7 +100,8 @@ def test_what_is_not_finished_comes_back_in_order(tmp_path, path):
     saved = SavedQueue(path)
     saved.save(q.tasks)
     saved.close()
-    back = _after_restart(path)
+    failed, *back = _after_restart(path)
+    assert failed.status is Status.ERROR and failed.title == 'rossz'         # kept since US-104
     assert [t.title for t in back] == ['Első', 'Harmadik', 'Második']
     assert [t.request for t in back] == [running.request, paused.request, waiting.request]
     assert back[0].site == 'YouTube' and back[2].playlist_count == 2

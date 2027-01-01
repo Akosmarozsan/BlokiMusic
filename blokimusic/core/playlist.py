@@ -8,7 +8,9 @@ from collections.abc import Callable, Container
 from dataclasses import dataclass
 from typing import Any
 
-from .models import ListSeen, Progress, Status
+from yt_dlp.utils import unsmuggle_url
+
+from .models import LeftOut, ListSeen, Progress, Status
 
 ProgressCb = Callable[[Progress], None]
 
@@ -22,6 +24,12 @@ class Item:
     @property
     def title(self) -> str:
         return str(self.entry.get('title') or self.entry.get('id') or f'{self.index}. elem')
+
+    def left_out(self, why: str) -> LeftOut:
+        names = ', '.join(self.entry.get('artists') or [])            # a Spotify title is the title alone
+        url = unsmuggle_url(str(self.entry.get('webpage_url') or self.entry.get('url') or ''))[0]
+        return LeftOut(f'{names} – {self.title}' if names else self.title, why, self.index,
+                       url if url.startswith(('http://', 'https://')) else '')
 
 
 def is_playlist(info: dict[str, Any] | None) -> bool:

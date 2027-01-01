@@ -429,7 +429,7 @@ def test_items_of_a_list_fall_back_one_by_one(youtube, tmp_path):
     youtube.gone.add(vids[4])
     res = Engine().download(_song('lista', tmp_path / 'ki', playlist=True), job=_list_job(vids))
     assert len(res.files) == 5, res.failed
-    assert [t for t, _ in res.failed] == [vids[4]]
+    assert [x.title for x in res.failed] == [vids[4]]
     asked = youtube.names()
     for v in vids:
         ways = [w for x, w in asked if x == v]
@@ -490,7 +490,7 @@ def test_the_second_round_stops_when_youtube_still_refuses(youtube, tmp_path, mo
     for v in vids[2:]:
         youtube.busy[v] = 99
     res = Engine().download(_song('lista', tmp_path / 'ki', playlist=True), job=_list_job(vids))
-    assert len(res.files) == 2 and [t for t, _ in res.failed] == vids[2:]
+    assert len(res.files) == 2 and [x.title for x in res.failed] == vids[2:]
     tries = [v for v, _ in youtube.names()]
     assert tries.count(vids[2]) > tries.count(vids[3]) == tries.count(vids[6])      # only the first one was tried again
 
@@ -501,7 +501,8 @@ def test_no_second_round_after_a_bot_check(youtube, tmp_path):
     t0 = time.monotonic()
     res = Engine().download(_song('lista', tmp_path / 'ki', playlist=True), job=_list_job(vids))
     assert len(res.files) == 2 and time.monotonic() - t0 < engine.LATER_WAIT
-    (title, why), = res.failed
+    left_out, = res.failed
+    title, why = left_out.title, left_out.why
     assert title == vids[1] and 'YouTube' in why and 'percet' in why
 
 

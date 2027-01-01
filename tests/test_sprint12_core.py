@@ -116,7 +116,7 @@ def test_a_missing_item_is_named_and_the_rest_arrives(site, tmp_path):
     q = DownloadQueue(Engine(), max_parallel=3)
     task = q.add(_music(feed, tmp_path / 'ki', playlist=True))
     assert q.wait(40) and task.status is Status.DONE and len(task.files) == 2
-    assert [t for t, _ in task.skipped] == ['Második dal'] and '404' in task.skipped[0][1]
+    assert [x.title for x in task.skipped] == ['Második dal'] and '404' in task.skipped[0].why
 
 
 def test_a_list_with_nothing_left_is_an_error(site, tmp_path):

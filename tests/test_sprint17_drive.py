@@ -360,7 +360,7 @@ def test_a_list_goes_on_when_one_file_could_not_be_copied(site, drives, monkeypa
         real(src, dst, *a)
     monkeypatch.setattr(files, 'carry', carry)
     res = Engine().download(_req(site, drives, 'feed.xml', playlist=True))
-    assert len(res.files) == 5 and [t for t, _ in res.failed] == ['3. dal'] and 'Itt van:' in res.failed[0][1]
+    assert len(res.files) == 5 and [x.title for x in res.failed] == ['3. dal'] and 'Itt van:' in res.failed[0].why
     assert len(_names(drives.slow / 'Zene' / 'Teszt Lista')) == 4 and not drives.left()
     assert feed and _same(res.files[2], site.root + '/s3.mp4') and res.files[2].startswith(str(drives.fast))
 

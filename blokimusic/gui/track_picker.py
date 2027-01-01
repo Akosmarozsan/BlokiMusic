@@ -78,7 +78,7 @@ class TrackPicker(QWidget):
 
     # ---- data
     def set_entries(self, entries: list[PlaylistEntry], ticked: list[int] | None = None, have: list[int] = (),
-                    new: list[int] = ()) -> None:
+                    new: list[int] = (), numbered: bool = True) -> None:
         """Positions: `ticked` at first (None: all); `have`: downloaded earlier; `new`: put into the list since (US-71)."""
         self._new = list(new)
         self.new_btn.setVisible(bool(new))
@@ -88,7 +88,7 @@ class TrackPicker(QWidget):
         width = len(str(len(entries))) if entries else 1
         had = set(have)
         for e in entries:
-            parts = [f'{e.index:0{width}d}.', e.title]
+            parts = [f'{e.index:0{width}d}.', e.title] if numbered else [e.title]
             extra = ' · '.join(p for p in (e.uploader, e.duration_text, tr('már megvan') if e.index in had else '') if p)
             text = '  '.join(parts) + (f'   —  {extra}' if extra else '')
             it = QListWidgetItem(text)

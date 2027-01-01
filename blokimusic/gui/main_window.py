@@ -23,6 +23,7 @@ from ..core.system import find_ffmpeg, has_ffprobe, store_app, ytdlp_version
 from ..core.updates import check_due, check_for_update, fetch_latest
 from .pages import DownloadPage, HistoryPage, QueuePage, SettingsPage
 from .lists_page import ListsPage
+from .convert_page import ConvertPage
 from .queue_page import format_texts
 from .icons import ICON_SIZE, app_icon, nav_icon
 from .notices import ResumeBar, UpdateBar
@@ -32,9 +33,9 @@ from .tip_dialog import TaskbarTipDialog
 from .workers import Job, ProgressBridge, QueueBridge
 
 
-PAGES = ('download', 'queue', 'history', 'settings', 'lists')     # by their number: go(2) is the history
-NAV = (('Letöltés', 'download'), ('Sor', 'queue'), ('Listák', 'lists'), ('Előzmények', 'history'),
-       ('Beállítások', 'settings'))                                 # from top to bottom
+PAGES = ('download', 'queue', 'history', 'settings', 'lists', 'convert')     # by their number: go(2) is the history
+NAV = (('Letöltés', 'download'), ('Sor', 'queue'), ('Listák', 'lists'), ('Konverter', 'convert'),
+       ('Előzmények', 'history'), ('Beállítások', 'settings'))                                 # from top to bottom
 
 
 class MainWindow(QMainWindow):
@@ -92,7 +93,8 @@ class MainWindow(QMainWindow):
         self.history_page = HistoryPage(self.history)
         self.settings_page = SettingsPage(self.settings)
         self.lists_page = ListsPage(self.lists, self.settings, self.engine, self.pool, self._list_in_queue)
-        for p in (self.download_page, self.queue_page, self.history_page, self.settings_page, self.lists_page):
+        self.convert_page = ConvertPage(self.settings, self.history, self.engine, self.pool)
+        for p in (self.download_page, self.queue_page, self.history_page, self.settings_page, self.lists_page, self.convert_page):
             self.stack.addWidget(p)
         right.addWidget(self.stack, 1)
         h.addLayout(right, 1)
@@ -101,6 +103,7 @@ class MainWindow(QMainWindow):
         self.download_page.download_requested.connect(self._enqueue)
         self.queue_page.cancel_requested.connect(self.queue.cancel)
         self.queue_page.retry_requested.connect(self.queue.retry)
+        self.queue_page.left_out_wanted.connect(self.queue.fetch_left_out)
         self.queue_page.pause_requested.connect(self.queue.pause)
         self.queue_page.resume_requested.connect(self.queue.resume)
         self.queue_page.pause_all_requested.connect(self.queue.pause_all)
@@ -228,6 +231,8 @@ class MainWindow(QMainWindow):
             self.history_page.refresh()
         if index == 4:
             self.lists_page.refresh()
+        if index == 5:
+            self.convert_page.refresh()
         if index == 0 and self.isActiveWindow():
             self.download_page.check_clipboard()
 
@@ -334,7 +339,7 @@ class MainWindow(QMainWindow):
         self.queue.restore(left)
         self.queue_page.rebuild(self.queue.tasks)
         self.saved.follow(lambda: self.queue.tasks)
-        self._offer(left)
+        self._offer([t for t in left if t.status is Status.PAUSED])
 
     def _offer(self, tasks: list[Task]) -> None:
         self._left = tasks
@@ -358,7 +363,7 @@ class MainWindow(QMainWindow):
     def _record(self, task: Task) -> None:
         if task.status is Status.DONE and task.id not in self._recorded:
             self._recorded.add(task.id)
-            self.history.add(task.title, task.request.url, task.site, format_texts(task)[0], task.files)
+            self.history.add(task.title, task.request.url, task.site, format_texts(task)[0], task.files, task.skipped)
             if self.stack.currentIndex() == 2:
                 self.history_page.item_added()
             if task.seen:

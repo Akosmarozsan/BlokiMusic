@@ -9,6 +9,7 @@ import time
 from dataclasses import asdict, dataclass, field, fields
 
 from .lang import LANGUAGES, number, subtitle_preference, system_language, tr
+from .models import LeftOut
 from .text import fold
 
 HISTORY_LIMIT = 500
@@ -188,10 +189,10 @@ class History:
         self.items = [i for i in self._unsaved if i not in self.items] + self.items
         del self.items[HISTORY_LIMIT:]
 
-    def add(self, title: str, url: str, site: str, fmt: str, files: list[str]) -> dict:
+    def add(self, title: str, url: str, site: str, fmt: str, files: list[str], left_out: list[LeftOut] = ()) -> dict:
         size = sum(os.path.getsize(p) for p in files if os.path.exists(p))
         item = {'title': title, 'url': url, 'site': site, 'format': fmt, 'files': files,
-                'size': size, 'time': time.time()}
+                'size': size, 'time': time.time()} | ({'left_out': [asdict(x) for x in left_out]} if left_out else {})
         self._unsaved.insert(0, item)
         self.reload()
         self.save()

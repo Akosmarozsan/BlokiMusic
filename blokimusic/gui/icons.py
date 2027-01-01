@@ -13,6 +13,7 @@ _SVG = {
     'download': '<path d="M12 4v11m-5-5l5 5 5-5M5 20h14"/>',
     'queue': '<path d="M4 6h16M4 12h16M4 18h10"/>',
     'lists': '<path d="M4 6h16M4 12h8M4 18h6M17 12.5v8M13 16.5h8"/>',
+    'convert': '<path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/>',          # from four sides inwards: it gets smaller
     'history': '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
     'settings': '<circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3'
                 'M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/>',
